@@ -42,7 +42,7 @@ func New(ctx context.Context, issuer, discoveryURL, clientID string) (*Middlewar
 		ClientID: clientID,
 	})
 
-	slog.Info("OIDC auth enabled", "issuer", issuer, "discovery_url", discoveryURL, "client_id", clientID)
+	slog.Info("OIDC auth enabled", "issuer", issuer, "discovery_url", discoveryURL)
 	return &Middleware{verifier: verifier}, nil
 }
 
