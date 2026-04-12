@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package papercrawler.v1;
+
+option go_package = "github.com/dominikkuenkele/citadel/backend/gen/papercrawler/v1;papercrawlerv1";
+
+import "google/protobuf/timestamp.proto";
+
+enum VenueTierLabel {
+  VENUE_TIER_LABEL_UNSPECIFIED = 0;
+  VENUE_TIER_LABEL_PREPRINT = 1;
+  VENUE_TIER_LABEL_WORKSHOP = 2;
+  VENUE_TIER_LABEL_TIER_2 = 3;
+  VENUE_TIER_LABEL_TIER_1 = 4;
+}
+
+// ── Core message ──────────────────────────────────────────────────────────────
+
+message Paper {
+  string id = 1;
+  string title = 2;
+  string url = 3;
+  optional string arxiv_id = 4;
+  optional string doi = 5;
+  optional string abstract = 6;
+  optional string authors = 7;
+  optional google.protobuf.Timestamp published_date = 8;
+  string date_precision = 9;
+  optional string venue = 10;
+  optional string venue_normalized = 11;
+  double venue_tier = 12;
+  int32 citation_count = 13;
+  int32 influential_citation_count = 14;
+  int32 max_author_hindex = 15;
+  optional string categories = 16;
+  // Query-time semantic relevance score.
+  double score_keyword = 17;
+  // Stable metadata scores (persisted in DB by pipeline).
+  double score_citations = 18;
+  double score_venue = 19;
+  double score_author = 20;
+  double score_static = 21;
+  // Dynamic scores (computed at request time)
+  double score_recency = 22;
+  double score_velocity = 23;
+  double score_total = 24;
+  bool is_peer_reviewed = 25;
+  bool bookmarked = 26;
+  bool starred = 27;
+  bool hidden = 28;
+  optional google.protobuf.Timestamp read_at = 29;
+  VenueTierLabel venue_tier_label = 30;
+  reserved 31; // was pipeline_state — removed; state is now derived on the client from enriched_at / enrich_error / embed_error
+  optional google.protobuf.Timestamp enriched_at = 32;
+  optional string enrich_error = 33;
+  optional string embed_error = 34;
+}
+
+// ── List papers ───────────────────────────────────────────────────────────────
+
+message ListPapersRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+  optional string q = 3;
+  bool peer_reviewed_only = 4;
+  bool include_hidden = 5;
+  bool starred_only = 6;
+  optional double min_score = 7;
+  optional string cluster_id = 8;
+}
+
+message PaperListResponse {
+  int32 total = 1;
+  int32 page = 2;
+  int32 page_size = 3;
+  repeated Paper papers = 4;
+}
+
+message ListNotDoneRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+  bool include_hidden = 3;
+}
+
+// ── Single paper ──────────────────────────────────────────────────────────────
+
+message GetPaperRequest {
+  string paper_id = 1;
+}
+
+// ── BibTeX ────────────────────────────────────────────────────────────────────
+
+message GetBibtexRequest {
+  string paper_id = 1;
+}
+
+message GetBibtexResponse {
+  string bibtex = 1;
+}
+
+// ── Similar papers ────────────────────────────────────────────────────────────
+
+message GetSimilarRequest {
+  string paper_id = 1;
+  int32 n = 2;
+}
+
+message GetSimilarResponse {
+  repeated Paper papers = 1;
+}
+
+// ── Toggle actions ────────────────────────────────────────────────────────────
+
+message TogglePaperRequest {
+  string paper_id = 1;
+}
+
+message TogglePaperResponse {
+  Paper paper = 1;
+}
+
+// ── Service ───────────────────────────────────────────────────────────────────
+
+service PaperService {
+  rpc ListPapers(ListPapersRequest) returns (PaperListResponse);
+  rpc ListBookmarks(ListPapersRequest) returns (PaperListResponse);
+  rpc ListNotDone(ListNotDoneRequest) returns (PaperListResponse);
+  rpc GetPaper(GetPaperRequest) returns (Paper);
+  rpc GetBibtex(GetBibtexRequest) returns (GetBibtexResponse);
+  rpc GetSimilarPapers(GetSimilarRequest) returns (GetSimilarResponse);
+  rpc ToggleBookmark(TogglePaperRequest) returns (TogglePaperResponse);
+  rpc ToggleStar(TogglePaperRequest) returns (TogglePaperResponse);
+  rpc ToggleHide(TogglePaperRequest) returns (TogglePaperResponse);
+  rpc MarkRead(TogglePaperRequest) returns (TogglePaperResponse);
+}

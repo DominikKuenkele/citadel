@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+// Internal service: Go backend → Python ACL Anthology crawler microservice.
+// Uses standard gRPC protocol (not Connect); the Python server uses grpcio.
+
+package papercrawler.v1;
+
+option go_package = "github.com/dominikkuenkele/citadel/backend/gen/papercrawler/v1;papercrawlerv1";
+
+import "google/protobuf/timestamp.proto";
+
+// ── Messages ──────────────────────────────────────────────────────────────────
+
+message ACLPaper {
+  string id = 1;
+  string title = 2;
+  string url = 3;
+  optional string abstract = 4;
+  optional string authors = 5;
+  optional google.protobuf.Timestamp published_date = 6;
+  string date_precision = 7;
+  optional string doi = 8;
+  optional string venue = 9;
+  optional string venue_normalized = 10;
+  double venue_tier = 11;
+  bool is_peer_reviewed = 12;
+}
+
+message ACLCollection {
+  string id = 1;
+  int32 year = 2;
+  string venue_slug = 3;
+  string venue_display = 4;
+  int32 paper_count = 5;
+}
+
+message ListACLCollectionsRequest {
+  map<string, float> venue_scores = 1;
+}
+
+message ListACLCollectionsResponse {
+  repeated ACLCollection collections = 1;
+  optional string source_revision = 2;
+}
+
+message ListChangedACLCollectionsRequest {
+  map<string, float> venue_scores = 1;
+  optional string since_revision = 2;
+  bool refresh_source = 3;
+}
+
+message ListChangedACLCollectionsResponse {
+  repeated ACLCollection collections = 1;
+  optional string source_revision = 2;
+}
+
+message FetchACLCollectionRequest {
+  string collection_id = 1;
+  map<string, float> venue_scores = 2;
+  int32 max_papers = 3;
+}
+
+message FetchACLCollectionResponse {
+  ACLCollection collection = 1;
+  repeated ACLPaper papers = 2;
+  optional string source_revision = 3;
+}
+
+message ReloadACLCollectionRequest {
+  string collection_id = 1;
+  map<string, float> venue_scores = 2;
+  int32 max_papers = 3;
+  bool refresh_source = 4;
+}
+
+message ReloadACLCollectionResponse {
+  ACLCollection collection = 1;
+  repeated ACLPaper papers = 2;
+  optional string source_revision = 3;
+}
+
+// ── Service ───────────────────────────────────────────────────────────────────
+
+service ACLService {
+  rpc ListCollections(ListACLCollectionsRequest) returns (ListACLCollectionsResponse);
+  rpc ListChangedCollections(ListChangedACLCollectionsRequest) returns (ListChangedACLCollectionsResponse);
+  rpc FetchCollection(FetchACLCollectionRequest) returns (FetchACLCollectionResponse);
+  rpc ReloadCollection(ReloadACLCollectionRequest) returns (ReloadACLCollectionResponse);
+}

@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package papercrawler.v1;
+
+option go_package = "github.com/dominikkuenkele/citadel/backend/gen/papercrawler/v1;papercrawlerv1";
+
+// ── Cluster domain ────────────────────────────────────────────────────────────
+
+message Cluster {
+  string id = 1;
+  string name = 2;
+  repeated string keywords = 3;
+}
+
+message GetClustersRequest {}
+
+message GetClustersResponse {
+  repeated Cluster clusters = 1;
+}
+
+message UpdateClusterRequest {
+  Cluster cluster = 1;
+}
+
+message UpdateClusterResponse {}
+
+message DeleteClusterRequest {
+  string id = 1;
+}
+
+message DeleteClusterResponse {}
+
+// ── Service ───────────────────────────────────────────────────────────────────
+
+service ClustersService {
+  rpc GetClusters(GetClustersRequest) returns (GetClustersResponse);
+  rpc UpdateCluster(UpdateClusterRequest) returns (UpdateClusterResponse);
+  rpc DeleteCluster(DeleteClusterRequest) returns (DeleteClusterResponse);
+}

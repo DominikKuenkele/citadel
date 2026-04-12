@@ -1,0 +1,57 @@
+# Root Taskfile
+# Prerequisites: task (https://taskfile.dev) + docker — nothing else needed locally.
+version: "3"
+
+vars:
+  BUF_IMAGE: bufbuild/buf:latest
+
+includes:
+  backend:
+    taskfile: ./backend/Taskfile.yml
+    dir: ./backend
+
+tasks:
+  clean-gen:
+    desc: Remove all generated proto stub directories
+    cmds:
+      - rm -rf "{{.TASKFILE_DIR}}/backend/gen"
+      - rm -rf "{{.TASKFILE_DIR}}/frontend/src/gen"
+
+  generate:
+    desc: Generate all proto stubs (Go + TypeScript)
+    deps: [clean-gen]
+    cmds:
+      - |
+        docker run --rm \
+          --user "$(id -u):$(id -g)" \
+          -e HOME=/tmp \
+          -v "{{.TASKFILE_DIR}}:/work" \
+          -w /work \
+          {{.BUF_IMAGE}} generate
+
+  lint:
+    desc: Lint the Go backend
+    cmds:
+      - task: backend:lint
+
+  migrate:
+    desc: Apply pending database migrations (DB must be running)
+    cmds:
+      - task: backend:migrate
+
+  dev:
+    desc: Generate protos then start all services in dev mode (air + Delve)
+    deps: [generate]
+    cmds:
+      - docker compose -f compose.yml -f compose.dev.yml up --build -d
+
+  down:
+    desc: Stop and remove all containers and volumes
+    cmds:
+      - docker compose -f compose.yml -f compose.dev.yml down
+
+  reset-dev:
+    desc: Stop all containers, remove volumes, and start fresh in dev mode
+    cmds:
+      - docker compose -f compose.yml -f compose.dev.yml down -v
+      - task: dev

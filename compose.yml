@@ -1,0 +1,84 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: db/Dockerfile
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ── Go backend ──────────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USER=${POSTGRES_USER}
+      - DB_PASSWORD=${POSTGRES_PASSWORD}
+      - DB_NAME=${POSTGRES_DB}
+      - EMBEDDER_ADDR=embedder:50051
+      - ACL_ADDR=acl-crawler:50052
+      - OA_API_KEY=${OA_API_KEY}
+      - PORT=8000
+      - OIDC_ISSUER=${OIDC_ISSUER}
+      - OIDC_DISCOVERY_URL=${OIDC_DISCOVERY_URL}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID}
+      - CORS_ORIGINS=${CORS_ORIGINS}
+    depends_on:
+      db:
+        condition: service_healthy
+      embedder:
+        condition: service_started
+      acl-crawler:
+        condition: service_started
+    restart: unless-stopped
+
+  # ── Embedder microservice (Python / sentence-transformers) ──────────────────
+  embedder:
+    build:
+      context: .
+      dockerfile: services/embedder/Dockerfile
+    ports:
+      - "50051:50051"
+    restart: unless-stopped
+
+  # ── ACL Anthology microservice (Python) ─────────────────────────────────────
+  acl-crawler:
+    build:
+      context: .
+      dockerfile: services/acl-crawler/Dockerfile
+    ports:
+      - "50052:50052"
+    volumes:
+      - acl_data:/root/.acl-anthology
+    restart: unless-stopped
+
+  # ── Frontend ─────────────────────────────────────────────────────────────────
+  frontend:
+    image: node:24-alpine
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+    ports:
+      - "5173:5173"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  acl_data:

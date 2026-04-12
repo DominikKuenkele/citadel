@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+// Internal service: Go backend → Python embedder microservice.
+// Uses standard gRPC protocol (not Connect); the Python server uses grpcio.
+
+package papercrawler.v1;
+
+option go_package = "github.com/dominikkuenkele/citadel/backend/gen/papercrawler/v1;papercrawlerv1";
+
+// ── Messages ──────────────────────────────────────────────────────────────────
+
+message EmbedRequest {
+  // Texts to embed for query-time semantic ranking or paper embeddings.
+  repeated string texts = 1;
+}
+
+message EmbedResponse {
+  // One blob per input text: serialised float32 little-endian (matches DB BYTEA format).
+  repeated bytes embeddings = 1;
+}
+
+// ── Service ───────────────────────────────────────────────────────────────────
+
+service EmbedderService {
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+}
