@@ -11,7 +11,7 @@ build_frontend:
   script:
     - echo "VITE_API_URL=${VITE_API_URL}" > ${CI_PROJECT_DIR}/frontend/.env
     - echo "VITE_LANGUAGE=${VITE_LANGUAGE}" >> ${CI_PROJECT_DIR}/frontend/.env
-    - buildah build --build-arg STAGE=prod --layers -t "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/frontend:latest" -f "${CI_PROJECT_DIR}/frontend/Dockerfile" "${CI_PROJECT_DIR}/frontend"
+    - buildah build --build-arg STAGE=prod --layers -t "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/frontend:latest" -f "${CI_PROJECT_DIR}/frontend/Dockerfile" "${CI_PROJECT_DIR}"
     - buildah push "${CI_REGISTRY_IMAGE}/frontend:${CI_COMMIT_TAG}"
     - buildah push "${CI_REGISTRY_IMAGE}/frontend:latest"
   rules:
@@ -39,7 +39,7 @@ build_acl_crawler:
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
   script:
-    - buildah build --layers -t "${CI_REGISTRY_IMAGE}/acl-crawler:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/acl-crawler:latest" -f "${CI_PROJECT_DIR}/services/acl-crawler/Dockerfile" "${CI_PROJECT_DIR}/services/acl-crawler"
+    - buildah build --layers -t "${CI_REGISTRY_IMAGE}/acl-crawler:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/acl-crawler:latest" -f "${CI_PROJECT_DIR}/services/acl-crawler/Dockerfile" "${CI_PROJECT_DIR}"
     - buildah push "${CI_REGISTRY_IMAGE}/acl-crawler:${CI_COMMIT_TAG}"
     - buildah push "${CI_REGISTRY_IMAGE}/acl-crawler:latest"
   rules:
@@ -53,7 +53,7 @@ build_embedder:
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
   script:
-    - buildah build --layers -t "${CI_REGISTRY_IMAGE}/embedder:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/embedder:latest" -f "${CI_PROJECT_DIR}/services/embedder/Dockerfile" "${CI_PROJECT_DIR}/services/embedder"
+    - buildah build --layers -t "${CI_REGISTRY_IMAGE}/embedder:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/embedder:latest" -f "${CI_PROJECT_DIR}/services/embedder/Dockerfile" "${CI_PROJECT_DIR}"
     - buildah push "${CI_REGISTRY_IMAGE}/embedder:${CI_COMMIT_TAG}"
     - buildah push "${CI_REGISTRY_IMAGE}/embedder:latest"
   rules:
