@@ -907,7 +907,7 @@ func (s *Store) ApplyEmbedding(ctx context.Context, paperID string, blob []byte,
 	vector := application.VectorLiteral(application.Float32sFromBytes(blob))
 	_, err := s.db.ExecContext(ctx, `
 UPDATE paper_runtime SET
-abstract_embedding = $2::vector(384),
+abstract_embedding = $2::text::vector(384),
 embed_tried_at = $3, embed_error = NULL
 WHERE paper_id = $1`, paperID, vector, now)
 	return err
