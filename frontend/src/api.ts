@@ -23,7 +23,7 @@ export function useAuthTransport() {
     const { user } = useAuth();
     const accessToken = user?.access_token;
     return useMemo(() => createConnectTransport({
-        baseUrl: '/',
+        baseUrl: import.meta.env.VITE_API_URL ?? '/',
         fetch: (input: RequestInfo | URL, init?: RequestInit) => {
             const req: RequestInfo = input instanceof URL ? input.toString() : input;
             return authorizedFetch(req, init, accessToken);
