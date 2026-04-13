@@ -509,7 +509,7 @@ func (s *Store) QueryPendingEmbed(ctx context.Context, limit int, exclude []stri
 	if len(exclude) == 0 {
 		rows, err := s.db.QueryContext(ctx, `
 SELECT `+paperColumns+`
-`+paperJoinForUser(3)+` WHERE r.abstract_embedding IS NULL AND r.embed_error IS NULL
+`+paperJoinForUser(2)+` WHERE r.abstract_embedding IS NULL AND r.embed_error IS NULL
 LIMIT $1`, limit, userID)
 		if err != nil {
 			return nil, err

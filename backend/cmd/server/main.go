@@ -110,7 +110,7 @@ func main() {
 	mux.Handle(papercrawlerv1connect.NewClustersServiceHandler(clustersHandler))
 
 	// ── CORS ──────────────────────────────────────────────────────────────────
-	corsHandler := cors.New(cors.Options{
+	corsMiddleware := cors.New(cors.Options{
 		AllowedOrigins: cfg.CORSOrigins,
 		AllowedMethods: []string{"GET", "POST", "OPTIONS"},
 		AllowedHeaders: []string{
@@ -121,7 +121,7 @@ func main() {
 		ExposedHeaders:   []string{"Grpc-Status", "Grpc-Message"},
 		AllowCredentials: false,
 		MaxAge:           7200,
-	}).Handler(mux)
+	})
 	oidcMW, err := auth.New(ctx, cfg.OIDCIssuer, cfg.OIDCDiscoveryURL, cfg.OIDCClientID)
 	if err != nil {
 		slog.Error("failed to initialise OIDC middleware", "err", err)
@@ -134,13 +134,17 @@ func main() {
 	topMux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	topMux.Handle("/", oidcMW.Handler(corsHandler))
+	topMux.Handle("/", oidcMW.Handler(mux))
+
+	// CORS wraps everything so preflight OPTIONS requests are answered before
+	// hitting the OIDC auth check.
+	topMuxWithCORS := corsMiddleware.Handler(topMux)
 
 	// ── HTTP server (h2c — HTTP/2 cleartext for Connect protocol) ─────────────
 	addr := ":" + cfg.Port
 	srv := &http.Server{
 		Addr:         addr,
-		Handler:      h2c.NewHandler(logRequests(topMux), &http2.Server{}),
+		Handler:      h2c.NewHandler(logRequests(topMuxWithCORS), &http2.Server{}),
 		ReadTimeout:  60 * time.Second,
 		WriteTimeout: 60 * time.Second,
 	}

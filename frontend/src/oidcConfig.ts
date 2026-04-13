@@ -1,9 +1,3 @@
-console.debug('[oidc config]', {
-    authority: import.meta.env.VITE_OIDC_AUTHORITY,
-    client_id: import.meta.env.VITE_OIDC_CLIENT_ID,
-    api_url: import.meta.env.VITE_API_URL,
-});
-
 export const oidcConfig = {
     authority: import.meta.env.VITE_OIDC_AUTHORITY as string,
     client_id: import.meta.env.VITE_OIDC_CLIENT_ID as string,
