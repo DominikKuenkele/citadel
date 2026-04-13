@@ -508,7 +508,12 @@ LIMIT $1`, limit)
 
 		if strings.HasPrefix(id, "acl:") {
 			out = append(out, PendingEnrichPaper{ID: id, LookupID: "ACL:" + id[4:]})
+			continue
 		}
+
+		// No usable identifier — return with empty LookupID so the enrich stage
+		// can immediately mark it as permanently failed.
+		out = append(out, PendingEnrichPaper{ID: id, LookupID: ""})
 	}
 	return out, rows.Err()
 }
@@ -565,7 +570,12 @@ LIMIT $3`, maxRetries, retryAfterHours, limit)
 
 		if strings.HasPrefix(id, "acl:") {
 			out = append(out, PendingEnrichPaper{ID: id, LookupID: "ACL:" + id[4:]})
+			continue
 		}
+
+		// No usable identifier — return with empty LookupID so the enrich stage
+		// can immediately mark it as permanently failed.
+		out = append(out, PendingEnrichPaper{ID: id, LookupID: ""})
 	}
 	return out, rows.Err()
 }
@@ -677,10 +687,11 @@ func (s *Store) GetPipelineStateCounts(ctx context.Context) (map[string]int, err
 	rows, err := s.db.QueryContext(ctx, `
 SELECT
   CASE
-    WHEN enriched_at IS NOT NULL THEN 'enriched'
-    WHEN enrich_error IS NOT NULL THEN 'failed_enrich'
-    WHEN embed_error IS NOT NULL THEN 'failed_embed'
-    ELSE 'pending'
+    WHEN enriched_at IS NOT NULL AND abstract_embedding IS NOT NULL THEN 'done'
+    WHEN enriched_at IS NOT NULL AND abstract_embedding IS NULL AND embed_error IS NULL THEN 'pending_embed'
+    WHEN enriched_at IS NOT NULL AND embed_error IS NOT NULL THEN 'failed_embed'
+    WHEN enriched_at IS NULL AND enrich_error IS NOT NULL THEN 'failed_enrich'
+    ELSE 'pending_enrich'
   END AS pipeline_state,
   COUNT(*)
 FROM paper_runtime
@@ -966,6 +977,17 @@ func (s *Store) MarkEnrichFailed(ctx context.Context, paperID, reason string, no
 UPDATE paper_runtime SET
 enrich_tried_at = $2, enrich_error = $3,
 enrich_retry_count = enrich_retry_count + 1
+WHERE paper_id = $1`, paperID, now, reason)
+	return err
+}
+
+// MarkEnrichNoRetry marks a paper as permanently failed with a very high retry
+// count so it is never picked up by QueryFailedEnrichByPolicy again.
+func (s *Store) MarkEnrichNoRetry(ctx context.Context, paperID, reason string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `
+UPDATE paper_runtime SET
+enrich_tried_at = $2, enrich_error = $3,
+enrich_retry_count = 9999
 WHERE paper_id = $1`, paperID, now, reason)
 	return err
 }

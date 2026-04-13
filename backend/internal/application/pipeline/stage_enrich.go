@@ -28,6 +28,7 @@ type EnrichStore interface {
 	QueryPendingEnrich(ctx context.Context, limit int) ([]db.PendingEnrichPaper, error)
 	QueryFailedEnrichByPolicy(ctx context.Context, limit, maxRetries, retryAfterHours int) ([]db.PendingEnrichPaper, error)
 	MarkEnrichFailed(ctx context.Context, paperID, reason string, now time.Time) error
+	MarkEnrichNoRetry(ctx context.Context, paperID, reason string, now time.Time) error
 	ApplyEnrichments(ctx context.Context, updates []db.EnrichmentUpdate, now time.Time) error
 }
 
@@ -80,6 +81,27 @@ func RunEnrichStage(ctx context.Context, cfg *Config, store EnrichStore, enriche
 		return res, nil
 	}
 
+	// Mark papers with no usable identifier as permanently failed before
+	// sending anything to OpenAlex.
+	now := time.Now().UTC()
+	filtered := pending[:0]
+	for _, p := range pending {
+		if p.LookupID == "" {
+			slog.Info("pipeline: paper has no doi, skipping permanently", "id", p.ID)
+			if ferr := store.MarkEnrichNoRetry(ctx, p.ID, "has no doi", now); ferr != nil {
+				slog.Warn("pipeline: markEnrichNoRetry failed", "id", p.ID, "err", ferr)
+			}
+			continue
+		}
+		filtered = append(filtered, p)
+	}
+	pending = filtered
+
+	if len(pending) == 0 {
+		slog.Info("pipeline: all pending papers had no doi")
+		return res, nil
+	}
+
 	idMap := make(map[string]string, len(pending))
 	arxivLookups := make([]string, 0)
 	for _, p := range pending {
@@ -125,7 +147,7 @@ func RunEnrichStage(ctx context.Context, cfg *Config, store EnrichStore, enriche
 
 	slog.Info("pipeline: OA enrich results", "queried", len(pending), "found", len(results))
 
-	now := time.Now().UTC()
+	now = time.Now().UTC()
 	updates := make([]db.EnrichmentUpdate, 0, len(results))
 	missingArxiv := make([]string, 0)
 	for _, p := range pending {

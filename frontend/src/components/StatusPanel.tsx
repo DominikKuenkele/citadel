@@ -15,28 +15,30 @@ function sourceFromPaper(p: Paper): string {
 }
 
 function stateFromPaper(p: Paper): string {
-    if (p.enrichedAt) return 'enriched'
+    if (p.enrichedAt) return 'done'
     if (p.enrichError) return 'failed_enrich'
     if (p.embedError) return 'failed_embed'
-    return 'pending'
+    return 'pending_enrich'
 }
 
 function statusLabel(state: string): string {
     switch (state) {
-        case 'pending': return 'Pending'
+        case 'pending_enrich': return 'Pending Enrich'
+        case 'pending_embed': return 'Pending Embed'
         case 'failed_embed': return 'Failed Embed'
         case 'failed_enrich': return 'Failed Enrich'
-        case 'enriched': return 'Enriched'
+        case 'done': return 'Done'
         default: return state
     }
 }
 
 function stateClass(state: string): string {
     switch (state) {
-        case 'pending': return 'bg-blue-700'
+        case 'pending_enrich': return 'bg-blue-500'
+        case 'pending_embed': return 'bg-sky-600'
         case 'failed_embed': return 'bg-orange-700'
         case 'failed_enrich': return 'bg-red-900'
-        case 'enriched': return 'bg-emerald-800'
+        case 'done': return 'bg-emerald-800'
         default: return 'bg-slate-500'
     }
 }
@@ -255,13 +257,13 @@ export function StatusPanel({ showHeader = true }: Props) {
     )
 
     const total = Number(stats.totalPapers)
-    const preferredOrder = ['pending', 'failed_embed', 'failed_enrich', 'enriched']
+    const preferredOrder = ['pending_enrich', 'pending_embed', 'failed_embed', 'failed_enrich', 'done']
     const orderedStates = [
         ...preferredOrder.filter((s) => stateCounts[s] !== undefined),
         ...Object.keys(stateCounts).filter((s) => !preferredOrder.includes(s)).sort((a, b) => a.localeCompare(b)),
     ]
     const stateEntries = orderedStates.map((state) => ({ state, count: stateCounts[state] ?? 0 }))
-    const inProgressFailed = stateEntries.filter((entry) => entry.state !== 'enriched').reduce((sum, entry) => sum + entry.count, 0)
+    const inProgressFailed = stateEntries.filter((entry) => entry.state !== 'done').reduce((sum, entry) => sum + entry.count, 0)
     const aclHasRows = aclCollections.length > 0
     const showACLLoading = loadingACLCollections && aclHasRows
 

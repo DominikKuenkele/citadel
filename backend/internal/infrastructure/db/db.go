@@ -101,6 +101,7 @@ type PaperStore interface {
 	GetExistingIDs(ctx context.Context, ids []string) (map[string]bool, error)
 	ApplyEnrichments(ctx context.Context, updates []EnrichmentUpdate, now time.Time) error
 	MarkEnrichFailed(ctx context.Context, paperID, reason string, now time.Time) error
+	MarkEnrichNoRetry(ctx context.Context, paperID, reason string, now time.Time) error
 	ApplyEmbedding(ctx context.Context, paperID string, blob []byte, now time.Time) error
 	MarkEmbedFailed(ctx context.Context, paperID, reason string, now time.Time) error
 	UpdateStableScoresBatch(ctx context.Context, updates []model.StableScoreUpdate) error
