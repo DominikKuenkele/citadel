@@ -353,7 +353,7 @@ func (s *Store) ListNotDonePapers(ctx context.Context, page, pageSize int, inclu
 
 	rows, err := s.db.QueryContext(ctx, `
 SELECT `+paperColumns+`, COUNT(*) OVER() AS total_rows
-`+paperJoinForUser(5)+`
+`+paperJoinForUser(4)+`
 WHERE r.enriched_at IS NULL
   AND ($1::boolean OR COALESCE(ups.hidden, FALSE) = false)
 ORDER BY p.published_date DESC NULLS LAST, p.id ASC

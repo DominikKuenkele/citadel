@@ -292,6 +292,18 @@ export function StatusPanel({ showHeader = true }: Props) {
                         })}
                     </div>
 
+                    <div className="mt-4 mb-1 flex items-center justify-between text-sm text-slate-500">
+                        <span>Embeddings</span>
+                        <span className="text-xs">{Number(stats.embedded).toLocaleString()} / {total.toLocaleString()}</span>
+                    </div>
+                    <div className="flex h-3 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                            title={`Embedded: ${Number(stats.embedded).toLocaleString()} (${total > 0 ? ((Number(stats.embedded) / total) * 100).toFixed(1) : 0}%)`}
+                            className="bg-violet-600 transition-all"
+                            style={{ width: total > 0 ? `${(Number(stats.embedded) / total) * 100}%` : '0%' }}
+                        />
+                    </div>
+
                     <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {stateEntries.length === 0 && <div className="text-xs text-slate-500">State distribution unavailable.</div>}
                         {stateEntries.map((entry) => {

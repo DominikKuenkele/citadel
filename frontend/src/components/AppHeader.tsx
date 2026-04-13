@@ -25,10 +25,10 @@ export function AppHeader({ }: Props) {
 
     return (
         <header className="border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3">
-            <div className="mx-auto max-w-4xl grid grid-cols-3 items-center gap-x-2 px-6">
+            <div className="mx-auto max-w-4xl flex items-center gap-x-2 px-6">
                 <img src={logo} alt="Citadel" className="h-20 w-auto shrink-0 rounded-lg" />
 
-                <nav className="hidden md:flex md:items-center md:gap-1 md:justify-center">
+                <nav className="hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1">
                     {LIST_TABS.map((t) => (
                         <NavLink
                             key={t.id}
@@ -61,7 +61,7 @@ export function AppHeader({ }: Props) {
                     ))}
                 </nav>
 
-                <div className="flex items-center justify-end gap-2">
+                <div className="ml-auto flex shrink-0 items-center gap-2">
                     <button
                         type="button"
                         onClick={() => signoutRedirect()}
