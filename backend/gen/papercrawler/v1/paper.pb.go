@@ -390,8 +390,19 @@ type ListPapersRequest struct {
 	StarredOnly      bool                   `protobuf:"varint,6,opt,name=starred_only,json=starredOnly,proto3" json:"starred_only,omitempty"`
 	MinScore         *float64               `protobuf:"fixed64,7,opt,name=min_score,json=minScore,proto3,oneof" json:"min_score,omitempty"`
 	ClusterId        *string                `protobuf:"bytes,8,opt,name=cluster_id,json=clusterId,proto3,oneof" json:"cluster_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Sorting: "relevancy" (default) | "published_date" | "citations" | "author_reputation"
+	SortBy string `protobuf:"bytes,9,opt,name=sort_by,json=sortBy,proto3" json:"sort_by,omitempty"`
+	// "desc" (default) | "asc"
+	SortDir string `protobuf:"bytes,10,opt,name=sort_dir,json=sortDir,proto3" json:"sort_dir,omitempty"`
+	// Date range filter (inclusive, truncated to day)
+	DateFrom *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=date_from,json=dateFrom,proto3,oneof" json:"date_from,omitempty"`
+	DateTo   *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=date_to,json=dateTo,proto3,oneof" json:"date_to,omitempty"`
+	// Venue filter: list of venue_normalized values (OR logic)
+	Venues []string `protobuf:"bytes,13,rep,name=venues,proto3" json:"venues,omitempty"`
+	// Author filter: list of name substrings (OR logic)
+	Authors       []string `protobuf:"bytes,14,rep,name=authors,proto3" json:"authors,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListPapersRequest) Reset() {
@@ -478,6 +489,48 @@ func (x *ListPapersRequest) GetClusterId() string {
 		return *x.ClusterId
 	}
 	return ""
+}
+
+func (x *ListPapersRequest) GetSortBy() string {
+	if x != nil {
+		return x.SortBy
+	}
+	return ""
+}
+
+func (x *ListPapersRequest) GetSortDir() string {
+	if x != nil {
+		return x.SortDir
+	}
+	return ""
+}
+
+func (x *ListPapersRequest) GetDateFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DateFrom
+	}
+	return nil
+}
+
+func (x *ListPapersRequest) GetDateTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DateTo
+	}
+	return nil
+}
+
+func (x *ListPapersRequest) GetVenues() []string {
+	if x != nil {
+		return x.Venues
+	}
+	return nil
+}
+
+func (x *ListPapersRequest) GetAuthors() []string {
+	if x != nil {
+		return x.Authors
+	}
+	return nil
 }
 
 type PaperListResponse struct {
@@ -924,6 +977,102 @@ func (x *TogglePaperResponse) GetPaper() *Paper {
 	return nil
 }
 
+type SearchVenuesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Q             string                 `protobuf:"bytes,1,opt,name=q,proto3" json:"q,omitempty"`
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchVenuesRequest) Reset() {
+	*x = SearchVenuesRequest{}
+	mi := &file_papercrawler_v1_paper_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchVenuesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchVenuesRequest) ProtoMessage() {}
+
+func (x *SearchVenuesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_papercrawler_v1_paper_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchVenuesRequest.ProtoReflect.Descriptor instead.
+func (*SearchVenuesRequest) Descriptor() ([]byte, []int) {
+	return file_papercrawler_v1_paper_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SearchVenuesRequest) GetQ() string {
+	if x != nil {
+		return x.Q
+	}
+	return ""
+}
+
+func (x *SearchVenuesRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type SearchVenuesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Venues        []string               `protobuf:"bytes,1,rep,name=venues,proto3" json:"venues,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchVenuesResponse) Reset() {
+	*x = SearchVenuesResponse{}
+	mi := &file_papercrawler_v1_paper_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchVenuesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchVenuesResponse) ProtoMessage() {}
+
+func (x *SearchVenuesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_papercrawler_v1_paper_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchVenuesResponse.ProtoReflect.Descriptor instead.
+func (*SearchVenuesResponse) Descriptor() ([]byte, []int) {
+	return file_papercrawler_v1_paper_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SearchVenuesResponse) GetVenues() []string {
+	if x != nil {
+		return x.Venues
+	}
+	return nil
+}
+
 var File_papercrawler_v1_paper_proto protoreflect.FileDescriptor
 
 const file_papercrawler_v1_paper_proto_rawDesc = "" +
@@ -987,7 +1136,7 @@ const file_papercrawler_v1_paper_proto_rawDesc = "" +
 	"\b_read_atB\x0e\n" +
 	"\f_enriched_atB\x0f\n" +
 	"\r_enrich_errorB\x0e\n" +
-	"\f_embed_errorJ\x04\b\x1f\x10 \"\xb8\x02\n" +
+	"\f_embed_errorJ\x04\b\x1f\x10 \"\xb0\x04\n" +
 	"\x11ListPapersRequest\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\x05R\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x11\n" +
@@ -997,11 +1146,22 @@ const file_papercrawler_v1_paper_proto_rawDesc = "" +
 	"\fstarred_only\x18\x06 \x01(\bR\vstarredOnly\x12 \n" +
 	"\tmin_score\x18\a \x01(\x01H\x01R\bminScore\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"cluster_id\x18\b \x01(\tH\x02R\tclusterId\x88\x01\x01B\x04\n" +
+	"cluster_id\x18\b \x01(\tH\x02R\tclusterId\x88\x01\x01\x12\x17\n" +
+	"\asort_by\x18\t \x01(\tR\x06sortBy\x12\x19\n" +
+	"\bsort_dir\x18\n" +
+	" \x01(\tR\asortDir\x12<\n" +
+	"\tdate_from\x18\v \x01(\v2\x1a.google.protobuf.TimestampH\x03R\bdateFrom\x88\x01\x01\x128\n" +
+	"\adate_to\x18\f \x01(\v2\x1a.google.protobuf.TimestampH\x04R\x06dateTo\x88\x01\x01\x12\x16\n" +
+	"\x06venues\x18\r \x03(\tR\x06venues\x12\x18\n" +
+	"\aauthors\x18\x0e \x03(\tR\aauthorsB\x04\n" +
 	"\x02_qB\f\n" +
 	"\n" +
 	"_min_scoreB\r\n" +
-	"\v_cluster_id\"\x8a\x01\n" +
+	"\v_cluster_idB\f\n" +
+	"\n" +
+	"_date_fromB\n" +
+	"\n" +
+	"\b_date_to\"\x8a\x01\n" +
 	"\x11PaperListResponse\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x05R\x05total\x12\x12\n" +
 	"\x04page\x18\x02 \x01(\x05R\x04page\x12\x1b\n" +
@@ -1025,13 +1185,18 @@ const file_papercrawler_v1_paper_proto_rawDesc = "" +
 	"\x12TogglePaperRequest\x12\x19\n" +
 	"\bpaper_id\x18\x01 \x01(\tR\apaperId\"C\n" +
 	"\x13TogglePaperResponse\x12,\n" +
-	"\x05paper\x18\x01 \x01(\v2\x16.papercrawler.v1.PaperR\x05paper*\xaa\x01\n" +
+	"\x05paper\x18\x01 \x01(\v2\x16.papercrawler.v1.PaperR\x05paper\"9\n" +
+	"\x13SearchVenuesRequest\x12\f\n" +
+	"\x01q\x18\x01 \x01(\tR\x01q\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\".\n" +
+	"\x14SearchVenuesResponse\x12\x16\n" +
+	"\x06venues\x18\x01 \x03(\tR\x06venues*\xaa\x01\n" +
 	"\x0eVenueTierLabel\x12 \n" +
 	"\x1cVENUE_TIER_LABEL_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19VENUE_TIER_LABEL_PREPRINT\x10\x01\x12\x1d\n" +
 	"\x19VENUE_TIER_LABEL_WORKSHOP\x10\x02\x12\x1b\n" +
 	"\x17VENUE_TIER_LABEL_TIER_2\x10\x03\x12\x1b\n" +
-	"\x17VENUE_TIER_LABEL_TIER_1\x10\x042\xf2\x06\n" +
+	"\x17VENUE_TIER_LABEL_TIER_1\x10\x042\xcf\a\n" +
 	"\fPaperService\x12T\n" +
 	"\n" +
 	"ListPapers\x12\".papercrawler.v1.ListPapersRequest\x1a\".papercrawler.v1.PaperListResponse\x12W\n" +
@@ -1045,7 +1210,8 @@ const file_papercrawler_v1_paper_proto_rawDesc = "" +
 	"ToggleStar\x12#.papercrawler.v1.TogglePaperRequest\x1a$.papercrawler.v1.TogglePaperResponse\x12W\n" +
 	"\n" +
 	"ToggleHide\x12#.papercrawler.v1.TogglePaperRequest\x1a$.papercrawler.v1.TogglePaperResponse\x12U\n" +
-	"\bMarkRead\x12#.papercrawler.v1.TogglePaperRequest\x1a$.papercrawler.v1.TogglePaperResponseBOZMgithub.com/dominikkuenkele/citadel/backend/gen/papercrawler/v1;papercrawlerv1b\x06proto3"
+	"\bMarkRead\x12#.papercrawler.v1.TogglePaperRequest\x1a$.papercrawler.v1.TogglePaperResponse\x12[\n" +
+	"\fSearchVenues\x12$.papercrawler.v1.SearchVenuesRequest\x1a%.papercrawler.v1.SearchVenuesResponseBOZMgithub.com/dominikkuenkele/citadel/backend/gen/papercrawler/v1;papercrawlerv1b\x06proto3"
 
 var (
 	file_papercrawler_v1_paper_proto_rawDescOnce sync.Once
@@ -1060,7 +1226,7 @@ func file_papercrawler_v1_paper_proto_rawDescGZIP() []byte {
 }
 
 var file_papercrawler_v1_paper_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_papercrawler_v1_paper_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_papercrawler_v1_paper_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_papercrawler_v1_paper_proto_goTypes = []any{
 	(VenueTierLabel)(0),           // 0: papercrawler.v1.VenueTierLabel
 	(*Paper)(nil),                 // 1: papercrawler.v1.Paper
@@ -1074,41 +1240,47 @@ var file_papercrawler_v1_paper_proto_goTypes = []any{
 	(*GetSimilarResponse)(nil),    // 9: papercrawler.v1.GetSimilarResponse
 	(*TogglePaperRequest)(nil),    // 10: papercrawler.v1.TogglePaperRequest
 	(*TogglePaperResponse)(nil),   // 11: papercrawler.v1.TogglePaperResponse
-	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*SearchVenuesRequest)(nil),   // 12: papercrawler.v1.SearchVenuesRequest
+	(*SearchVenuesResponse)(nil),  // 13: papercrawler.v1.SearchVenuesResponse
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
 }
 var file_papercrawler_v1_paper_proto_depIdxs = []int32{
-	12, // 0: papercrawler.v1.Paper.published_date:type_name -> google.protobuf.Timestamp
-	12, // 1: papercrawler.v1.Paper.read_at:type_name -> google.protobuf.Timestamp
+	14, // 0: papercrawler.v1.Paper.published_date:type_name -> google.protobuf.Timestamp
+	14, // 1: papercrawler.v1.Paper.read_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: papercrawler.v1.Paper.venue_tier_label:type_name -> papercrawler.v1.VenueTierLabel
-	12, // 3: papercrawler.v1.Paper.enriched_at:type_name -> google.protobuf.Timestamp
-	1,  // 4: papercrawler.v1.PaperListResponse.papers:type_name -> papercrawler.v1.Paper
-	1,  // 5: papercrawler.v1.GetSimilarResponse.papers:type_name -> papercrawler.v1.Paper
-	1,  // 6: papercrawler.v1.TogglePaperResponse.paper:type_name -> papercrawler.v1.Paper
-	2,  // 7: papercrawler.v1.PaperService.ListPapers:input_type -> papercrawler.v1.ListPapersRequest
-	2,  // 8: papercrawler.v1.PaperService.ListBookmarks:input_type -> papercrawler.v1.ListPapersRequest
-	4,  // 9: papercrawler.v1.PaperService.ListNotDone:input_type -> papercrawler.v1.ListNotDoneRequest
-	5,  // 10: papercrawler.v1.PaperService.GetPaper:input_type -> papercrawler.v1.GetPaperRequest
-	6,  // 11: papercrawler.v1.PaperService.GetBibtex:input_type -> papercrawler.v1.GetBibtexRequest
-	8,  // 12: papercrawler.v1.PaperService.GetSimilarPapers:input_type -> papercrawler.v1.GetSimilarRequest
-	10, // 13: papercrawler.v1.PaperService.ToggleBookmark:input_type -> papercrawler.v1.TogglePaperRequest
-	10, // 14: papercrawler.v1.PaperService.ToggleStar:input_type -> papercrawler.v1.TogglePaperRequest
-	10, // 15: papercrawler.v1.PaperService.ToggleHide:input_type -> papercrawler.v1.TogglePaperRequest
-	10, // 16: papercrawler.v1.PaperService.MarkRead:input_type -> papercrawler.v1.TogglePaperRequest
-	3,  // 17: papercrawler.v1.PaperService.ListPapers:output_type -> papercrawler.v1.PaperListResponse
-	3,  // 18: papercrawler.v1.PaperService.ListBookmarks:output_type -> papercrawler.v1.PaperListResponse
-	3,  // 19: papercrawler.v1.PaperService.ListNotDone:output_type -> papercrawler.v1.PaperListResponse
-	1,  // 20: papercrawler.v1.PaperService.GetPaper:output_type -> papercrawler.v1.Paper
-	7,  // 21: papercrawler.v1.PaperService.GetBibtex:output_type -> papercrawler.v1.GetBibtexResponse
-	9,  // 22: papercrawler.v1.PaperService.GetSimilarPapers:output_type -> papercrawler.v1.GetSimilarResponse
-	11, // 23: papercrawler.v1.PaperService.ToggleBookmark:output_type -> papercrawler.v1.TogglePaperResponse
-	11, // 24: papercrawler.v1.PaperService.ToggleStar:output_type -> papercrawler.v1.TogglePaperResponse
-	11, // 25: papercrawler.v1.PaperService.ToggleHide:output_type -> papercrawler.v1.TogglePaperResponse
-	11, // 26: papercrawler.v1.PaperService.MarkRead:output_type -> papercrawler.v1.TogglePaperResponse
-	17, // [17:27] is the sub-list for method output_type
-	7,  // [7:17] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	14, // 3: papercrawler.v1.Paper.enriched_at:type_name -> google.protobuf.Timestamp
+	14, // 4: papercrawler.v1.ListPapersRequest.date_from:type_name -> google.protobuf.Timestamp
+	14, // 5: papercrawler.v1.ListPapersRequest.date_to:type_name -> google.protobuf.Timestamp
+	1,  // 6: papercrawler.v1.PaperListResponse.papers:type_name -> papercrawler.v1.Paper
+	1,  // 7: papercrawler.v1.GetSimilarResponse.papers:type_name -> papercrawler.v1.Paper
+	1,  // 8: papercrawler.v1.TogglePaperResponse.paper:type_name -> papercrawler.v1.Paper
+	2,  // 9: papercrawler.v1.PaperService.ListPapers:input_type -> papercrawler.v1.ListPapersRequest
+	2,  // 10: papercrawler.v1.PaperService.ListBookmarks:input_type -> papercrawler.v1.ListPapersRequest
+	4,  // 11: papercrawler.v1.PaperService.ListNotDone:input_type -> papercrawler.v1.ListNotDoneRequest
+	5,  // 12: papercrawler.v1.PaperService.GetPaper:input_type -> papercrawler.v1.GetPaperRequest
+	6,  // 13: papercrawler.v1.PaperService.GetBibtex:input_type -> papercrawler.v1.GetBibtexRequest
+	8,  // 14: papercrawler.v1.PaperService.GetSimilarPapers:input_type -> papercrawler.v1.GetSimilarRequest
+	10, // 15: papercrawler.v1.PaperService.ToggleBookmark:input_type -> papercrawler.v1.TogglePaperRequest
+	10, // 16: papercrawler.v1.PaperService.ToggleStar:input_type -> papercrawler.v1.TogglePaperRequest
+	10, // 17: papercrawler.v1.PaperService.ToggleHide:input_type -> papercrawler.v1.TogglePaperRequest
+	10, // 18: papercrawler.v1.PaperService.MarkRead:input_type -> papercrawler.v1.TogglePaperRequest
+	12, // 19: papercrawler.v1.PaperService.SearchVenues:input_type -> papercrawler.v1.SearchVenuesRequest
+	3,  // 20: papercrawler.v1.PaperService.ListPapers:output_type -> papercrawler.v1.PaperListResponse
+	3,  // 21: papercrawler.v1.PaperService.ListBookmarks:output_type -> papercrawler.v1.PaperListResponse
+	3,  // 22: papercrawler.v1.PaperService.ListNotDone:output_type -> papercrawler.v1.PaperListResponse
+	1,  // 23: papercrawler.v1.PaperService.GetPaper:output_type -> papercrawler.v1.Paper
+	7,  // 24: papercrawler.v1.PaperService.GetBibtex:output_type -> papercrawler.v1.GetBibtexResponse
+	9,  // 25: papercrawler.v1.PaperService.GetSimilarPapers:output_type -> papercrawler.v1.GetSimilarResponse
+	11, // 26: papercrawler.v1.PaperService.ToggleBookmark:output_type -> papercrawler.v1.TogglePaperResponse
+	11, // 27: papercrawler.v1.PaperService.ToggleStar:output_type -> papercrawler.v1.TogglePaperResponse
+	11, // 28: papercrawler.v1.PaperService.ToggleHide:output_type -> papercrawler.v1.TogglePaperResponse
+	11, // 29: papercrawler.v1.PaperService.MarkRead:output_type -> papercrawler.v1.TogglePaperResponse
+	13, // 30: papercrawler.v1.PaperService.SearchVenues:output_type -> papercrawler.v1.SearchVenuesResponse
+	20, // [20:31] is the sub-list for method output_type
+	9,  // [9:20] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_papercrawler_v1_paper_proto_init() }
@@ -1124,7 +1296,7 @@ func file_papercrawler_v1_paper_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_papercrawler_v1_paper_proto_rawDesc), len(file_papercrawler_v1_paper_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

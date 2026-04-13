@@ -1,4 +1,5 @@
 import type { Value } from '@bufbuild/protobuf/wkt'
+import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { createClient } from '@connectrpc/connect'
 import { createConnectTransport } from '@connectrpc/connect-web'
 import { useMemo } from 'react'
@@ -17,11 +18,17 @@ export type ListPapersInput = {
     starredOnly?: boolean
     minScore?: number
     clusterId?: string
+    sortBy?: string
+    sortDir?: string
+    dateFrom?: Date
+    dateTo?: Date
+    venues?: string[]
+    authors?: string[]
 }
 
 export function useAuthTransport() {
     const { user } = useAuth();
-    const accessToken = user?.access_token;
+    const accessToken = import.meta.env.VITE_AUTH_DISABLED === 'true' ? undefined : user?.access_token;
     return useMemo(() => createConnectTransport({
         baseUrl: import.meta.env.VITE_API_URL ?? '/',
         fetch: (input: RequestInfo | URL, init?: RequestInit) => {
@@ -52,7 +59,11 @@ export function useClustersClient() {
 export function usePapersApi() {
     const client = usePaperClient();
     return useMemo(() => ({
-        list: (input: ListPapersInput) => client.listPapers(input),
+        list: (input: ListPapersInput) => client.listPapers({
+            ...input,
+            dateFrom: input.dateFrom ? timestampFromDate(input.dateFrom) : undefined,
+            dateTo: input.dateTo ? timestampFromDate(input.dateTo) : undefined,
+        }),
         listBookmarks: (input: { page: number; pageSize: number }) => client.listBookmarks(input),
         listStarred: (input: { page: number; pageSize: number }) => client.listPapers({ ...input, starredOnly: true, includeHidden: true }),
         listNotDone: (input: { page: number; pageSize: number; includeHidden?: boolean }) => client.listNotDone({ ...input, includeHidden: input.includeHidden ?? true }),
@@ -62,6 +73,7 @@ export function usePapersApi() {
         toggleStar: (paperId: string) => client.toggleStar({ paperId }),
         toggleHide: (paperId: string) => client.toggleHide({ paperId }),
         markRead: (paperId: string) => client.markRead({ paperId }),
+        searchVenues: (q: string, limit = 20) => client.searchVenues({ q, limit }),
     }), [client]);
 }
 

@@ -67,6 +67,17 @@ message ListPapersRequest {
   bool starred_only = 6;
   optional double min_score = 7;
   optional string cluster_id = 8;
+  // Sorting: "relevancy" (default) | "published_date" | "citations" | "author_reputation"
+  string sort_by = 9;
+  // "desc" (default) | "asc"
+  string sort_dir = 10;
+  // Date range filter (inclusive, truncated to day)
+  optional google.protobuf.Timestamp date_from = 11;
+  optional google.protobuf.Timestamp date_to = 12;
+  // Venue filter: list of venue_normalized values (OR logic)
+  repeated string venues = 13;
+  // Author filter: list of name substrings (OR logic)
+  repeated string authors = 14;
 }
 
 message PaperListResponse {
@@ -119,6 +130,15 @@ message TogglePaperResponse {
   Paper paper = 1;
 }
 
+message SearchVenuesRequest {
+  string q = 1;
+  int32 limit = 2;
+}
+
+message SearchVenuesResponse {
+  repeated string venues = 1;
+}
+
 // ── Service ───────────────────────────────────────────────────────────────────
 
 service PaperService {
@@ -132,4 +152,5 @@ service PaperService {
   rpc ToggleStar(TogglePaperRequest) returns (TogglePaperResponse);
   rpc ToggleHide(TogglePaperRequest) returns (TogglePaperResponse);
   rpc MarkRead(TogglePaperRequest) returns (TogglePaperResponse);
+  rpc SearchVenues(SearchVenuesRequest) returns (SearchVenuesResponse);
 }

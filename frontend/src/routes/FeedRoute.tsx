@@ -13,7 +13,7 @@ const PAGE_SIZE = 20
 export function FeedRoute() {
     const { weights } = useWeights()
     const { clusters } = useClusters()
-    const { q, setQ, peerOnly, setPeerOnly, showHidden, setShowHidden, page, setPage, clusterId, setClusterId } = useFeedQueryState()
+    const { q, setQ, peerOnly, setPeerOnly, showHidden, setShowHidden, page, setPage, clusterId, setClusterId, sortBy, setSortBy, sortDir, setSortDir, dateFrom, setDateFrom, dateTo, setDateTo, venues, setVenues, authors, setAuthors } = useFeedQueryState()
     const debouncedQ = useDebouncedValue(q, 350)
 
     const {
@@ -30,6 +30,12 @@ export function FeedRoute() {
         peerOnly,
         showHidden,
         clusterId,
+        sortBy,
+        sortDir,
+        dateFrom,
+        dateTo,
+        venues,
+        authors,
     })
 
     const { handleBookmark, handleStar, handleHide, handleRead } = usePaperActions({
@@ -66,6 +72,36 @@ export function FeedRoute() {
                 clusterId={clusterId}
                 onClusterChange={(next) => {
                     setClusterId(next)
+                    setPage(1)
+                }}
+                sortBy={sortBy}
+                onSortByChange={(next) => {
+                    setSortBy(next)
+                    setPage(1)
+                }}
+                sortDir={sortDir}
+                onSortDirChange={(next) => {
+                    setSortDir(next)
+                    setPage(1)
+                }}
+                dateFrom={dateFrom}
+                onDateFromChange={(next) => {
+                    setDateFrom(next)
+                    setPage(1)
+                }}
+                dateTo={dateTo}
+                onDateToChange={(next) => {
+                    setDateTo(next)
+                    setPage(1)
+                }}
+                venues={venues}
+                onVenuesChange={(next) => {
+                    setVenues(next)
+                    setPage(1)
+                }}
+                authors={authors}
+                onAuthorsChange={(next) => {
+                    setAuthors(next)
                     setPage(1)
                 }}
             />

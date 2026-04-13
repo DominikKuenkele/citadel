@@ -1,8 +1,14 @@
 import { ReactNode, useEffect } from 'react';
 import { useAuth } from 'react-oidc-context';
 
+const authDisabled = import.meta.env.VITE_AUTH_DISABLED === 'true'
+
 export function RequireAuth({ children }: { children: ReactNode }) {
     const auth = useAuth();
+
+    if (authDisabled) {
+        return <>{children}</>
+    }
 
     useEffect(() => {
         if (!auth.isLoading && !auth.isAuthenticated && !auth.activeNavigator && !auth.error) {

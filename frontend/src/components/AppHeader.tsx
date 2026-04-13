@@ -26,7 +26,9 @@ export function AppHeader({ }: Props) {
     return (
         <header className="border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3">
             <div className="mx-auto max-w-4xl flex items-center gap-x-2 px-6">
-                <img src={logo} alt="Citadel" className="h-20 w-auto shrink-0 rounded-lg" />
+                <NavLink to="/feed">
+                    <img src={logo} alt="Citadel" className="h-20 w-auto shrink-0 rounded-lg" />
+                </NavLink>
 
                 <nav className="hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1">
                     {LIST_TABS.map((t) => (

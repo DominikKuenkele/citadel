@@ -72,8 +72,8 @@ func (s *Scheduler) Start() {
 	s.signal(s.embedTrigger)
 
 	go s.crawlWorker(ctx)
-	go s.enrichWorker(ctx)
-	go s.embedWorker(ctx)
+	// go s.enrichWorker(ctx)
+	// go s.embedWorker(ctx)
 	go s.refreshWorker(ctx)
 	go s.scoresWorker(ctx)
 

@@ -57,6 +57,9 @@ const (
 	PaperServiceToggleHideProcedure = "/papercrawler.v1.PaperService/ToggleHide"
 	// PaperServiceMarkReadProcedure is the fully-qualified name of the PaperService's MarkRead RPC.
 	PaperServiceMarkReadProcedure = "/papercrawler.v1.PaperService/MarkRead"
+	// PaperServiceSearchVenuesProcedure is the fully-qualified name of the PaperService's SearchVenues
+	// RPC.
+	PaperServiceSearchVenuesProcedure = "/papercrawler.v1.PaperService/SearchVenues"
 )
 
 // PaperServiceClient is a client for the papercrawler.v1.PaperService service.
@@ -71,6 +74,7 @@ type PaperServiceClient interface {
 	ToggleStar(context.Context, *connect.Request[v1.TogglePaperRequest]) (*connect.Response[v1.TogglePaperResponse], error)
 	ToggleHide(context.Context, *connect.Request[v1.TogglePaperRequest]) (*connect.Response[v1.TogglePaperResponse], error)
 	MarkRead(context.Context, *connect.Request[v1.TogglePaperRequest]) (*connect.Response[v1.TogglePaperResponse], error)
+	SearchVenues(context.Context, *connect.Request[v1.SearchVenuesRequest]) (*connect.Response[v1.SearchVenuesResponse], error)
 }
 
 // NewPaperServiceClient constructs a client for the papercrawler.v1.PaperService service. By
@@ -144,6 +148,12 @@ func NewPaperServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(paperServiceMethods.ByName("MarkRead")),
 			connect.WithClientOptions(opts...),
 		),
+		searchVenues: connect.NewClient[v1.SearchVenuesRequest, v1.SearchVenuesResponse](
+			httpClient,
+			baseURL+PaperServiceSearchVenuesProcedure,
+			connect.WithSchema(paperServiceMethods.ByName("SearchVenues")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -159,6 +169,7 @@ type paperServiceClient struct {
 	toggleStar       *connect.Client[v1.TogglePaperRequest, v1.TogglePaperResponse]
 	toggleHide       *connect.Client[v1.TogglePaperRequest, v1.TogglePaperResponse]
 	markRead         *connect.Client[v1.TogglePaperRequest, v1.TogglePaperResponse]
+	searchVenues     *connect.Client[v1.SearchVenuesRequest, v1.SearchVenuesResponse]
 }
 
 // ListPapers calls papercrawler.v1.PaperService.ListPapers.
@@ -211,6 +222,11 @@ func (c *paperServiceClient) MarkRead(ctx context.Context, req *connect.Request[
 	return c.markRead.CallUnary(ctx, req)
 }
 
+// SearchVenues calls papercrawler.v1.PaperService.SearchVenues.
+func (c *paperServiceClient) SearchVenues(ctx context.Context, req *connect.Request[v1.SearchVenuesRequest]) (*connect.Response[v1.SearchVenuesResponse], error) {
+	return c.searchVenues.CallUnary(ctx, req)
+}
+
 // PaperServiceHandler is an implementation of the papercrawler.v1.PaperService service.
 type PaperServiceHandler interface {
 	ListPapers(context.Context, *connect.Request[v1.ListPapersRequest]) (*connect.Response[v1.PaperListResponse], error)
@@ -223,6 +239,7 @@ type PaperServiceHandler interface {
 	ToggleStar(context.Context, *connect.Request[v1.TogglePaperRequest]) (*connect.Response[v1.TogglePaperResponse], error)
 	ToggleHide(context.Context, *connect.Request[v1.TogglePaperRequest]) (*connect.Response[v1.TogglePaperResponse], error)
 	MarkRead(context.Context, *connect.Request[v1.TogglePaperRequest]) (*connect.Response[v1.TogglePaperResponse], error)
+	SearchVenues(context.Context, *connect.Request[v1.SearchVenuesRequest]) (*connect.Response[v1.SearchVenuesResponse], error)
 }
 
 // NewPaperServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -292,6 +309,12 @@ func NewPaperServiceHandler(svc PaperServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(paperServiceMethods.ByName("MarkRead")),
 		connect.WithHandlerOptions(opts...),
 	)
+	paperServiceSearchVenuesHandler := connect.NewUnaryHandler(
+		PaperServiceSearchVenuesProcedure,
+		svc.SearchVenues,
+		connect.WithSchema(paperServiceMethods.ByName("SearchVenues")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/papercrawler.v1.PaperService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PaperServiceListPapersProcedure:
@@ -314,6 +337,8 @@ func NewPaperServiceHandler(svc PaperServiceHandler, opts ...connect.HandlerOpti
 			paperServiceToggleHideHandler.ServeHTTP(w, r)
 		case PaperServiceMarkReadProcedure:
 			paperServiceMarkReadHandler.ServeHTTP(w, r)
+		case PaperServiceSearchVenuesProcedure:
+			paperServiceSearchVenuesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -361,4 +386,8 @@ func (UnimplementedPaperServiceHandler) ToggleHide(context.Context, *connect.Req
 
 func (UnimplementedPaperServiceHandler) MarkRead(context.Context, *connect.Request[v1.TogglePaperRequest]) (*connect.Response[v1.TogglePaperResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("papercrawler.v1.PaperService.MarkRead is not implemented"))
+}
+
+func (UnimplementedPaperServiceHandler) SearchVenues(context.Context, *connect.Request[v1.SearchVenuesRequest]) (*connect.Response[v1.SearchVenuesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("papercrawler.v1.PaperService.SearchVenues is not implemented"))
 }

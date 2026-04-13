@@ -17,6 +17,7 @@ type Config struct {
 	OIDCClientID     string
 	CORSOrigins      []string
 	Port             string
+	AuthDisabled     bool
 }
 
 // Load reads configuration exclusively from environment variables.
@@ -30,6 +31,7 @@ func Load() Config {
 		OIDCIssuer:       os.Getenv("OIDC_ISSUER"),
 		OIDCDiscoveryURL: os.Getenv("OIDC_DISCOVERY_URL"),
 		OIDCClientID:     os.Getenv("OIDC_CLIENT_ID"),
+		AuthDisabled:     os.Getenv("AUTH_DISABLED") == "true",
 	}
 
 	if v := os.Getenv("CORS_ORIGINS"); v != "" {

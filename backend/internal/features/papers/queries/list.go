@@ -3,6 +3,7 @@ package queries
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/dominikkuenkele/citadel/backend/internal/application"
 	"github.com/dominikkuenkele/citadel/backend/internal/features/papers"
@@ -20,6 +21,12 @@ type ListQuery struct {
 	IncludeHidden    bool
 	StarredOnly      bool
 	MinScore         float64
+	SortBy           string
+	SortDir          string
+	DateFrom         *time.Time
+	DateTo           *time.Time
+	Venues           []string
+	Authors          []string
 	Store            papers.QueryStore
 	SettingsReader   papers.SettingsReader
 	Embedder         featurespapers.TextEmbedder
@@ -81,6 +88,12 @@ func (q *ListQuery) Execute(ctx context.Context) (ListResult, error) {
 		StarredOnly:      q.StarredOnly,
 		MinScore:         q.MinScore,
 		Weights:          w,
+		SortBy:           q.SortBy,
+		SortDir:          q.SortDir,
+		DateFrom:         q.DateFrom,
+		DateTo:           q.DateTo,
+		Venues:           q.Venues,
+		Authors:          q.Authors,
 	})
 	if err != nil {
 		return ListResult{}, err

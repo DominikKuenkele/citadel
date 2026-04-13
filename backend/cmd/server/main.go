@@ -122,13 +122,17 @@ func main() {
 		AllowCredentials: false,
 		MaxAge:           7200,
 	})
-	oidcMW, err := auth.New(ctx, cfg.OIDCIssuer, cfg.OIDCDiscoveryURL, cfg.OIDCClientID)
-	if err != nil {
-		slog.Error("failed to initialise OIDC middleware", "err", err)
-		os.Exit(1)
+	var oidcMW *auth.Middleware
+	if cfg.AuthDisabled {
+		oidcMW = auth.NewDisabled()
+	} else {
+		var authErr error
+		oidcMW, authErr = auth.New(ctx, cfg.OIDCIssuer, cfg.OIDCDiscoveryURL, cfg.OIDCClientID)
+		if authErr != nil {
+			slog.Error("failed to initialise OIDC middleware", "err", authErr)
+			os.Exit(1)
+		}
 	}
-
-	// Top-level mux: /healthz is public (no auth), everything else requires a
 	// valid OIDC token.
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {

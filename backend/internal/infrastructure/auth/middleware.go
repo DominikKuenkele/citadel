@@ -16,6 +16,13 @@ type Middleware struct {
 	verifier *gooidc.IDTokenVerifier
 }
 
+// NewDisabled returns a middleware that skips token verification and injects a
+// fixed dev user ID. Only use this when AUTH_DISABLED=true.
+func NewDisabled() *Middleware {
+	slog.Warn("auth: OIDC disabled — all requests treated as authenticated (dev mode only)")
+	return &Middleware{}
+}
+
 func New(ctx context.Context, issuer, discoveryURL, clientID string) (*Middleware, error) {
 	if issuer == "" {
 		return nil, fmt.Errorf("OIDC_ISSUER is required")
@@ -48,6 +55,13 @@ func New(ctx context.Context, issuer, discoveryURL, clientID string) (*Middlewar
 
 func (m *Middleware) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if m.verifier == nil {
+			// Auth disabled: inject a fixed dev user and pass through.
+			ctx := userctx.WithUserID(r.Context(), "dev-user")
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
+
 		rawToken := bearerToken(r)
 		if rawToken == "" {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)

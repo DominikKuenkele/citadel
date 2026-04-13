@@ -12,6 +12,8 @@ services:
     volumes:
       # Mount source so air picks up live changes.
       - ./backend:/app
+    environment:
+      AUTH_DISABLED: "true"
     ports:
       - "2345:2345" # Delve DAP
     # Required for Delve to use ptrace.

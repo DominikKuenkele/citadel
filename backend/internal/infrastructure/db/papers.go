@@ -174,8 +174,8 @@ func (s *Store) ListPapersRanked(ctx context.Context, params featurespapers.Rank
 		params.PageSize = 20
 	}
 
-	conds := make([]string, 0, 4)
-	args := make([]any, 1, 16)
+	conds := make([]string, 0, 8)
+	args := make([]any, 1, 20)
 	args[0] = userID
 	n := 2
 	if params.PeerReviewedOnly {
@@ -197,6 +197,30 @@ func (s *Store) ListPapersRanked(ctx context.Context, params featurespapers.Rank
 			args = append(args, tsq)
 			n++
 		}
+	}
+	if params.DateFrom != nil {
+		conds = append(conds, fmt.Sprintf("p.published_date >= $%d", n))
+		args = append(args, params.DateFrom)
+		n++
+	}
+	if params.DateTo != nil {
+		conds = append(conds, fmt.Sprintf("p.published_date <= $%d", n))
+		args = append(args, params.DateTo)
+		n++
+	}
+	if len(params.Venues) > 0 {
+		conds = append(conds, fmt.Sprintf("r.venue_normalized = ANY($%d)", n))
+		args = append(args, pq.Array(params.Venues))
+		n++
+	}
+	if len(params.Authors) > 0 {
+		authorParts := make([]string, len(params.Authors))
+		for i, a := range params.Authors {
+			authorParts[i] = fmt.Sprintf("p.authors ILIKE $%d", n)
+			args = append(args, "%"+a+"%")
+			n++
+		}
+		conds = append(conds, "("+strings.Join(authorParts, " OR ")+")")
 	}
 
 	where := ""
@@ -227,6 +251,23 @@ func (s *Store) ListPapersRanked(ctx context.Context, params featurespapers.Rank
 	minScoreIdx := n + 5
 	limitIdx := n + 6
 	offsetIdx := n + 7
+
+	// Build ORDER BY clause based on sort params
+	sortDir := "DESC"
+	if strings.ToLower(params.SortDir) == "asc" {
+		sortDir = "ASC"
+	}
+	var orderBy string
+	switch params.SortBy {
+	case "published_date":
+		orderBy = fmt.Sprintf("published_date %s NULLS LAST, runtime_total DESC, id ASC", sortDir)
+	case "citations":
+		orderBy = fmt.Sprintf("citation_count %s, runtime_total DESC, id ASC", sortDir)
+	case "author_reputation":
+		orderBy = fmt.Sprintf("max_author_hindex %s, runtime_total DESC, id ASC", sortDir)
+	default: // "relevancy" or empty
+		orderBy = fmt.Sprintf("runtime_total %s, published_date DESC NULLS LAST, id ASC", sortDir)
+	}
 
 	rows, err := s.db.QueryContext(ctx, `
 WITH filtered AS (
@@ -271,7 +312,7 @@ filtered_ranked AS (
 )
 SELECT *
 FROM filtered_ranked
-ORDER BY runtime_total DESC, published_date DESC NULLS LAST, id ASC
+ORDER BY `+orderBy+`
 LIMIT $`+fmt.Sprintf("%d", limitIdx)+` OFFSET $`+fmt.Sprintf("%d", offsetIdx), args...)
 	if err != nil {
 		return nil, err
@@ -308,6 +349,32 @@ func (s *Store) ListBookmarkedPapers(ctx context.Context) ([]*model.Paper, error
 	}
 	defer rows.Close()
 	return collectPapers(rows)
+}
+
+func (s *Store) SearchVenues(ctx context.Context, q string, limit int) ([]string, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := s.db.QueryContext(ctx, `
+SELECT DISTINCT r.venue_normalized
+FROM paper_runtime r
+WHERE r.venue_normalized IS NOT NULL
+  AND r.venue_normalized ILIKE $1
+ORDER BY r.venue_normalized
+LIMIT $2`, "%"+q+"%", limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]string, 0, limit)
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) ListUnenrichedPapers(ctx context.Context, limit int) ([]*model.Paper, error) {

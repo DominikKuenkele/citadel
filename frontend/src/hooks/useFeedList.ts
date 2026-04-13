@@ -10,6 +10,12 @@ type FeedParams = {
     peerOnly: boolean
     showHidden: boolean
     clusterId?: string
+    sortBy?: string
+    sortDir?: string
+    dateFrom?: Date
+    dateTo?: Date
+    venues?: string[]
+    authors?: string[]
 }
 
 type BookmarksParams = {
@@ -57,11 +63,11 @@ export function useListQuery(queryKey: readonly unknown[], queryFn: () => Promis
     };
 }
 
-export function useFeedList({ page, pageSize, q, peerOnly, showHidden, clusterId }: FeedParams) {
+export function useFeedList({ page, pageSize, q, peerOnly, showHidden, clusterId, sortBy, sortDir, dateFrom, dateTo, venues, authors }: FeedParams) {
     const papersApi = usePapersApi();
     return useListQuery(
-        queryKeys.feed.list(page, pageSize, q, peerOnly, showHidden, clusterId),
-        () => papersApi.list({ page, pageSize, q, peerReviewedOnly: peerOnly, includeHidden: showHidden, clusterId }),
+        queryKeys.feed.list(page, pageSize, q, peerOnly, showHidden, clusterId, sortBy, sortDir, dateFrom, dateTo, venues, authors),
+        () => papersApi.list({ page, pageSize, q, peerReviewedOnly: peerOnly, includeHidden: showHidden, clusterId, sortBy, sortDir, dateFrom, dateTo, venues, authors }),
     )
 }
 

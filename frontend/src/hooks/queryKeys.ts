@@ -1,8 +1,8 @@
 export const queryKeys = {
     feed: {
         all: ['feed'] as const,
-        list: (page: number, pageSize: number, q: string, peerOnly: boolean, showHidden: boolean, clusterId?: string) =>
-            [...queryKeys.feed.all, 'list', { page, pageSize, q, peerOnly, showHidden, clusterId }] as const,
+        list: (page: number, pageSize: number, q: string, peerOnly: boolean, showHidden: boolean, clusterId?: string, sortBy?: string, sortDir?: string, dateFrom?: Date, dateTo?: Date, venues?: string[], authors?: string[]) =>
+            [...queryKeys.feed.all, 'list', { page, pageSize, q, peerOnly, showHidden, clusterId, sortBy, sortDir, dateFrom, dateTo, venues, authors }] as const,
         bookmarksAll: () => [...queryKeys.feed.all, 'bookmarks'] as const,
         bookmarks: (page: number, pageSize: number) =>
             [...queryKeys.feed.all, 'bookmarks', { page, pageSize }] as const,

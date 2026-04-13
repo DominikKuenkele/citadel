@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	pcv1 "github.com/dominikkuenkele/citadel/backend/gen/papercrawler/v1"
@@ -51,6 +52,12 @@ func (h *PaperHandler) ListPapers(
 		IncludeHidden:    r.IncludeHidden,
 		StarredOnly:      r.StarredOnly,
 		MinScore:         minScore,
+		SortBy:           r.SortBy,
+		SortDir:          r.SortDir,
+		DateFrom:         tsToTimePtr(r.DateFrom),
+		DateTo:           tsToTimePtr(r.DateTo),
+		Venues:           r.Venues,
+		Authors:          r.Authors,
 		Store:            h.Papers,
 		SettingsReader:   h.Settings,
 		Embedder:         h.Embedder,
@@ -246,7 +253,27 @@ func (h *PaperHandler) MarkRead(
 	return connect.NewResponse(&pcv1.TogglePaperResponse{Paper: paperToProto(p, p.ScoreStatic, 0, 0)}), nil
 }
 
+func (h *PaperHandler) SearchVenues(
+	ctx context.Context,
+	req *connect.Request[pcv1.SearchVenuesRequest],
+) (*connect.Response[pcv1.SearchVenuesResponse], error) {
+	limit := int(req.Msg.Limit)
+	venues, err := h.Papers.SearchVenues(ctx, req.Msg.Q, limit)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&pcv1.SearchVenuesResponse{Venues: venues}), nil
+}
+
 // ── Model → Proto conversion ──────────────────────────────────────────────────
+
+func tsToTimePtr(ts *timestamppb.Timestamp) *time.Time {
+	if ts == nil {
+		return nil
+	}
+	t := ts.AsTime()
+	return &t
+}
 
 func paperToProto(p *model.Paper, total, recency, velocity float64) *pcv1.Paper {
 	pb := &pcv1.Paper{

@@ -2,6 +2,7 @@ package papers
 
 import (
 	"context"
+	"time"
 
 	"github.com/dominikkuenkele/citadel/backend/internal/model"
 )
@@ -16,6 +17,14 @@ type RankedListParams struct {
 	StarredOnly      bool
 	MinScore         float64
 	Weights          model.Weights
+	// Sorting: "relevancy" (default) | "published_date" | "citations" | "author_reputation"
+	SortBy  string
+	SortDir string // "desc" (default) | "asc"
+	// Filters
+	DateFrom *time.Time
+	DateTo   *time.Time
+	Venues   []string
+	Authors  []string
 }
 
 type RankedPaper struct {
@@ -37,6 +46,7 @@ type QueryStore interface {
 	GetSimilarPapers(ctx context.Context, paperID string, n int) ([]*model.Paper, error)
 	ListBookmarkedPapers(ctx context.Context) ([]*model.Paper, error)
 	ListNotDonePapers(ctx context.Context, page, pageSize int, includeHidden bool) ([]*model.Paper, int, error)
+	SearchVenues(ctx context.Context, q string, limit int) ([]string, error)
 }
 
 // CommandStore is the repository boundary for paper write operations.
