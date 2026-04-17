@@ -19,7 +19,7 @@ tasks:
 
   generate:
     desc: Generate all proto stubs (Go + TypeScript)
-    deps: [clean-gen]
+    deps: [ clean-gen ]
     cmds:
       - |
         docker run --rm \
@@ -41,17 +41,17 @@ tasks:
 
   dev:
     desc: Generate protos then start all services in dev mode (air + Delve)
-    deps: [generate]
+    deps: [ generate ]
     cmds:
-      - docker compose -f compose.yml -f compose.dev.yml up --build -d
+      - docker compose up --build -d
 
-  down:
+  dev:down:
     desc: Stop and remove all containers and volumes
     cmds:
-      - docker compose -f compose.yml -f compose.dev.yml down
+      - docker compose down
 
-  reset-dev:
+  dev:reset:
     desc: Stop all containers, remove volumes, and start fresh in dev mode
     cmds:
-      - docker compose -f compose.yml -f compose.dev.yml down -v
+      - docker compose down -v
       - task: dev

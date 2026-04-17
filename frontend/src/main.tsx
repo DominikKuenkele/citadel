@@ -4,11 +4,11 @@ import { AuthProvider } from 'react-oidc-context'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.tsx'
 import './index.css'
-import { oidcConfig } from './oidcConfig'
+import { oidcSettings } from './oidcConfig'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-        <AuthProvider {...oidcConfig} onSigninCallback={() => {
+        <AuthProvider {...oidcSettings} onSigninCallback={() => {
             window.location.replace('/')
         }}>
             <BrowserRouter>
