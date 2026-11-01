@@ -10,18 +10,22 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
-  describe "parseEnrichments" $
+  describe "parseEnrichments" $ do
     it "decodes known papers, keeps unknown ones as gaps and drops arXiv as venue" $ do
-      results <- either (fail . show) pure . parseEnrichments =<< LBS.readFile "test/fixtures/s2-batch.json"
+      results <- either (fail . show) pure . parseEnrichments ["ARXIV:2605.19220", "ARXIV:2605.19196", "ARXIV:2605.00001"] =<< batchFixture
       map (fmap (\e -> (e.corpusId, e.venue, e.citationCount, length <$> e.embedding, e.authorHIndexes))) results
         `shouldBe` [ Just (288656271, Nothing, 2, Just 3, map Just [9, 11, 5, 9]),
                      Just (288654441, Nothing, 11, Just 3, map Just [4, 2, 7, 11, 3, 44, 17, 6]),
                      Nothing
                    ]
 
+    it "matches answers to their papers when S2 leaves one out" $ do
+      results <- either (fail . show) pure . parseEnrichments ["ARXIV:2605.19220", "ARXIV:2605.00002", "CorpusId:288654441", "ARXIV:2605.00001"] =<< batchFixture
+      map (fmap (.corpusId)) results `shouldBe` [Just 288656271, Nothing, Just 288654441, Nothing]
+
   describe "parseCitations" $
     it "reads citation count, venue and author h-indexes, keeping unknown papers as gaps" $ do
-      results <- either (fail . show) pure . parseCitations =<< LBS.readFile "test/fixtures/s2-batch.json"
+      results <- either (fail . show) pure . parseCitations ["ARXIV:2605.19220", "ARXIV:2605.19196", "ARXIV:2605.00001"] =<< batchFixture
       map (fmap (\c -> (c.citationCount, c.venue, length c.authorHIndexes))) results
         `shouldBe` [Just (2, Nothing, 4), Just (11, Nothing, 8), Nothing]
 
@@ -34,3 +38,6 @@ spec = do
                      Just (281387130, Nothing, Nothing, fromGregorian 2025 8 17, DayPrecision, False),
                      Just (282040607, Nothing, Nothing, fromGregorian 2025 1 1, YearPrecision, True)
                    ]
+
+batchFixture :: IO LBS.ByteString
+batchFixture = LBS.readFile "test/fixtures/s2-batch.json"

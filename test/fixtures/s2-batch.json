@@ -2,6 +2,10 @@
   {
     "paperId": "278fe540b582cccfef955e6a7d5b45893c688443",
     "corpusId": 288656271,
+    "externalIds": {
+      "ArXiv": "2605.19220",
+      "CorpusId": 288656271
+    },
     "title": "Position: Uncertainty Quantification in LLMs is Just Unsupervised Clustering",
     "venue": "arXiv.org",
     "citationCount": 2,
@@ -45,6 +49,10 @@
   {
     "paperId": "5cf6037bff960ed954cb4237e9d2512d66bdf39c",
     "corpusId": 288654441,
+    "externalIds": {
+      "ArXiv": "2605.19196",
+      "CorpusId": 288654441
+    },
     "title": "Time to REFLECT: Can We Trust LLM Judges for Evidence-based Research Agents?",
     "venue": "arXiv.org",
     "citationCount": 11,
