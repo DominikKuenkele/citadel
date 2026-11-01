@@ -11,11 +11,15 @@ A daily digest of new computational linguistics papers, ranked against your own 
 ## Development
 
 ```sh
-task up          # dev containers + migrations + server on http://localhost:8080
+task up          # dev containers + migrations + CSS + server on http://localhost:8080
 cabal test
 task fmt
-task --list      # deps:up, deps:down, db:new, backfill
+task css -- --watch   # rebuild the stylesheet while editing templates
+task --list      # deps:up, deps:down, db:new, backfill, css
 ```
+
+Styling is Tailwind v4: `task css` fetches the standalone CLI into `.bin/` on first use and builds
+`static/app.css` from the classes used in `src/`.
 
 Traces, logs and metrics: Grafana at http://localhost:3000.
 

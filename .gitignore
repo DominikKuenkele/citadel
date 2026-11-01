@@ -3,3 +3,7 @@
 .env.*
 
 dist-newstyle/
+
+# Built by `task css`
+static/app.css
+.bin/

@@ -32,9 +32,10 @@ library
     Citadel.Db.Papers
     Citadel.Db.ReadingList
     Citadel.Db.Topics
+    Citadel.Db.Weights
     Citadel.Domain.ArxivId
-    Citadel.Domain.Digest
     Citadel.Domain.Paper
+    Citadel.Domain.Scoring
     Citadel.Domain.Topic
     Citadel.Pipeline.Ingest
     Citadel.Pipeline.Topics
@@ -45,10 +46,13 @@ library
     Citadel.Web.Api
     Citadel.Web.Controls
     Citadel.Web.Html
-    Citadel.Web.Pages.Digest
+    Citadel.Web.ListQuery
+    Citadel.Web.Pages.Papers
     Citadel.Web.Pages.ReadingList
+    Citadel.Web.Pages.Settings
     Citadel.Web.Pages.Topics
     Citadel.Web.PaperCard
+    Citadel.Web.PaperList
     Citadel.Web.Server
 
   build-depends:
@@ -76,6 +80,7 @@ library
     , unliftio
     , vector
     , wai
+    , wai-app-static
     , warp
     , xml-conduit
 
@@ -93,7 +98,7 @@ test-suite citadel-test
   main-is:            Main.hs
   other-modules:
     Citadel.Domain.ArxivIdSpec
-    Citadel.Domain.DigestSpec
+    Citadel.Domain.ScoringSpec
     Citadel.Sources.ArxivSpec
     Citadel.Sources.SemanticScholarSpec
 

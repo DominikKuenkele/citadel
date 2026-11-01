@@ -33,6 +33,7 @@ data StoredPaper = StoredPaper
     comment :: Maybe Text,
     venue :: Maybe Text,
     tldr :: Maybe Text,
-    citationCount :: Maybe Int32
+    citationCount :: Maybe Int32,
+    publishedOn :: Day
   }
   deriving stock (Eq, Show)

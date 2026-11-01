@@ -7,15 +7,15 @@ module Citadel.Db.Papers
     paperIdByArxivId,
     unenrichedAfter,
     saveEnrichments,
-    Scope (..),
-    candidates,
-    readingList,
+    Filter (..),
+    signals,
+    papersByIds,
   )
 where
 
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
-import Citadel.Domain.Digest (Candidate (..), Similarity (..))
 import Citadel.Domain.Paper (ArxivPaper (..), Enrichment (..), StoredPaper (..))
+import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
@@ -117,65 +117,61 @@ saveEnrichments batch =
       where papers.arxiv_id = batch.arxiv_id
     |]
 
-data Scope = PublishedBetween Day Day | OnReadingList
+data Filter = Filter
+  { publishedSince :: Maybe Day,
+    topicId :: Maybe Int64,
+    onReadingList :: Bool
+  }
 
+-- Only the raw signals are loaded for every matching paper; scoring, sorting and
+-- paging happen in Haskell, and details are fetched for the visible page only.
 -- A paper is never compared with itself, so making it a seed doesn't inflate its own score.
-candidates :: Scope -> Session [Candidate]
-candidates scope = do
+signals :: Filter -> Session [Signals]
+signals f = do
   rows <-
     Session.statement
-      ( case scope of PublishedBetween from _ -> Just from; OnReadingList -> Nothing,
-        case scope of PublishedBetween _ to -> Just to; OnReadingList -> Nothing,
-        case scope of PublishedBetween _ _ -> False; OnReadingList -> True
-      )
+      (f.publishedSince, f.topicId, f.onReadingList)
       [vectorStatement|
-        select p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
-               p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?,
-               s.topic_id :: int8,
+        select p.id :: int8, p.published_on :: date, p.citation_count :: int4?,
                max(1 - (p.embedding <=> seed.embedding)) filter (where s.polarity = 'positive') :: float8?,
                max(1 - (p.embedding <=> seed.embedding)) filter (where s.polarity = 'negative') :: float8?,
-               (select own.polarity from topic_seeds own where own.topic_id = s.topic_id and own.paper_id = p.id) :: text?,
+               (select own.polarity from topic_seeds own where own.topic_id = $2 :: int8? and own.paper_id = p.id) :: text?,
                exists (select 1 from reading_list r where r.paper_id = p.id) :: bool
         from papers p
-        cross join topic_seeds s
-        join papers seed on seed.id = s.paper_id and seed.id <> p.id
-        where p.embedding is not null and seed.embedding is not null
-          and ($1 :: date? is null or p.published_on >= $1 :: date?)
-          and ($2 :: date? is null or p.published_on <= $2 :: date?)
+        left join topic_seeds s on s.topic_id = $2 :: int8?
+        left join papers seed on seed.id = s.paper_id and seed.id <> p.id and seed.embedding is not null
+        where ($1 :: date? is null or p.published_on >= $1 :: date?)
           and (not $3 :: bool or exists (select 1 from reading_list r where r.paper_id = p.id))
-        group by p.id, s.topic_id
+        group by p.id
       |]
-  pure (mapMaybe candidate (toList rows))
-  where
-    candidate (paperId, arxivId, title, abstract, authors, comment, venue, tldr, citationCount, topicId, positive, negative, verdict, onReadingList) = do
-      paper <- storedPaper (paperId, arxivId, title, abstract, authors, comment, venue, tldr, citationCount)
-      positive' <- positive
-      pure
-        Candidate
-          { topicId,
-            paper,
-            similarity = Similarity {positive = positive', negative},
-            verdict = verdict >>= parsePolarity,
-            onReadingList
-          }
+  pure
+    [ Signals
+        { paperId,
+          publishedOn,
+          citationCount,
+          similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
+          verdict = verdict >>= parsePolarity,
+          onReadingList
+        }
+    | (paperId, publishedOn, citationCount, positive, negative, verdict, onReadingList) <- toList rows
+    ]
 
-readingList :: Session [StoredPaper]
-readingList = do
+papersByIds :: [Int64] -> Session [StoredPaper]
+papersByIds ids = do
   rows <-
     Session.statement
-      ()
+      (Vector.fromList ids)
       [vectorStatement|
         select p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
-               p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?
-        from reading_list r join papers p on p.id = r.paper_id
-        order by r.added_at desc
+               p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?, p.published_on :: date
+        from papers p where p.id = any ($1 :: int8[])
       |]
   pure (mapMaybe storedPaper (toList rows))
 
-storedPaper :: (Int64, Text, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32) -> Maybe StoredPaper
-storedPaper (paperId, rawArxivId, title, abstract, authors, comment, venue, tldr, citationCount) = do
+storedPaper :: (Int64, Text, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day) -> Maybe StoredPaper
+storedPaper (paperId, rawArxivId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn) = do
   arxivId <- parseArxivId rawArxivId
-  pure StoredPaper {paperId, arxivId, title, abstract, authors = toList authors, comment, venue, tldr, citationCount}
+  pure StoredPaper {paperId, arxivId, title, abstract, authors = toList authors, comment, venue, tldr, citationCount, publishedOn}
 
 vectorLiteral :: [Float] -> Text
 vectorLiteral values = "[" <> Text.intercalate "," (map (Text.pack . show) values) <> "]"

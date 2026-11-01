@@ -1,16 +1,30 @@
-module Citadel.Web.Api (Routes (..), TopicForm (..), SeedForm (..)) where
+module Citadel.Web.Api (Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
 import Data.Text (Text)
-import Data.Time (Day)
 import GHC.Generics (Generic)
 import Lucid (Html)
 import Servant.API
 import Web.FormUrlEncoded (FromForm)
 
 data Routes mode = Routes
-  { digest :: mode :- QueryParam "from" Day :> QueryParam "to" Day :> Get '[HTML] (Html ()),
+  { papers ::
+      mode
+        :- QueryParam "days" Text
+          :> QueryParam "topic" Text
+          :> QueryParam "min" Text
+          :> QueryParam "sort" Text
+          :> QueryParam "page" Int
+          :> Get '[HTML] (Html ()),
+    readingList ::
+      mode
+        :- "reading-list"
+          :> QueryParam "topic" Text
+          :> QueryParam "min" Text
+          :> QueryParam "sort" Text
+          :> QueryParam "page" Int
+          :> Get '[HTML] (Html ()),
     topics :: mode :- "topics" :> Get '[HTML] (Html ()),
     createTopic :: mode :- "topics" :> ReqBody '[FormUrlEncoded] TopicForm :> Post '[HTML] (Html ()),
     addSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> ReqBody '[FormUrlEncoded] SeedForm :> Post '[HTML] (Html ()),
@@ -18,9 +32,11 @@ data Routes mode = Routes
     more :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "more" :> Post '[HTML] (Html ()),
     less :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "less" :> Post '[HTML] (Html ()),
     clearSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> Delete '[HTML] (Html ()),
-    readingList :: mode :- "reading-list" :> QueryParam "topic" Text :> QueryParam "min" Double :> Get '[HTML] (Html ()),
     readLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
-    unreadLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ())
+    unreadLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
+    settings :: mode :- "settings" :> Get '[HTML] (Html ()),
+    saveSettings :: mode :- "settings" :> ReqBody '[FormUrlEncoded] WeightsForm :> Post '[HTML] (Html ()),
+    static :: mode :- "static" :> Raw
   }
   deriving stock (Generic)
 
@@ -33,3 +49,8 @@ newtype SeedForm = SeedForm {arxivId :: Text}
   deriving stock (Generic)
 
 instance FromForm SeedForm
+
+data WeightsForm = WeightsForm {topic :: Double, recency :: Double, citations :: Double}
+  deriving stock (Generic)
+
+instance FromForm WeightsForm

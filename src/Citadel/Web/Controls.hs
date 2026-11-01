@@ -9,29 +9,49 @@ import Lucid
 
 -- Clicking the active button clears the seed; clicking the other one switches it.
 seedControls :: Int64 -> Int64 -> Maybe Polarity -> Html ()
-seedControls topicId paperId current = span_ [class_ "seed"] $ do
+seedControls topicId paperId current = span_ [class_ "seed inline-flex flex-wrap gap-2"] $ do
   button Positive "More like this"
-  " "
   button Negative "Less like this"
   where
     base = "/topics/" <> showText topicId <> "/papers/" <> showText paperId
     button :: Polarity -> Text -> Html ()
     button polarity label
-      | current == Just polarity = button_ (hxDelete (base <> "/seed") : swap) (toHtml ("✓ " <> label))
-      | otherwise = button_ (hxPost (base <> action polarity) : swap) (toHtml label)
+      | current == Just polarity = button_ (hxDelete (base <> "/seed") : actionClass True : swap) (toHtml ("✓ " <> label))
+      | otherwise = button_ (hxPost (base <> action polarity) : actionClass False : swap) (toHtml label)
     action Positive = "/more"
     action Negative = "/less"
     swap = [hxTarget "closest .seed", hxSwap "outerHTML"]
+    actionClass active =
+      class_ $
+        "rounded border px-2.5 py-1 text-xs "
+          <> if active
+            then "border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300"
+            else "border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
 
 readingControl :: Int64 -> Bool -> Html ()
 readingControl paperId onList =
   span_ [class_ "reading"] $
-    if onList
-      then button_ (hxDelete url : swap) "✓ On reading list"
-      else button_ (hxPost url : swap) "Read later"
+    button_
+      [ if onList then hxDelete url else hxPost url,
+        hxTarget "closest .reading",
+        hxSwap "outerHTML",
+        title_ (if onList then "Remove from reading list" else "Read later"),
+        class_ $
+          "h-8 w-8 rounded-md border leading-none "
+            <> if onList
+              then "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
+              else "border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+      ]
+      (bookmarkIcon onList)
   where
     url = "/reading-list/" <> showText paperId
-    swap = [hxTarget "closest .reading", hxSwap "outerHTML"]
+
+bookmarkIcon :: Bool -> Html ()
+bookmarkIcon filled =
+  toHtmlRaw @Text $
+    "<svg viewBox=\"0 0 20 20\" class=\"mx-auto h-4 w-4\" fill=\""
+      <> (if filled then "currentColor" else "none")
+      <> "\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M5 2.5h10v15l-5-3-5 3v-15z\"/></svg>"
 
 showText :: (Show a) => a -> Text
 showText = Text.pack . show

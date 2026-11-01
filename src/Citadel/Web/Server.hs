@@ -2,34 +2,37 @@ module Citadel.Web.Server (application) where
 
 import Citadel.App (App, Env, runApp)
 import Citadel.Db (runDb)
-import Citadel.Db.Papers (Stats (..))
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.ReadingList qualified as ReadingList
 import Citadel.Db.Topics qualified as Topics
+import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.ArxivId (parseArxivId)
-import Citadel.Domain.Digest (Candidate (..), belongsTo, rankByTopic, relevance)
+import Citadel.Domain.Paper (StoredPaper (..))
+import Citadel.Domain.Scoring (Scored (..), Signals (..), Weights (..), reachesTopic, score, sortScored)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Routes (..), SeedForm (..), TopicForm (..))
+import Citadel.Web.Api (Routes (..), SeedForm (..), TopicForm (..), WeightsForm (..))
 import Citadel.Web.Controls (readingControl, seedControls)
-import Citadel.Web.Pages.Digest (digestPage)
-import Citadel.Web.Pages.ReadingList (Filter (..), readingListPage)
+import Citadel.Web.ListQuery (ListQuery (..), pageSize, parseListQuery)
+import Citadel.Web.Pages.Papers (papersPage)
+import Citadel.Web.Pages.ReadingList (readingListPage)
+import Citadel.Web.Pages.Settings (settingsPage, weightsForm)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
 import Control.Monad.IO.Class (liftIO)
 import Data.Int (Int64)
-import Data.List (sortOn)
-import Data.Maybe (fromMaybe)
-import Data.Ord (Down (..))
+import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (addDays, getCurrentTime, utctDay)
 import Lucid (Html)
 import Network.Wai (Application)
-import Servant (NamedRoutes, hoistServer, serve)
+import Network.Wai.Application.Static (defaultWebAppSettings)
+import Servant (NamedRoutes, hoistServer, serve, serveDirectoryWith)
 import Servant.Server.Generic (AsServerT)
-import Text.Read (readMaybe)
+import WaiAppStatic.Types (MaxAge (..), StaticSettings (..))
 
 application :: Env -> Application
 application env = serve api (hoistServer api (liftIO . runApp env) server)
@@ -39,15 +42,19 @@ application env = serve api (hoistServer api (liftIO . runApp env) server)
 server :: Routes (AsServerT App)
 server =
   Routes
-    { digest = \requestedFrom requestedTo -> do
+    { papers = \days topic minimum' sort page -> do
         setHttpRoute "/"
+        let q = parseListQuery (Just 7) days topic minimum' sort page
         stats <- runDb Papers.stats
-        today <- utctDay <$> liftIO getCurrentTime
-        let to = fromMaybe (fromMaybe today stats.latestPublication) requestedTo
-            from = fromMaybe (addDays (-6) to) requestedFrom
         topics <- runDb Topics.listTopics
-        ranked <- rankByTopic digestSize <$> runDb (Papers.candidates (Papers.PublishedBetween from to))
-        pure (digestPage stats from to topics ranked),
+        (total, rows) <- listPapers False q
+        pure (papersPage stats topics q total rows),
+      readingList = \topic minimum' sort page -> do
+        setHttpRoute "/reading-list"
+        let q = parseListQuery Nothing Nothing topic minimum' sort page
+        topics <- runDb Topics.listTopics
+        (total, rows) <- listPapers True q
+        pure (readingListPage topics q total rows),
       topics = do
         setHttpRoute "/topics"
         topicsPage <$> runDb Topics.listTopics <*> runDb Topics.listSeeds,
@@ -76,17 +83,6 @@ server =
         setHttpRoute "/topics/{topicId}/papers/{paperId}/seed"
         runDb (Topics.deleteSeed topicId paperId)
         pure (seedControls topicId paperId Nothing),
-      readingList = \requestedTopic requestedMin -> do
-        setHttpRoute "/reading-list"
-        let minRelevance = fromMaybe 0.9 requestedMin
-        topics <- runDb Topics.listTopics
-        selection <- case requestedTopic >>= readMaybe . Text.unpack of
-          Nothing -> AllPapers <$> runDb Papers.readingList
-          Just topicId -> do
-            onList <- runDb (Papers.candidates Papers.OnReadingList)
-            pure . ByTopic topicId . sortOn (Down . fst) $
-              [(relevance c.similarity, c) | c <- onList, belongsTo minRelevance topicId c]
-        pure (readingListPage topics minRelevance selection),
       readLater = \paperId -> do
         setHttpRoute "/reading-list/{paperId}"
         runDb (ReadingList.add paperId)
@@ -94,10 +90,34 @@ server =
       unreadLater = \paperId -> do
         setHttpRoute "/reading-list/{paperId}"
         runDb (ReadingList.remove paperId)
-        pure (readingControl paperId False)
+        pure (readingControl paperId False),
+      settings = do
+        setHttpRoute "/settings"
+        settingsPage <$> runDb Weights.loadWeights,
+      saveSettings = \form -> do
+        setHttpRoute "/settings"
+        let weights = Weights {topic = max 0 form.topic, recency = max 0 form.recency, citations = max 0 form.citations}
+        runDb (Weights.saveWeights weights)
+        pure (weightsForm True weights),
+      -- The URLs carry no version, so a long max-age would keep old CSS after a
+      -- deploy; max-age=0 makes browsers revalidate via ETag and mostly get a 304.
+      static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
-  where
-    digestSize = 20
+
+listPapers :: Bool -> ListQuery -> App (Int, [(Scored, StoredPaper)])
+listPapers onReadingList q = do
+  today <- utctDay <$> liftIO getCurrentTime
+  weights <- runDb Weights.loadWeights
+  let publishedSince = (\d -> addDays (1 - d) today) <$> q.days
+  candidates <- runDb (Papers.signals Papers.Filter {publishedSince, topicId = q.topicId, onReadingList})
+  let kept = case (q.topicId, q.minRelevance) of
+        (Just _, Just minimum') -> filter (reachesTopic minimum') candidates
+        _ -> candidates
+      ranked = sortScored q.sortBy (score today weights (isJust q.topicId) kept)
+      visible = take pageSize (drop ((q.page - 1) * pageSize) ranked)
+  details <- runDb (Papers.papersByIds (map (.signals.paperId) visible))
+  let byId = Map.fromList [(p.paperId, p) | p <- details]
+  pure (length ranked, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])
 
 topicsFragment :: Maybe Text -> App (Html ())
 topicsFragment message = topicsList message <$> runDb Topics.listTopics <*> runDb Topics.listSeeds

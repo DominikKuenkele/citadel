@@ -1,30 +1,58 @@
-module Citadel.Web.PaperCard (paperCard) where
+module Citadel.Web.PaperCard (Detail (..), paperCard) where
 
 import Citadel.Domain.ArxivId (arxivIdText)
 import Citadel.Domain.Paper (StoredPaper (..))
-import Data.Maybe (catMaybes, fromMaybe)
+import Citadel.Web.Controls (readingControl)
+import Data.Foldable (for_)
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Lucid
+import Data.Time (defaultTimeLocale, formatTime)
+import Lucid hiding (for_)
+import Lucid.Base (makeAttributes)
 
-paperCard :: StoredPaper -> Html () -> Html ()
-paperCard paper extra = article_ $ do
-  h4_ $ a_ [href_ ("https://arxiv.org/abs/" <> arxivIdText paper.arxivId)] (toHtml paper.title)
-  p_ $ small_ (toHtml (authorsLabel paper.authors))
-  case catMaybes [paper.venue, paper.comment, citations <$> paper.citationCount] of
-    [] -> pure ()
-    details -> p_ $ small_ (toHtml (Text.intercalate " · " details))
-  p_ (toHtml (fromMaybe (firstSentence paper.abstract) paper.tldr))
-  extra
+data Detail = Summary | FullAbstract
+
+-- The abstract toggle is a hidden checkbox styled through `peer-checked`, so
+-- "show more" works without any client-side script.
+paperCard :: Detail -> Bool -> StoredPaper -> Html () -> Html ()
+paperCard detail onReadingList paper extra =
+  article_ [class_ "mb-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900"] $ do
+    div_ [class_ "mb-1.5 flex flex-wrap items-center justify-between gap-2"] $ do
+      div_ [class_ "min-w-0"] $ do
+        statusBadge
+        for_ paper.venue $ span_ [class_ "text-xs text-slate-500 dark:text-slate-400"] . toHtml
+      readingControl paper.paperId onReadingList
+    h3_ [class_ "mb-1 text-[15px] font-semibold"] $
+      a_ [href_ ("https://arxiv.org/abs/" <> arxivIdText paper.arxivId), target_ "_blank", rel_ "noopener noreferrer", class_ "text-blue-600 hover:underline dark:text-blue-400"] (toHtml paper.title)
+    div_ [class_ "mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400"] $ do
+      span_ (toHtml (authorsLabel paper.authors))
+      span_ (toHtml (formatTime defaultTimeLocale "%d.%m.%Y" paper.publishedOn))
+      for_ paper.citationCount $ \n -> span_ (toHtml (Text.pack (show n) <> " citations"))
+    for_ paper.comment $ p_ [class_ "mb-2 text-xs italic text-slate-500 dark:text-slate-400"] . toHtml
+    for_ paper.tldr $ \tldr ->
+      p_ [class_ "mb-2 text-sm text-slate-700 dark:text-slate-300"] $ do
+        span_ [class_ "mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"] "TL;DR"
+        toHtml tldr
+    case detail of
+      FullAbstract -> do
+        p_ [class_ "text-sm text-slate-700 dark:text-slate-300"] (toHtml paper.abstract)
+        p_ [class_ "mt-2"] $
+          a_ [href_ ("https://arxiv.org/pdf/" <> arxivIdText paper.arxivId), target_ "_blank", rel_ "noopener noreferrer", class_ "text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"] "Open PDF"
+      Summary -> do
+        input_ [type_ "checkbox", id_ toggleId, class_ "peer sr-only"]
+        p_ [class_ "line-clamp-3 text-sm text-slate-700 peer-checked:line-clamp-none dark:text-slate-300"] (toHtml paper.abstract)
+        label_ [makeAttributes "for" toggleId, class_ "mt-1 inline-block cursor-pointer text-xs font-medium text-blue-600 peer-checked:hidden hover:text-blue-700 dark:text-blue-400"] "Show more"
+        label_ [makeAttributes "for" toggleId, class_ "mt-1 hidden cursor-pointer text-xs font-medium text-blue-600 peer-checked:inline-block hover:text-blue-700 dark:text-blue-400"] "Show less"
+    extra
   where
-    citations n = Text.pack (show n) <> " citations"
+    toggleId = "abstract-" <> Text.pack (show paper.paperId)
+    statusBadge
+      | isJust paper.venue = badge "bg-emerald-600" "Published"
+      | otherwise = badge "bg-slate-500" "Preprint"
+    badge colour label = span_ [class_ ("mr-2 rounded px-2 py-0.5 text-xs font-semibold text-white " <> colour)] label
 
 authorsLabel :: [Text] -> Text
 authorsLabel authors
   | length authors > 4 = Text.intercalate ", " (take 4 authors) <> " et al."
   | otherwise = Text.intercalate ", " authors
-
-firstSentence :: Text -> Text
-firstSentence abstract = case Text.breakOn ". " abstract of
-  (sentence, rest) | not (Text.null rest) -> sentence <> "."
-  _ -> abstract
