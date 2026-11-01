@@ -32,8 +32,9 @@ tasks:
 
   backfill:
     desc: >
-      Import cs.CL papers from arXiv and enrich them: everything (task backfill), or
-      only records changed since a date for a smaller local set (task backfill -- 2026-10-01)
+      Import cs.CL papers from arXiv: everything (task backfill), or only records changed
+      since a date for a smaller local set (task backfill -- 2026-10-01); the running server
+      enriches them
     cmds:
       - cabal run citadel -- backfill {{.CLI_ARGS}}
 

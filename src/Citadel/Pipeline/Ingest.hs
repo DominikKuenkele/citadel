@@ -36,10 +36,12 @@ ingestHourly = forever $ do
     logError ("Ingest failed: " <> Text.pack (displayException err))
   liftIO (threadDelay (60 * 60 * 1000000))
 
+-- Only imports from arXiv: the running server enriches new papers in its hourly run,
+-- which keeps it the only client of the Semantic Scholar key and its rate limit.
 backfill :: Maybe Day -> App ()
 backfill modifiedSince = traced "backfill" $ do
   harvest modifiedSince
-  enrichPending
+  logInfo "Backfill done; the server enriches the new papers in its next hourly run."
 
 data HarvestProgress = HarvestProgress
   { pages :: Int,
