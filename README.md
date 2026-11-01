@@ -14,10 +14,22 @@ A daily digest of new computational linguistics papers, ranked against your own 
 task up          # dev containers + migrations + server on http://localhost:8080
 cabal test
 task fmt
-task --list      # deps:up, deps:down, db:new
+task --list      # deps:up, deps:down, db:new, backfill
 ```
 
 Traces, logs and metrics: Grafana at http://localhost:3000.
+
+## Papers
+
+The server harvests the cs.CL set from arXiv's OAI-PMH interface every hour (records changed in the
+last three days) and enriches new papers via Semantic Scholar. The backfill uses the same path:
+
+```sh
+task backfill                 # all of cs.CL (prod)
+task backfill -- 2026-10-01   # only records changed since then (local test set)
+```
+
+Re-running it is safe and also closes gaps after downtime longer than three days.
 
 ## Configuration
 

@@ -3,11 +3,10 @@
 module Citadel.Db.Papers
   ( Stats (..),
     stats,
-    missingArxivIds,
-    insertPaper,
+    insertPapers,
     paperIdByArxivId,
-    unenrichedArxivIds,
-    saveEnrichment,
+    unenrichedAfter,
+    saveEnrichments,
     candidates,
     savedPapers,
   )
@@ -27,55 +26,51 @@ import Data.Vector (Vector)
 import Data.Vector qualified as Vector
 import Hasql.Session (Session)
 import Hasql.Session qualified as Session
-import Hasql.TH (maybeStatement, resultlessStatement, singletonStatement, vectorStatement)
+import Hasql.TH (maybeStatement, resultlessStatement, rowsAffectedStatement, singletonStatement, vectorStatement)
 
 data Stats = Stats
   { papers :: Int64,
     pendingEnrichment :: Int64,
     withEmbedding :: Int64,
-    latestAnnouncement :: Maybe Day
+    latestPublication :: Maybe Day
   }
 
 stats :: Session Stats
 stats = do
-  (papers, pendingEnrichment, withEmbedding, latestAnnouncement) <-
+  (papers, pendingEnrichment, withEmbedding, latestPublication) <-
     Session.statement
       ()
       [singletonStatement|
         select count(*) :: int8,
                count(*) filter (where enriched_at is null) :: int8,
                count(embedding) :: int8,
-               max(announced_on) :: date?
+               max(published_on) :: date?
         from papers
       |]
-  pure Stats {papers, pendingEnrichment, withEmbedding, latestAnnouncement}
+  pure Stats {papers, pendingEnrichment, withEmbedding, latestPublication}
 
-missingArxivIds :: [ArxivId] -> Session (Vector Text)
-missingArxivIds ids =
+-- One statement per batch keeps a full backfill at a few hundred round trips.
+-- Author lists travel as one string per paper because arrays of arrays can't be unnested.
+insertPapers :: [ArxivPaper] -> Session Int64
+insertPapers batch =
   Session.statement
-    (Vector.fromList (map arxivIdText ids))
-    [vectorStatement|
-      select candidate.id :: text
-      from unnest($1 :: text[]) as candidate (id)
-      where not exists (select 1 from papers where papers.arxiv_id = candidate.id)
-    |]
-
-insertPaper :: Maybe Day -> ArxivPaper -> Session ()
-insertPaper announcedOn paper =
-  Session.statement
-    ( arxivIdText paper.arxivId,
-      paper.title,
-      paper.abstract,
-      Vector.fromList paper.authors,
-      paper.comment,
-      paper.publishedOn,
-      announcedOn
+    ( Vector.fromList (map (arxivIdText . (.arxivId)) batch),
+      Vector.fromList (map (.title) batch),
+      Vector.fromList (map (.abstract) batch),
+      Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
+      Vector.fromList (map (.comment) batch),
+      Vector.fromList (map (.publishedOn) batch)
     )
-    [resultlessStatement|
-      insert into papers (arxiv_id, title, abstract, authors, comment, published_on, announced_on)
-      values ($1 :: text, $2 :: text, $3 :: text, $4 :: text[], $5 :: text?, $6 :: date, $7 :: date?)
+    [rowsAffectedStatement|
+      insert into papers (arxiv_id, title, abstract, authors, comment, published_on)
+      select arxiv_id, title, abstract, string_to_array(authors, chr(31)), comment, published_on
+      from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[])
+        as batch (arxiv_id, title, abstract, authors, comment, published_on)
       on conflict (arxiv_id) do nothing
     |]
+
+authorSeparator :: Text
+authorSeparator = Text.singleton '\x1f'
 
 paperIdByArxivId :: ArxivId -> Session (Maybe Int64)
 paperIdByArxivId arxivId =
@@ -83,42 +78,50 @@ paperIdByArxivId arxivId =
     (arxivIdText arxivId)
     [maybeStatement| select id :: int8 from papers where arxiv_id = $1 :: text |]
 
-unenrichedArxivIds :: Int32 -> Session (Vector Text)
-unenrichedArxivIds limit =
-  Session.statement
-    limit
-    [vectorStatement|
-      select arxiv_id :: text from papers where enriched_at is null order by id limit $1 :: int4
-    |]
+-- Paging by id instead of always taking the first pending papers keeps papers S2
+-- doesn't know from blocking everything behind them.
+unenrichedAfter :: Int64 -> Int32 -> Session [(Int64, ArxivId)]
+unenrichedAfter after limit = do
+  rows <-
+    Session.statement
+      (after, limit)
+      [vectorStatement|
+        select id :: int8, arxiv_id :: text from papers
+        where enriched_at is null and id > $1 :: int8
+        order by id limit $2 :: int4
+      |]
+  pure [(paperId, arxivId) | (paperId, raw) <- toList rows, Just arxivId <- [parseArxivId raw]]
 
 -- Ranking needs the embedding, so a paper without one stays pending and is looked up again.
-saveEnrichment :: ArxivId -> Enrichment -> Session ()
-saveEnrichment arxivId enrichment =
+saveEnrichments :: [(ArxivId, Enrichment)] -> Session ()
+saveEnrichments batch =
   Session.statement
-    ( arxivIdText arxivId,
-      enrichment.corpusId,
-      enrichment.tldr,
-      enrichment.venue,
-      enrichment.citationCount,
-      vectorLiteral <$> enrichment.embedding
+    ( Vector.fromList (map (arxivIdText . fst) batch),
+      Vector.fromList (map ((.corpusId) . snd) batch),
+      Vector.fromList (map ((.tldr) . snd) batch),
+      Vector.fromList (map ((.venue) . snd) batch),
+      Vector.fromList (map ((.citationCount) . snd) batch),
+      Vector.fromList (map (fmap vectorLiteral . (.embedding) . snd) batch)
     )
     [resultlessStatement|
       update papers
-      set s2_corpus_id = $2 :: int8,
-          tldr = $3 :: text?,
-          venue = $4 :: text?,
-          citation_count = $5 :: int4,
-          embedding = ($6 :: text?) :: vector,
-          enriched_at = case when $6 :: text? is null then null else now() end
-      where arxiv_id = $1 :: text
+      set s2_corpus_id = batch.corpus_id,
+          tldr = batch.tldr,
+          venue = batch.venue,
+          citation_count = batch.citation_count,
+          embedding = batch.embedding :: vector,
+          enriched_at = case when batch.embedding is null then null else now() end
+      from unnest($1 :: text[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[])
+        as batch (arxiv_id, corpus_id, tldr, venue, citation_count, embedding)
+      where papers.arxiv_id = batch.arxiv_id
     |]
 
 -- A paper is never compared with itself, so saving it doesn't inflate its own score.
-candidates :: Day -> Session [Candidate]
-candidates day = do
+candidates :: Day -> Day -> Session [Candidate]
+candidates from to = do
   rows <-
     Session.statement
-      day
+      (from, to)
       [vectorStatement|
         select p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
                p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?,
@@ -129,7 +132,7 @@ candidates day = do
         from papers p
         cross join topic_seeds s
         join papers seed on seed.id = s.paper_id and seed.id <> p.id
-        where p.announced_on = $1 :: date and p.embedding is not null and seed.embedding is not null
+        where p.published_on between $1 :: date and $2 :: date and p.embedding is not null and seed.embedding is not null
         group by p.id, s.topic_id
       |]
   pure (mapMaybe candidate (toList rows))

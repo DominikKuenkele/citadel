@@ -14,12 +14,13 @@ import Citadel.Web.Api (Routes (..), SeedForm (..), TopicForm (..))
 import Citadel.Web.Pages.Digest (digestPage, verdictBadge)
 import Citadel.Web.Pages.Saved (savedPage)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
-import Control.Applicative ((<|>))
 import Control.Monad.IO.Class (liftIO)
 import Data.Int (Int64)
+import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Time (addDays, getCurrentTime, utctDay)
 import Lucid (Html)
 import Network.Wai (Application)
 import Servant (NamedRoutes, hoistServer, serve)
@@ -33,13 +34,15 @@ application env = serve api (hoistServer api (liftIO . runApp env) server)
 server :: Routes (AsServerT App)
 server =
   Routes
-    { digest = \requestedDay -> do
+    { digest = \requestedFrom requestedTo -> do
         setHttpRoute "/"
         stats <- runDb Papers.stats
-        let day = requestedDay <|> stats.latestAnnouncement
+        today <- utctDay <$> liftIO getCurrentTime
+        let to = fromMaybe (fromMaybe today stats.latestPublication) requestedTo
+            from = fromMaybe (addDays (-6) to) requestedFrom
         topics <- runDb Topics.listTopics
-        ranked <- maybe (pure mempty) (fmap (rankByTopic digestSize) . runDb . Papers.candidates) day
-        pure (digestPage stats day topics ranked),
+        ranked <- rankByTopic digestSize <$> runDb (Papers.candidates from to)
+        pure (digestPage stats from to topics ranked),
       topics = do
         setHttpRoute "/topics"
         topicsPage <$> runDb Topics.listTopics <*> runDb Topics.listSeeds,

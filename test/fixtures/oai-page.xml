@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-11-01T16:35:29Z</responseDate>
+                <request verb="ListRecords" metadataPrefix="arXiv" set="cs:cs:CL" from="2008-02-03">http://oaipmh.arxiv.org/oai</request>
+
+
+    <ListRecords>
+                    <record>
+                <header>
+        <identifier>oai:arXiv.org:cmp-lg/9710001</identifier>
+        <datestamp>2005-09-17</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+    </header>
+
+            <metadata>
+                        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+        <id>cmp-lg/9710001</id>
+        <created>1997-10-10</created>
+            <updated>2009-11-30</updated>
+        <authors>
+                <author>
+                    <keyname>Tzoukermann</keyname>
+                        <forenames>Evelyne</forenames>
+                </author>
+                <author>
+                    <keyname>Radev</keyname>
+                        <forenames>Dragomir R.</forenames>
+                </author>
+        </authors>
+        <title>Use of Weighted Finite State Transducers in Part of Speech Tagging</title>
+            <categories>cmp-lg cs.CL</categories>
+            <comments>uses psfig, ipamacs</comments>
+            <abstract>  This paper addresses issues in part of speech disambiguation using finite-state transducers and presents two main contributions to the field. One of them is the use of finite-state machines for part of speech tagging. Linguistic and statistical information is represented in terms of weights on transitions in weighted finite-state transducers. Another contribution is the successful combination of techniques -- linguistic and statistical -- for word disambiguation, compounded with the notion of word classes.</abstract>
+    </arXiv>
+
+            </metadata>
+        </record>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2610.37068</identifier>
+        <datestamp>2026-10-29</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+    </header>
+
+            <metadata>
+                        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+        <id>2610.37068</id>
+        <created>2026-10-27</created>
+            <updated>2026-10-29</updated>
+        <authors>
+                <author>
+                    <keyname>Huang</keyname>
+                        <forenames>Rong</forenames>
+                </author>
+                <author>
+                    <keyname>Xiong</keyname>
+                        <forenames>Yi</forenames>
+                </author>
+                <author>
+                    <keyname>Cheng</keyname>
+                        <forenames>Yuan-Yuan</forenames>
+                </author>
+                <author>
+                    <keyname>Fu</keyname>
+                        <forenames>Xiao-Ming</forenames>
+                </author>
+        </authors>
+        <title>Hierarchical Low-Rank Reparameterization for Parameter-Efficient Fine-Tuning</title>
+            <categories>cs.CL</categories>
+            <comments>14 pages, 2 figures, 10 tables, including references and appendices</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Parameter-efficient fine-tuning (PEFT) methods adapt large models by introducing a small number of trainable parameters. However, we find that these parameters still contain redundancy and can be further compressed while maintaining strong task performance. To this end, we propose a novel hierarchical low-rank reparameterization method. Its core idea is to reorganize the trainable parameters of PEFT methods into an approximately square matrix and then express it via a low-rank decomposition, which can be applied recursively. This forms a multi-level structure with factors compressed level by level, drastically reducing the number of trainable parameters. In our experiments, we combine this reparameterization with LoRA, DoRA, MoSA, and RaSA. We evaluate commonsense reasoning on LLaMA-3.1-8B and Qwen2.5-7B, with additional GSM8K math reasoning experiments on LLaMA-3.1-8B. Under comparable trainable-parameter budgets, our method combined with LoRA or DoRA achieves better performance. Furthermore,when the parameter count of the original methods is compressed by approximately an order of magnitude, our method can still maintain competitive task performance and even surpass the corresponding baselines in average accuracy across the eight commonsense reasoning benchmarks.</abstract>
+    </arXiv>
+
+            </metadata>
+        </record>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2601.08892</identifier>
+        <datestamp>2026-10-30</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+            <setSpec>cs:cs:AI</setSpec>
+    </header>
+
+            <metadata>
+                        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+        <id>2601.08892</id>
+        <created>2026-01-13</created>
+            <updated>2026-10-30</updated>
+        <authors>
+                <author>
+                    <keyname>Rudolph</keyname>
+                        <forenames>Eric</forenames>
+                </author>
+                <author>
+                    <keyname>Engert</keyname>
+                        <forenames>Natalie</forenames>
+                </author>
+                <author>
+                    <keyname>Albrecht</keyname>
+                        <forenames>Jens</forenames>
+                </author>
+        </authors>
+        <title>Evaluating Role-Consistency in LLMs for Counselor Training</title>
+            <categories>cs.CL cs.AI</categories>
+            <journal-ref>Communications in Computer and Information Science (Computer Supported Education), Springer Nature Switzerland, 2026, pp. 523-546</journal-ref>
+            <doi>10.1007/978-3-032-21997-8_26</doi>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>The rise of online counseling services has highlighted the need for effective training methods for future counselors. This paper extends research on VirCo, a Virtual Client for Online Counseling, designed to complement traditional role-playing methods in academic training by simulating realistic client interactions. Building on previous work, we introduce a new dataset incorporating adversarial attacks to test the ability of large language models (LLMs) to maintain their assigned roles (role-consistency). The study focuses on evaluating the role consistency and coherence of the Vicuna model&#39;s responses, comparing these findings with earlier research. Additionally, we assess and compare various open-source LLMs for their performance in sustaining role consistency during virtual client interactions. Our contributions include creating an adversarial dataset, evaluating conversation coherence and persona consistency, and providing a comparative analysis of different LLMs.</abstract>
+    </arXiv>
+
+            </metadata>
+        </record>
+<resumptionToken expirationDate='2026-11-02T00:00:00Z'>verb%3DListRecords%26metadataPrefix%3DarXiv%26set%3Dcs%253Acs%253ACL%26from%3D2008-02-03%26skip%3D657</resumptionToken>
+</ListRecords>
+</OAI-PMH>

@@ -16,11 +16,13 @@ import Data.Time (Day)
 import Lucid hiding (for_)
 import Numeric (showFFloat)
 
-digestPage :: Stats -> Maybe Day -> [Topic] -> Map Int64 [(Double, Candidate)] -> Html ()
-digestPage stats day topics ranked = layout "Digest" $ do
-  h2_ (toHtml ("Digest " <> maybe "" showText day))
+digestPage :: Stats -> Day -> Day -> [Topic] -> Map Int64 [(Double, Candidate)] -> Html ()
+digestPage stats from to topics ranked = layout "Digest" $ do
+  h2_ "Digest"
   form_ [method_ "get"] $ do
-    input_ [type_ "date", name_ "day", value_ (maybe "" showText day)]
+    input_ [type_ "date", name_ "from", value_ (showText from)]
+    " to "
+    input_ [type_ "date", name_ "to", value_ (showText to)]
     button_ "Show"
   debugPanel stats
   if null topics
@@ -28,7 +30,7 @@ digestPage stats day topics ranked = layout "Digest" $ do
     else for_ topics $ \topic -> section_ $ do
       h3_ (toHtml topic.name)
       case Map.lookup topic.topicId ranked of
-        Nothing -> p_ "No candidates: this topic needs seed papers with embeddings, and the day needs enriched papers."
+        Nothing -> p_ "No candidates: this topic needs seed papers with embeddings, and the range needs enriched papers."
         Just candidates -> for_ candidates (uncurry (candidateCard topic))
 
 debugPanel :: Stats -> Html ()
@@ -38,7 +40,7 @@ debugPanel stats = details_ $ do
     li_ (toHtml ("Stored papers: " <> showText stats.papers))
     li_ (toHtml ("Pending enrichment: " <> showText stats.pendingEnrichment))
     li_ (toHtml ("With embedding: " <> showText stats.withEmbedding))
-    li_ (toHtml ("Latest announcement: " <> maybe "none" showText stats.latestAnnouncement))
+    li_ (toHtml ("Latest publication: " <> maybe "none" showText stats.latestPublication))
 
 candidateCard :: Topic -> Double -> Candidate -> Html ()
 candidateCard topic score candidate = paperCard candidate.paper $ do

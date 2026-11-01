@@ -10,7 +10,7 @@ import Servant.API
 import Web.FormUrlEncoded (FromForm)
 
 data Routes mode = Routes
-  { digest :: mode :- QueryParam "day" Day :> Get '[HTML] (Html ()),
+  { digest :: mode :- QueryParam "from" Day :> QueryParam "to" Day :> Get '[HTML] (Html ()),
     topics :: mode :- "topics" :> Get '[HTML] (Html ()),
     createTopic :: mode :- "topics" :> ReqBody '[FormUrlEncoded] TopicForm :> Post '[HTML] (Html ()),
     addSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> ReqBody '[FormUrlEncoded] SeedForm :> Post '[HTML] (Html ()),

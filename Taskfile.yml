@@ -23,6 +23,13 @@ tasks:
     cmds:
       - docker compose stop
 
+  backfill:
+    desc: >
+      Import cs.CL papers from arXiv and enrich them: everything (task backfill), or
+      only records changed since a date for a smaller local set (task backfill -- 2026-10-01)
+    cmds:
+      - cabal run citadel -- backfill {{.CLI_ARGS}}
+
   db:new:
     desc: "Create a new migration: task db:new -- <name>"
     requires:

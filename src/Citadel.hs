@@ -3,29 +3,43 @@ module Citadel (run) where
 import Citadel.App (Env (..), runApp)
 import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
-import Citadel.Pipeline.Ingest (ingestHourly)
+import Citadel.Pipeline.Ingest (backfill, ingestHourly)
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, withTelemetry)
 import Citadel.Web.Server (application)
 import Control.Exception (bracket)
 import Data.Text qualified as Text
+import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Hasql.Pool qualified as Pool
 import Network.HTTP.Client.TLS (newTlsManager)
 import Network.Wai.Handler.Warp qualified as Warp
 import OpenTelemetry.Instrumentation.Wai (newOpenTelemetryWaiMiddleware)
+import System.Environment (getArgs)
+import System.Exit (die)
 import System.IO (BufferMode (..), hSetBuffering, stdout)
 import UnliftIO.Async (withAsync)
 
 run :: IO ()
 run = do
   hSetBuffering stdout LineBuffering
+  getArgs >>= \case
+    [] -> serve
+    ["backfill"] -> withEnv $ \_ env -> runApp env (backfill Nothing)
+    ["backfill", day] | Just since <- iso8601ParseM day -> withEnv $ \_ env -> runApp env (backfill (Just since))
+    _ -> die "usage: citadel [backfill [YYYY-MM-DD]]"
+
+serve :: IO ()
+serve = withEnv $ \config env -> do
+  tracing <- newOpenTelemetryWaiMiddleware
+  withAsync (runApp env ingestHourly) $ \_ -> do
+    logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
+    Warp.run config.httpPort (tracing (application env))
+
+withEnv :: (Config -> Env -> IO a) -> IO a
+withEnv action = do
   config <- loadConfig
   withTelemetry $
     bracket (acquirePool config.databaseUrl) Pool.release $ \pool -> do
       http <- newTlsManager
       semanticScholar <- SemanticScholar.newClient http config.s2ApiKey
-      let env = Env {envPool = pool, envHttp = http, envSemanticScholar = semanticScholar}
-      tracing <- newOpenTelemetryWaiMiddleware
-      withAsync (runApp env ingestHourly) $ \_ -> do
-        logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
-        Warp.run config.httpPort (tracing (application env))
+      action config Env {envPool = pool, envHttp = http, envSemanticScholar = semanticScholar}
