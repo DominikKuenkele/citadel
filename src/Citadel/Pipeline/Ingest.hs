@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (ingest, ingestHourly) where
+module Citadel.Pipeline.Ingest (ingest, ingestHourly, enrichPending) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
@@ -40,16 +40,15 @@ importAnnouncements = traced "import_announcements" $ do
   missing <- mapMaybe parseArxivId . toList <$> runDb (Papers.missingArxivIds (Map.keys announcedOn))
   papers <- liftIO (Arxiv.fetchPapers http missing)
   runDb $ for_ papers $ \paper ->
-    for_ (Map.lookup paper.arxivId announcedOn) $ \day -> Papers.insertPaper day paper
+    for_ (Map.lookup paper.arxivId announcedOn) $ \day -> Papers.insertPaper (Just day) paper
   logInfo ("Imported " <> showText (length papers) <> " of " <> showText (length announcements) <> " announced papers")
 
 -- Papers S2 doesn't know yet stay unenriched and are retried on the next run.
 enrichPending :: App ()
 enrichPending = traced "enrich_pending" $ do
-  http <- asks envHttp
-  apiKey <- asks envS2ApiKey
+  semanticScholar <- asks envSemanticScholar
   pending <- mapMaybe parseArxivId . toList <$> runDb (Papers.unenrichedArxivIds (fromIntegral SemanticScholar.batchLimit))
-  results <- liftIO (SemanticScholar.fetchEnrichments http apiKey pending)
+  results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar pending)
   let found = [(arxivId, enrichment) | (arxivId, Just enrichment) <- zip pending results]
   runDb (traverse_ (uncurry Papers.saveEnrichment) found)
   logInfo ("Enriched " <> showText (length found) <> " of " <> showText (length pending) <> " pending papers")

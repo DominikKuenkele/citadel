@@ -1,4 +1,4 @@
-module Citadel.Domain.Paper (ArxivPaper (..), Enrichment (..)) where
+module Citadel.Domain.Paper (ArxivPaper (..), Enrichment (..), StoredPaper (..)) where
 
 import Citadel.Domain.ArxivId (ArxivId)
 import Data.Int (Int32, Int64)
@@ -21,5 +21,18 @@ data Enrichment = Enrichment
     venue :: Maybe Text,
     citationCount :: Int32,
     embedding :: Maybe [Float]
+  }
+  deriving stock (Eq, Show)
+
+data StoredPaper = StoredPaper
+  { paperId :: Int64,
+    arxivId :: ArxivId,
+    title :: Text,
+    abstract :: Text,
+    authors :: [Text],
+    comment :: Maybe Text,
+    venue :: Maybe Text,
+    tldr :: Maybe Text,
+    citationCount :: Maybe Int32
   }
   deriving stock (Eq, Show)

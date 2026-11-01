@@ -30,16 +30,23 @@ library
     Citadel.Config
     Citadel.Db
     Citadel.Db.Papers
+    Citadel.Db.Topics
     Citadel.Domain.ArxivId
+    Citadel.Domain.Digest
     Citadel.Domain.Paper
+    Citadel.Domain.Topic
     Citadel.Pipeline.Ingest
+    Citadel.Pipeline.Topics
     Citadel.Sources.Arxiv
     Citadel.Sources.Http
     Citadel.Sources.SemanticScholar
     Citadel.Telemetry
     Citadel.Web.Api
     Citadel.Web.Html
-    Citadel.Web.Pages.Home
+    Citadel.Web.Pages.Digest
+    Citadel.Web.Pages.Saved
+    Citadel.Web.Pages.Topics
+    Citadel.Web.PaperCard
     Citadel.Web.Server
 
   build-depends:
@@ -53,6 +60,7 @@ library
     , hs-opentelemetry-api                  ^>=1.0
     , hs-opentelemetry-instrumentation-wai  ^>=1.0
     , hs-opentelemetry-sdk                  ^>=1.0
+    , http-api-data
     , http-client
     , http-client-tls
     , http-types
@@ -83,6 +91,7 @@ test-suite citadel-test
   main-is:            Main.hs
   other-modules:
     Citadel.Domain.ArxivIdSpec
+    Citadel.Domain.DigestSpec
     Citadel.Sources.ArxivSpec
     Citadel.Sources.SemanticScholarSpec
 

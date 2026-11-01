@@ -33,4 +33,4 @@ tasks:
   fmt:
     desc: Format all Haskell sources with ormolu
     cmds:
-      - ormolu --mode inplace $(git ls-files --cached --others --exclude-standard '*.hs')
+      - ormolu --mode inplace $(find app src test -name '*.hs')

@@ -4,6 +4,7 @@ import Citadel.App (Env (..), runApp)
 import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
 import Citadel.Pipeline.Ingest (ingestHourly)
+import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, withTelemetry)
 import Citadel.Web.Server (application)
 import Control.Exception (bracket)
@@ -22,7 +23,8 @@ run = do
   withTelemetry $
     bracket (acquirePool config.databaseUrl) Pool.release $ \pool -> do
       http <- newTlsManager
-      let env = Env {envPool = pool, envHttp = http, envS2ApiKey = config.s2ApiKey}
+      semanticScholar <- SemanticScholar.newClient http config.s2ApiKey
+      let env = Env {envPool = pool, envHttp = http, envSemanticScholar = semanticScholar}
       tracing <- newOpenTelemetryWaiMiddleware
       withAsync (runApp env ingestHourly) $ \_ -> do
         logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
