@@ -15,9 +15,12 @@ data Routes mode = Routes
     createTopic :: mode :- "topics" :> ReqBody '[FormUrlEncoded] TopicForm :> Post '[HTML] (Html ()),
     addSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> ReqBody '[FormUrlEncoded] SeedForm :> Post '[HTML] (Html ()),
     removeSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
-    save :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "save" :> Post '[HTML] (Html ()),
-    dismiss :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "dismiss" :> Post '[HTML] (Html ()),
-    saved :: mode :- "saved" :> Get '[HTML] (Html ())
+    more :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "more" :> Post '[HTML] (Html ()),
+    less :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "less" :> Post '[HTML] (Html ()),
+    clearSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> Delete '[HTML] (Html ()),
+    readingList :: mode :- "reading-list" :> QueryParam "topic" Text :> QueryParam "min" Double :> Get '[HTML] (Html ()),
+    readLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
+    unreadLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ())
   }
   deriving stock (Generic)
 

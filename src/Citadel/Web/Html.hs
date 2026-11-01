@@ -25,7 +25,7 @@ layout title content = doctypehtml_ $ do
     header_ $ nav_ $ do
       a_ [href_ "/"] "Digest"
       a_ [href_ "/topics"] "Topics"
-      a_ [href_ "/saved"] "Saved"
+      a_ [href_ "/reading-list"] "Reading list"
     main_ content
 
 hxPost, hxDelete, hxTarget, hxSwap :: Text -> Attributes

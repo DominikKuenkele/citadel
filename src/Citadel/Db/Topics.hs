@@ -6,7 +6,7 @@ module Citadel.Db.Topics
     listSeeds,
     upsertSeed,
     deleteSeed,
-    recordVerdict,
+    setSeed,
   )
 where
 
@@ -61,8 +61,8 @@ deleteSeed topicId paperId =
     (topicId, paperId)
     [resultlessStatement| delete from topic_seeds where topic_id = $1 :: int8 and paper_id = $2 :: int8 |]
 
-recordVerdict :: Int64 -> Int64 -> Polarity -> Session ()
-recordVerdict topicId paperId polarity = do
+setSeed :: Int64 -> Int64 -> Polarity -> Session ()
+setSeed topicId paperId polarity = do
   upsertSeed topicId paperId polarity
   Session.statement
     (paperId, topicId, action polarity)
@@ -70,5 +70,5 @@ recordVerdict topicId paperId polarity = do
       insert into paper_actions (paper_id, topic_id, action) values ($1 :: int8, $2 :: int8, $3 :: text)
     |]
   where
-    action Positive = "saved" :: Text
-    action Negative = "dismissed"
+    action Positive = "more" :: Text
+    action Negative = "less"

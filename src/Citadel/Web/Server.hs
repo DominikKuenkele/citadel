@@ -4,19 +4,23 @@ import Citadel.App (App, Env, runApp)
 import Citadel.Db (runDb)
 import Citadel.Db.Papers (Stats (..))
 import Citadel.Db.Papers qualified as Papers
+import Citadel.Db.ReadingList qualified as ReadingList
 import Citadel.Db.Topics qualified as Topics
 import Citadel.Domain.ArxivId (parseArxivId)
-import Citadel.Domain.Digest (rankByTopic)
+import Citadel.Domain.Digest (Candidate (..), belongsTo, rankByTopic, relevance)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Telemetry (setHttpRoute)
 import Citadel.Web.Api (Routes (..), SeedForm (..), TopicForm (..))
-import Citadel.Web.Pages.Digest (digestPage, verdictBadge)
-import Citadel.Web.Pages.Saved (savedPage)
+import Citadel.Web.Controls (readingControl, seedControls)
+import Citadel.Web.Pages.Digest (digestPage)
+import Citadel.Web.Pages.ReadingList (Filter (..), readingListPage)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
 import Control.Monad.IO.Class (liftIO)
 import Data.Int (Int64)
+import Data.List (sortOn)
 import Data.Maybe (fromMaybe)
+import Data.Ord (Down (..))
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -25,6 +29,7 @@ import Lucid (Html)
 import Network.Wai (Application)
 import Servant (NamedRoutes, hoistServer, serve)
 import Servant.Server.Generic (AsServerT)
+import Text.Read (readMaybe)
 
 application :: Env -> Application
 application env = serve api (hoistServer api (liftIO . runApp env) server)
@@ -41,7 +46,7 @@ server =
         let to = fromMaybe (fromMaybe today stats.latestPublication) requestedTo
             from = fromMaybe (addDays (-6) to) requestedFrom
         topics <- runDb Topics.listTopics
-        ranked <- rankByTopic digestSize <$> runDb (Papers.candidates from to)
+        ranked <- rankByTopic digestSize <$> runDb (Papers.candidates (Papers.PublishedBetween from to))
         pure (digestPage stats from to topics ranked),
       topics = do
         setHttpRoute "/topics"
@@ -61,15 +66,35 @@ server =
         setHttpRoute "/topics/{topicId}/seeds/{paperId}"
         runDb (Topics.deleteSeed topicId paperId)
         topicsFragment Nothing,
-      save = \topicId paperId -> do
-        setHttpRoute "/topics/{topicId}/papers/{paperId}/save"
-        judge topicId paperId Positive,
-      dismiss = \topicId paperId -> do
-        setHttpRoute "/topics/{topicId}/papers/{paperId}/dismiss"
-        judge topicId paperId Negative,
-      saved = do
-        setHttpRoute "/saved"
-        savedPage <$> runDb Papers.savedPapers
+      more = \topicId paperId -> do
+        setHttpRoute "/topics/{topicId}/papers/{paperId}/more"
+        setSeed topicId paperId Positive,
+      less = \topicId paperId -> do
+        setHttpRoute "/topics/{topicId}/papers/{paperId}/less"
+        setSeed topicId paperId Negative,
+      clearSeed = \topicId paperId -> do
+        setHttpRoute "/topics/{topicId}/papers/{paperId}/seed"
+        runDb (Topics.deleteSeed topicId paperId)
+        pure (seedControls topicId paperId Nothing),
+      readingList = \requestedTopic requestedMin -> do
+        setHttpRoute "/reading-list"
+        let minRelevance = fromMaybe 0.9 requestedMin
+        topics <- runDb Topics.listTopics
+        selection <- case requestedTopic >>= readMaybe . Text.unpack of
+          Nothing -> AllPapers <$> runDb Papers.readingList
+          Just topicId -> do
+            onList <- runDb (Papers.candidates Papers.OnReadingList)
+            pure . ByTopic topicId . sortOn (Down . fst) $
+              [(relevance c.similarity, c) | c <- onList, belongsTo minRelevance topicId c]
+        pure (readingListPage topics minRelevance selection),
+      readLater = \paperId -> do
+        setHttpRoute "/reading-list/{paperId}"
+        runDb (ReadingList.add paperId)
+        pure (readingControl paperId True),
+      unreadLater = \paperId -> do
+        setHttpRoute "/reading-list/{paperId}"
+        runDb (ReadingList.remove paperId)
+        pure (readingControl paperId False)
     }
   where
     digestSize = 20
@@ -77,7 +102,7 @@ server =
 topicsFragment :: Maybe Text -> App (Html ())
 topicsFragment message = topicsList message <$> runDb Topics.listTopics <*> runDb Topics.listSeeds
 
-judge :: Int64 -> Int64 -> Polarity -> App (Html ())
-judge topicId paperId polarity = do
-  runDb (Topics.recordVerdict topicId paperId polarity)
-  pure (verdictBadge polarity)
+setSeed :: Int64 -> Int64 -> Polarity -> App (Html ())
+setSeed topicId paperId polarity = do
+  runDb (Topics.setSeed topicId paperId polarity)
+  pure (seedControls topicId paperId (Just polarity))

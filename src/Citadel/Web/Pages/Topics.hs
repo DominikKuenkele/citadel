@@ -29,7 +29,7 @@ topicsList message topics seeds = do
 
 seedRow :: Topic -> Seed -> Html ()
 seedRow topic seed = tr_ $ do
-  td_ (if seed.polarity == Positive then "saved" else "dismissed")
+  td_ (if seed.polarity == Positive then "positive" else "negative")
   td_ $ a_ [href_ ("https://arxiv.org/abs/" <> seed.arxivId)] (toHtml seed.title)
   td_ (if seed.hasEmbedding then "embedded" else "pending")
   td_ $ button_ [hxDelete (topicUrl topic <> "/seeds/" <> showText seed.paperId), hxTarget "#topics"] "Remove"

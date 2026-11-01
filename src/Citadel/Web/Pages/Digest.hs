@@ -1,10 +1,11 @@
-module Citadel.Web.Pages.Digest (digestPage, verdictBadge) where
+module Citadel.Web.Pages.Digest (digestPage) where
 
 import Citadel.Db.Papers (Stats (..))
 import Citadel.Domain.Digest (Candidate (..), Similarity (..))
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Topic (Polarity (..), Topic (..))
-import Citadel.Web.Html (hxPost, hxSwap, hxTarget, layout)
+import Citadel.Domain.Topic (Topic (..))
+import Citadel.Web.Controls (readingControl, seedControls)
+import Citadel.Web.Html (layout)
 import Citadel.Web.PaperCard (paperCard)
 import Data.Foldable (for_)
 import Data.Int (Int64)
@@ -47,21 +48,13 @@ candidateCard topic score candidate = paperCard candidate.paper $ do
   p_ . small_ . toHtml $
     "score "
       <> score3 score
-      <> " · closest saved "
+      <> " · closest positive "
       <> score3 candidate.similarity.positive
-      <> maybe "" ((" · closest dismissed " <>) . score3) candidate.similarity.negative
-  div_ [class_ "actions"] $ case candidate.verdict of
-    Just verdict -> verdictBadge verdict
-    Nothing -> do
-      button_ [hxPost (url "save"), hxTarget "closest .actions", hxSwap "innerHTML"] "Save"
-      " "
-      button_ [hxPost (url "dismiss"), hxTarget "closest .actions", hxSwap "innerHTML"] "Dismiss"
-  where
-    url action = "/topics/" <> showText topic.topicId <> "/papers/" <> showText candidate.paper.paperId <> "/" <> action
-
-verdictBadge :: Polarity -> Html ()
-verdictBadge Positive = mark_ "Saved"
-verdictBadge Negative = mark_ "Dismissed"
+      <> maybe "" ((" · closest negative " <>) . score3) candidate.similarity.negative
+  p_ $ do
+    seedControls topic.topicId candidate.paper.paperId candidate.verdict
+    " "
+    readingControl candidate.paper.paperId candidate.onReadingList
 
 score3 :: Double -> Text
 score3 x = Text.pack (showFFloat (Just 3) x "")

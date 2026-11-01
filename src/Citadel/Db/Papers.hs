@@ -7,8 +7,9 @@ module Citadel.Db.Papers
     paperIdByArxivId,
     unenrichedAfter,
     saveEnrichments,
+    Scope (..),
     candidates,
-    savedPapers,
+    readingList,
   )
 where
 
@@ -116,28 +117,37 @@ saveEnrichments batch =
       where papers.arxiv_id = batch.arxiv_id
     |]
 
--- A paper is never compared with itself, so saving it doesn't inflate its own score.
-candidates :: Day -> Day -> Session [Candidate]
-candidates from to = do
+data Scope = PublishedBetween Day Day | OnReadingList
+
+-- A paper is never compared with itself, so making it a seed doesn't inflate its own score.
+candidates :: Scope -> Session [Candidate]
+candidates scope = do
   rows <-
     Session.statement
-      (from, to)
+      ( case scope of PublishedBetween from _ -> Just from; OnReadingList -> Nothing,
+        case scope of PublishedBetween _ to -> Just to; OnReadingList -> Nothing,
+        case scope of PublishedBetween _ _ -> False; OnReadingList -> True
+      )
       [vectorStatement|
         select p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
                p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?,
                s.topic_id :: int8,
                max(1 - (p.embedding <=> seed.embedding)) filter (where s.polarity = 'positive') :: float8?,
                max(1 - (p.embedding <=> seed.embedding)) filter (where s.polarity = 'negative') :: float8?,
-               (select own.polarity from topic_seeds own where own.topic_id = s.topic_id and own.paper_id = p.id) :: text?
+               (select own.polarity from topic_seeds own where own.topic_id = s.topic_id and own.paper_id = p.id) :: text?,
+               exists (select 1 from reading_list r where r.paper_id = p.id) :: bool
         from papers p
         cross join topic_seeds s
         join papers seed on seed.id = s.paper_id and seed.id <> p.id
-        where p.published_on between $1 :: date and $2 :: date and p.embedding is not null and seed.embedding is not null
+        where p.embedding is not null and seed.embedding is not null
+          and ($1 :: date? is null or p.published_on >= $1 :: date?)
+          and ($2 :: date? is null or p.published_on <= $2 :: date?)
+          and (not $3 :: bool or exists (select 1 from reading_list r where r.paper_id = p.id))
         group by p.id, s.topic_id
       |]
   pure (mapMaybe candidate (toList rows))
   where
-    candidate (paperId, arxivId, title, abstract, authors, comment, venue, tldr, citationCount, topicId, positive, negative, verdict) = do
+    candidate (paperId, arxivId, title, abstract, authors, comment, venue, tldr, citationCount, topicId, positive, negative, verdict, onReadingList) = do
       paper <- storedPaper (paperId, arxivId, title, abstract, authors, comment, venue, tldr, citationCount)
       positive' <- positive
       pure
@@ -145,30 +155,22 @@ candidates from to = do
           { topicId,
             paper,
             similarity = Similarity {positive = positive', negative},
-            verdict = verdict >>= parsePolarity
+            verdict = verdict >>= parsePolarity,
+            onReadingList
           }
 
-savedPapers :: Session [(Text, StoredPaper)]
-savedPapers = do
+readingList :: Session [StoredPaper]
+readingList = do
   rows <-
     Session.statement
       ()
       [vectorStatement|
-        select t.name :: text,
-               p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
+        select p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
                p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?
-        from topic_seeds s
-        join topics t on t.id = s.topic_id
-        join papers p on p.id = s.paper_id
-        where s.polarity = 'positive'
-          and exists (select 1 from paper_actions a where a.paper_id = s.paper_id and a.topic_id = s.topic_id and a.action = 'saved')
-        order by s.created_at desc
+        from reading_list r join papers p on p.id = r.paper_id
+        order by r.added_at desc
       |]
-  pure
-    [ (topic, paper)
-    | (topic, paperId, arxivId, title, abstract, authors, comment, venue, tldr, citationCount) <- toList rows,
-      Just paper <- [storedPaper (paperId, arxivId, title, abstract, authors, comment, venue, tldr, citationCount)]
-    ]
+  pure (mapMaybe storedPaper (toList rows))
 
 storedPaper :: (Int64, Text, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32) -> Maybe StoredPaper
 storedPaper (paperId, rawArxivId, title, abstract, authors, comment, venue, tldr, citationCount) = do
