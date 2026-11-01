@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..), VenueForm (..), TierForm (..)) where
+module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
@@ -30,6 +30,7 @@ data Routes mode = Routes
     more :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "more" :> Post '[HTML] (Html ()),
     less :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "less" :> Post '[HTML] (Html ()),
     clearSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> Delete '[HTML] (Html ()),
+    seedPaper :: mode :- "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[FormUrlEncoded] SeedTopicForm :> Post '[HTML] (Html ()),
     readLater :: mode :- "library" :> "to-read" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
     doneReading :: mode :- "library" :> "to-read" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
     star :: mode :- "library" :> "starred" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
@@ -58,10 +59,15 @@ newtype TopicForm = TopicForm {name :: Text}
 
 instance FromForm TopicForm
 
-newtype SeedForm = SeedForm {arxivId :: Text}
+newtype SeedForm = SeedForm {paper :: Text}
   deriving stock (Generic)
 
 instance FromForm SeedForm
+
+newtype SeedTopicForm = SeedTopicForm {topic :: Int64}
+  deriving stock (Generic)
+
+instance FromForm SeedTopicForm
 
 data WeightsForm = WeightsForm {topic :: Double, recency :: Double, citations :: Double, authors :: Double, venue :: Double}
   deriving stock (Generic)

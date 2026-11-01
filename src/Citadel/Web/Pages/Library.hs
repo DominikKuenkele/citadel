@@ -1,12 +1,14 @@
 module Citadel.Web.Pages.Library (libraryPage, shelfPath) where
 
-import Citadel.Domain.Paper (StoredPaper)
+import Citadel.Domain.Paper (StoredPaper (..))
 import Citadel.Domain.Scoring (Scored (..), Shelf (..))
 import Citadel.Domain.Topic (Topic)
+import Citadel.Web.Controls (seedPicker)
 import Citadel.Web.Html (Tab (..), layout, pageHeader)
 import Citadel.Web.ListQuery (ListQuery)
 import Citadel.Web.PaperCard (Detail (..), paperCard)
 import Citadel.Web.PaperList (emptyState, filterForm, pagination)
+import Control.Monad (unless)
 import Data.Foldable (for_)
 import Data.Text (Text)
 import Lucid hiding (for_)
@@ -30,7 +32,9 @@ libraryPage shelf topics q total papers = layout LibraryTab "Library" $
     div_ [id_ "results"] $ do
       if null papers
         then emptyState (emptyMessage shelf)
-        else for_ papers $ \(scored, paper) -> paperCard FullAbstract scored.signals paper mempty
+        else for_ papers $ \(scored, paper) ->
+          paperCard FullAbstract scored.signals paper $
+            unless (null topics) (div_ [class_ "mt-2.5"] (seedPicker topics paper.paperId))
       pagination (shelfPath shelf) q total
   where
     emptyMessage ToRead = "Nothing to read matches. Use the bookmark on a paper to put it aside."

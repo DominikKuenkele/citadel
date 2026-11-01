@@ -5,6 +5,8 @@ module Citadel.Domain.Paper
     DatePrecision (..),
     PaperIds (..),
     semanticScholarRef,
+    PaperRef (..),
+    parsePaperRef,
     Enrichment (..),
     Citations (..),
     StoredPaper (..),
@@ -12,9 +14,11 @@ module Citadel.Domain.Paper
   )
 where
 
-import Citadel.Domain.AclId (AclId, aclIdText)
-import Citadel.Domain.ArxivId (ArxivId, arxivIdText)
+import Citadel.Domain.AclId (AclId, aclIdText, parseAclId)
+import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
+import Control.Applicative ((<|>))
 import Data.Int (Int32, Int64)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
@@ -76,6 +80,23 @@ semanticScholarRef ids
   | Just a <- ids.aclId = Just ("ACL:" <> aclIdText a)
   | Just c <- ids.corpusId = Just ("CorpusId:" <> Text.pack (show c))
   | otherwise = Nothing
+
+-- A paper as someone refers to it: by its arXiv or Anthology id, or a link to either.
+data PaperRef = ByArxiv ArxivId | ByAcl AclId
+  deriving stock (Eq, Show)
+
+-- arXiv comes first because the Anthology's id syntax would also accept an arXiv id.
+parsePaperRef :: Text -> Maybe PaperRef
+parsePaperRef raw = (ByArxiv <$> parseArxivId arxivPart) <|> (ByAcl <$> parseAclId aclPart)
+  where
+    t = Text.strip raw
+    arxivPart = dropSuffix ".pdf" (after "arxiv.org/pdf/" (after "arxiv.org/abs/" (dropPrefix "arXiv:" t)))
+    aclPart = dropSuffix ".pdf" (Text.dropWhileEnd (== '/') (after "aclanthology.org/" t))
+    after marker text = case Text.breakOn marker text of
+      (_, rest) | not (Text.null rest) -> Text.drop (Text.length marker) rest
+      _ -> text
+    dropPrefix prefix text = fromMaybe text (Text.stripPrefix prefix text)
+    dropSuffix suffix text = fromMaybe text (Text.stripSuffix suffix text)
 
 data Enrichment = Enrichment
   { corpusId :: Int64,

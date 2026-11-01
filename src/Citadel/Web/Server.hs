@@ -10,17 +10,16 @@ import Citadel.Db.Users qualified as Users
 import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
-import Citadel.Domain.ArxivId (parseArxivId)
-import Citadel.Domain.Paper (StoredPaper (..))
+import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
 import Citadel.Domain.Scoring (Scored (..), Selection (..), Shelf (..), Signals (..), Weights (..), score, selects, sortScored)
-import Citadel.Domain.Topic (Polarity (..))
+import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (UserId)
 import Citadel.Domain.Venue (parseTier)
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Api, Routes (..), SeedForm (..), TierForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
-import Citadel.Web.Controls (readingControl, seedControls, starControl)
+import Citadel.Web.Api (Api, Routes (..), SeedForm (..), SeedTopicForm (..), TierForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
+import Citadel.Web.Controls (readingControl, seedControls, seededAs, starControl)
 import Citadel.Web.ListQuery (ListQuery (..), pageSize, parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfPath)
 import Citadel.Web.Pages.Papers (papersPage)
@@ -76,11 +75,11 @@ server subject username =
       addSeed = \topicId form -> do
         setHttpRoute "/topics/{topicId}/seeds"
         user <- signedIn
-        case parseArxivId form.arxivId of
-          Nothing -> topicsFragment user (Just ("Not an arXiv ID: " <> form.arxivId))
-          Just arxivId -> do
-            found <- Pipeline.addSeed user topicId arxivId
-            topicsFragment user (if found then Nothing else Just ("Not found on arXiv: " <> form.arxivId)),
+        case parsePaperRef form.paper of
+          Nothing -> topicsFragment user (Just ("Not an arXiv or ACL Anthology id: " <> form.paper))
+          Just ref -> do
+            found <- Pipeline.addSeed user topicId ref
+            topicsFragment user (if found then Nothing else Just (notFound ref <> form.paper)),
       removeSeed = \topicId paperId -> do
         setHttpRoute "/topics/{topicId}/seeds/{paperId}"
         user <- signedIn
@@ -97,6 +96,16 @@ server subject username =
         user <- signedIn
         runDb (Topics.deleteSeed user topicId paperId)
         pure (seedControls topicId paperId Nothing),
+      seedPaper = \paperId form -> do
+        setHttpRoute "/papers/{paperId}/seed"
+        user <- signedIn
+        topics <- runDb (Topics.listTopics user)
+        case [t | t <- topics, t.topicId == form.topic] of
+          [] -> pure mempty
+          topic : _ -> do
+            runDb (Topics.setSeed user topic.topicId paperId Positive)
+            Pipeline.enrichSeed paperId
+            pure (seededAs topic.name),
       readLater = \paperId -> do
         setHttpRoute "/library/to-read/{paperId}"
         user <- signedIn
@@ -184,10 +193,16 @@ listPapers user shelf q = do
   let byId = Map.fromList [(p.paperId, p) | p <- details]
   pure (length selected, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])
 
+notFound :: PaperRef -> Text
+notFound = \case
+  ByArxiv _ -> "Not found on arXiv: "
+  ByAcl _ -> "Not in the ACL Anthology: "
+
 topicsFragment :: UserId -> Maybe Text -> App (Html ())
 topicsFragment user message = topicsList message <$> runDb (Topics.listTopics user) <*> runDb (Topics.listSeeds user)
 
 setSeed :: UserId -> Int64 -> Int64 -> Polarity -> App (Html ())
 setSeed user topicId paperId polarity = do
   runDb (Topics.setSeed user topicId paperId polarity)
+  Pipeline.enrichSeed paperId
   pure (seedControls topicId paperId (Just polarity))

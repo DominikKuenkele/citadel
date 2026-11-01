@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (ingestHourly, backfill, enrichPending) where
+module Citadel.Pipeline.Ingest (ingestHourly, backfill, enrichBatch) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
@@ -123,15 +123,20 @@ importAnthology entries = do
 
 -- Papers S2 doesn't know yet stay pending and are retried on the next run.
 enrichPending :: App ()
-enrichPending = traced "enrich_pending" $
-  inBatches "Enrichment" Papers.countUnenriched Papers.unenrichedAfter $ \papers -> do
-    semanticScholar <- asks envSemanticScholar
-    results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd papers))
-    let found = [(paperId, enrichment) | (paperId, Just enrichment) <- zip (map fst papers) results]
-    runDb (Papers.saveEnrichments found)
-    merged <- runDb Papers.mergeDuplicates
-    unless (merged == 0) $ logInfo ("Merged " <> number merged <> " papers into their arXiv versions")
-    pure (length found)
+enrichPending =
+  traced "enrich_pending" $
+    inBatches "Enrichment" Papers.countUnenriched Papers.unenrichedAfter enrichBatch
+
+-- Returns how many of the papers Semantic Scholar knew.
+enrichBatch :: [(Int64, Text)] -> App Int
+enrichBatch papers = do
+  semanticScholar <- asks envSemanticScholar
+  results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd papers))
+  let found = [(paperId, enrichment) | (paperId, Just enrichment) <- zip (map fst papers) results]
+  runDb (Papers.saveEnrichments found)
+  merged <- runDb Papers.mergeDuplicates
+  unless (merged == 0) $ logInfo ("Merged " <> number merged <> " papers into their arXiv versions")
+  pure (length found)
 
 -- Older papers are included because their citations can still rise; each paper is due
 -- once a day, which at full size is a few hundred batch requests per day.

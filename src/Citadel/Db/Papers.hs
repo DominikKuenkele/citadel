@@ -9,7 +9,8 @@ module Citadel.Db.Papers
     mergeDuplicates,
     sourceCheck,
     saveSourceCheck,
-    paperIdByArxivId,
+    findPaper,
+    unenrichedRef,
     countUnenriched,
     unenrichedAfter,
     saveEnrichments,
@@ -22,8 +23,8 @@ module Citadel.Db.Papers
 where
 
 import Citadel.Domain.AclId (aclIdText, parseAclId)
-import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Enrichment (..), PaperIds (..), StoredPaper (..), VenuePaper (..), weightedHIndex)
+import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
+import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Enrichment (..), PaperIds (..), PaperRef (..), StoredPaper (..), VenuePaper (..), semanticScholarRef, weightedHIndex)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Citadel.Domain.User (UserId (..))
@@ -208,11 +209,19 @@ parsePrecision = \case
   "year" -> YearPrecision
   _ -> DayPrecision
 
-paperIdByArxivId :: ArxivId -> Session (Maybe Int64)
-paperIdByArxivId arxivId =
-  Session.statement
-    (arxivIdText arxivId)
-    [maybeStatement| select id :: int8 from papers where arxiv_id = $1 :: text |]
+findPaper :: PaperRef -> Session (Maybe Int64)
+findPaper = \case
+  ByArxiv arxivId -> Session.statement (arxivIdText arxivId) [maybeStatement| select id :: int8 from papers where arxiv_id = $1 :: text |]
+  ByAcl aclId -> Session.statement (aclIdText aclId) [maybeStatement| select id :: int8 from papers where acl_id = $1 :: text |]
+
+-- How to look a paper up on Semantic Scholar, if it isn't enriched yet.
+unenrichedRef :: Int64 -> Session (Maybe Text)
+unenrichedRef paperId = do
+  row <-
+    Session.statement
+      paperId
+      [maybeStatement| select arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers where id = $1 :: int8 and enriched_at is null |]
+  pure (row >>= \(arxivId, aclId, corpusId) -> semanticScholarRef (paperIds arxivId aclId corpusId))
 
 -- Paging by id instead of always taking the first pending papers keeps papers S2
 -- doesn't know from blocking everything behind them.

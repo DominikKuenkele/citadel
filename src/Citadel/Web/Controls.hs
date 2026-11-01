@@ -1,11 +1,12 @@
-module Citadel.Web.Controls (seedControls, readingControl, starControl) where
+module Citadel.Web.Controls (seedControls, seedPicker, seededAs, readingControl, starControl) where
 
-import Citadel.Domain.Topic (Polarity (..))
+import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Web.Html (hxDelete, hxPost, hxSwap, hxTarget)
+import Data.Foldable (for_)
 import Data.Int (Int64)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Lucid
+import Lucid hiding (for_)
 import Lucid.Base (makeAttributes)
 
 -- Clicking the active button clears the seed; clicking the other one switches it.
@@ -28,6 +29,17 @@ seedControls topicId paperId current = span_ [class_ "seed inline-flex flex-wrap
           <> if active
             then "border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300"
             else "border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+
+-- Without a topic selected, a paper can still be made a positive seed of any topic.
+seedPicker :: [Topic] -> Int64 -> Html ()
+seedPicker topics paperId =
+  form_ [hxPost ("/papers/" <> showText paperId <> "/seed"), makeAttributes "hx-trigger" "change", hxTarget "this", hxSwap "outerHTML", class_ "inline-block"] $
+    select_ [name_ "topic", makeAttributes "aria-label" "Make this a seed of a topic", class_ "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"] $ do
+      option_ [value_ "", selected_ "selected", disabled_ "disabled"] "Seed of topic…"
+      for_ topics $ \topic -> option_ [value_ (showText topic.topicId)] (toHtml topic.name)
+
+seededAs :: Text -> Html ()
+seededAs topicName = span_ [class_ "inline-block rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300"] (toHtml ("✓ Seed of " <> topicName))
 
 readingControl :: Int64 -> Bool -> Html ()
 readingControl paperId onList =

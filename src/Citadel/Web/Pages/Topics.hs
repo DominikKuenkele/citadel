@@ -25,7 +25,7 @@ topicsList message topics seeds = do
   for_ topics $ \topic -> div_ [class_ cardClass] $ do
     h2_ [class_ "mb-3 text-lg font-semibold"] (toHtml topic.name)
     form_ [hxPost (topicUrl topic <> "/seeds"), hxTarget "#topics", class_ "mb-3 flex flex-col gap-2 sm:flex-row"] $ do
-      input_ [name_ "arxivId", placeholder_ "arXiv ID, e.g. 2605.19220", required_ "required", class_ (inputClass <> " flex-1")]
+      input_ [name_ "paper", placeholder_ "arXiv or ACL Anthology id or link, e.g. 2605.19220 or 2024.acl-long.1", required_ "required", class_ (inputClass <> " flex-1")]
       button_ [type_ "submit", class_ buttonClass] "Add seed paper"
     case [s | s <- seeds, s.topicId == topic.topicId] of
       [] -> p_ [class_ ("text-sm " <> mutedClass)] "No seed papers yet."
