@@ -26,7 +26,8 @@ Traces, logs and metrics: Grafana at http://localhost:3000.
 ## Papers
 
 The server harvests the cs.CL set from arXiv's OAI-PMH interface every hour (records changed in the
-last three days) and enriches new papers via Semantic Scholar. The backfill uses the same path:
+last three days), enriches new papers via Semantic Scholar, and refreshes citation counts and
+venues of all papers once a day. The backfill uses the same path:
 
 ```sh
 task backfill                 # all of cs.CL (prod)

@@ -3,12 +3,14 @@ module Citadel.Sources.SemanticScholar
     newClient,
     batchLimit,
     fetchEnrichments,
-    parseBatch,
+    fetchCitations,
+    parseEnrichments,
+    parseCitations,
   )
 where
 
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText)
-import Citadel.Domain.Paper (Enrichment (..))
+import Citadel.Domain.Paper (Citations (..), Enrichment (..))
 import Citadel.Sources.Http (send)
 import Citadel.Telemetry (traced)
 import Control.Concurrent (MVar, modifyMVar, newMVar, threadDelay)
@@ -37,11 +39,17 @@ newClient manager apiKey = Client manager apiKey <$> newMVar 0
 batchLimit :: Int
 batchLimit = 500
 
--- Results come back in request order, with null for papers S2 doesn't know (yet).
 fetchEnrichments :: Client -> [ArxivId] -> IO [Maybe Enrichment]
-fetchEnrichments _ [] = pure []
-fetchEnrichments client ids = traced "semantic_scholar.paper_batch" $ do
-  request <- parseRequest "https://api.semanticscholar.org/graph/v1/paper/batch?fields=corpusId,tldr,venue,citationCount,embedding.specter_v2"
+fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,tldr,venue,citationCount,embedding.specter_v2" parseEnrichments
+
+fetchCitations :: Client -> [ArxivId] -> IO [Maybe Citations]
+fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue" parseCitations
+
+-- Results come back in request order, with null for papers S2 doesn't know (yet).
+batch :: Client -> Text -> (LBS.ByteString -> Either Text [Maybe a]) -> [ArxivId] -> IO [Maybe a]
+batch _ _ _ [] = pure []
+batch client fields parse ids = do
+  request <- parseRequest (Text.unpack ("https://api.semanticscholar.org/graph/v1/paper/batch?fields=" <> fields))
   let payload = object ["ids" .= map (("ARXIV:" <>) . arxivIdText) ids]
   body <-
     throttled client $
@@ -52,7 +60,7 @@ fetchEnrichments client ids = traced "semantic_scholar.paper_batch" $ do
             requestHeaders = [("x-api-key", encodeUtf8 client.apiKey), ("Content-Type", "application/json")],
             requestBody = RequestBodyLBS (Aeson.encode payload)
           }
-  either (throwIO . userError . Text.unpack) pure (parseBatch body)
+  either (throwIO . userError . Text.unpack) pure (parse body)
 
 -- The API key allows one request per second across all endpoints. Holding the
 -- lock for the whole request also keeps concurrent callers from overlapping.
@@ -64,8 +72,17 @@ throttled client action = modifyMVar client.lastRequestAt $ \lastAt -> do
   finishedAt <- getMonotonicTime
   pure (finishedAt, result)
 
-parseBatch :: LBS.ByteString -> Either Text [Maybe Enrichment]
-parseBatch body = first Text.pack (Aeson.eitherDecode body >>= parseEither (traverse (traverse enrichment)))
+parseEnrichments :: LBS.ByteString -> Either Text [Maybe Enrichment]
+parseEnrichments = decodeBatch enrichment
+
+parseCitations :: LBS.ByteString -> Either Text [Maybe Citations]
+parseCitations = decodeBatch $ withObject "paper" $ \paper -> do
+  citationCount <- paper .:? "citationCount" .!= 0
+  venue <- paper .:? "venue"
+  pure Citations {citationCount, venue = venue >>= publishedVenue}
+
+decodeBatch :: (Value -> Parser a) -> LBS.ByteString -> Either Text [Maybe a]
+decodeBatch decode body = first Text.pack (Aeson.eitherDecode body >>= parseEither (traverse (traverse decode)))
 
 enrichment :: Value -> Parser Enrichment
 enrichment = withObject "paper" $ \paper -> do

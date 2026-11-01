@@ -7,13 +7,15 @@ module Citadel.Db.Papers
     paperIdByArxivId,
     unenrichedAfter,
     saveEnrichments,
+    dueForRefresh,
+    saveCitations,
     signals,
     papersByIds,
   )
 where
 
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (ArxivPaper (..), Enrichment (..), StoredPaper (..))
+import Citadel.Domain.Paper (ArxivPaper (..), Citations (..), Enrichment (..), StoredPaper (..))
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Data.Foldable (toList)
@@ -113,6 +115,38 @@ saveEnrichments batch =
           enriched_at = case when batch.embedding is null then null else now() end
       from unnest($1 :: text[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[])
         as batch (arxiv_id, corpus_id, tldr, venue, citation_count, embedding)
+      where papers.arxiv_id = batch.arxiv_id
+    |]
+
+dueForRefresh :: Int64 -> Int32 -> Session [(Int64, ArxivId)]
+dueForRefresh after limit = do
+  rows <-
+    Session.statement
+      (after, limit)
+      [vectorStatement|
+        select id :: int8, arxiv_id :: text from papers
+        where enriched_at is not null
+          and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
+          and id > $1 :: int8
+        order by id limit $2 :: int4
+      |]
+  pure [(paperId, arxivId) | (paperId, raw) <- toList rows, Just arxivId <- [parseArxivId raw]]
+
+-- Papers S2 no longer returns keep their values but still count as refreshed, so
+-- they aren't asked for again on every run.
+saveCitations :: [(ArxivId, Maybe Citations)] -> Session ()
+saveCitations batch =
+  Session.statement
+    ( Vector.fromList (map (arxivIdText . fst) batch),
+      Vector.fromList (map (fmap (.citationCount) . snd) batch),
+      Vector.fromList (map ((>>= (.venue)) . snd) batch)
+    )
+    [resultlessStatement|
+      update papers
+      set citation_count = coalesce(batch.citation_count, papers.citation_count),
+          venue = coalesce(batch.venue, papers.venue),
+          refreshed_at = now()
+      from unnest($1 :: text[], $2 :: int4?[], $3 :: text?[]) as batch (arxiv_id, citation_count, venue)
       where papers.arxiv_id = batch.arxiv_id
     |]
 
