@@ -226,6 +226,8 @@ unenrichedAfter after limit = do
   pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
 
 -- Ranking needs the embedding, so a paper without one stays pending and is looked up again.
+-- An Anthology paper that Semantic Scholar names as this paper's ACL version gets its
+-- corpus id right away, so the merge folds it in without a lookup of its own.
 saveEnrichments :: [(Int64, Enrichment)] -> Session ()
 saveEnrichments batch =
   Session.statement
@@ -236,9 +238,20 @@ saveEnrichments batch =
       Vector.fromList (map ((.citationCount) . snd) batch),
       Vector.fromList (map (fmap vectorLiteral . (.embedding) . snd) batch),
       Vector.fromList (map (intArrayLiteral . (.authorHIndexes) . snd) batch),
-      Vector.fromList (map (weightedHIndex . (.authorHIndexes) . snd) batch)
+      Vector.fromList (map (weightedHIndex . (.authorHIndexes) . snd) batch),
+      Vector.fromList (map (fmap aclIdText . (.aclId) . snd) batch)
     )
     [resultlessStatement|
+      with batch as (
+        select * from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[], $7 :: text[], $8 :: float8[], $9 :: text?[])
+          as batch (id, corpus_id, tldr, venue, citation_count, embedding, author_h_indexes, author_reputation, acl_id)
+      ),
+      linked as (
+        update papers set s2_corpus_id = batch.corpus_id
+        from batch
+        where papers.acl_id = batch.acl_id and papers.arxiv_id is null and papers.s2_corpus_id is null
+          and papers.id not in (select id from batch)
+      )
       update papers
       set s2_corpus_id = batch.corpus_id,
           tldr = batch.tldr,
@@ -249,8 +262,7 @@ saveEnrichments batch =
           author_h_indexes = batch.author_h_indexes :: int4[],
           author_reputation = batch.author_reputation,
           enriched_at = case when batch.embedding is null then null else now() end
-      from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[], $7 :: text[], $8 :: float8[])
-        as batch (id, corpus_id, tldr, venue, citation_count, embedding, author_h_indexes, author_reputation)
+      from batch
       where papers.id = batch.id
     |]
 

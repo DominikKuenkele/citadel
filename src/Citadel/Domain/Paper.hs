@@ -79,6 +79,8 @@ semanticScholarRef ids
 
 data Enrichment = Enrichment
   { corpusId :: Int64,
+    -- The Anthology version Semantic Scholar knows the paper as, if any.
+    aclId :: Maybe AclId,
     tldr :: Maybe Text,
     venue :: Maybe Text,
     citationCount :: Int32,

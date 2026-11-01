@@ -185,12 +185,13 @@ answeredRefs = withObject "paper" $ \paper -> do
 enrichment :: Value -> Parser Enrichment
 enrichment = withObject "paper" $ \paper -> do
   corpusId <- paper .: "corpusId"
+  aclId <- paper .: "externalIds" >>= fmap (>>= parseAclId) . (.:? "ACL")
   tldr <- paper .:? "tldr" >>= fmap join . traverse (.:? "text")
   venue <- paper .:? "venue"
   citationCount <- paper .:? "citationCount" .!= 0
   embedding <- paper .:? "embedding" >>= traverse (.: "vector")
   authorHIndexes <- hIndexes paper
-  pure Enrichment {corpusId, tldr, venue = venue >>= publishedVenue, citationCount, embedding, authorHIndexes}
+  pure Enrichment {corpusId, aclId, tldr, venue = venue >>= publishedVenue, citationCount, embedding, authorHIndexes}
 
 hIndexes :: Aeson.Object -> Parser [Maybe Int32]
 hIndexes paper = paper .:? "authors" .!= [] >>= traverse (withObject "author" (.:? "hIndex"))

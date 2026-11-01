@@ -51,7 +51,8 @@
     "corpusId": 288654441,
     "externalIds": {
       "ArXiv": "2605.19196",
-      "CorpusId": 288654441
+      "CorpusId": 288654441,
+      "ACL": "2026.acl-long.12"
     },
     "title": "Time to REFLECT: Can We Trust LLM Judges for Evidence-based Research Agents?",
     "venue": "arXiv.org",
