@@ -1,6 +1,6 @@
 module Citadel.Web.PaperList (filterForm, scoreBar, pagination, emptyState) where
 
-import Citadel.Domain.Scoring (Component (..), Scored (..), SortBy (..))
+import Citadel.Domain.Scoring (Component (..), Direction (..), Scored (..), SortBy (..))
 import Citadel.Domain.Topic (Topic (..))
 import Citadel.Domain.Venue (tierLabel)
 import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget, inputClass)
@@ -11,6 +11,7 @@ import Data.Int (Int32)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Time.Format.ISO8601 (iso8601Show)
 import Lucid hiding (for_)
 import Lucid.Base (makeAttributes)
 import Numeric (showFFloat)
@@ -44,15 +45,26 @@ filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
       input_ [type_ "search", name_ "q", placeholder_ "Search title, abstract, authors…", value_ (fromMaybe "" q.search), class_ (inputClass <> " w-full min-w-0 flex-1 sm:min-w-64")]
       when withDays $ label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
         "Last"
-        input_ [type_ "number", name_ "days", min_ "1", placeholder_ "all", value_ (foldMap showText q.days), class_ (inputClass <> " w-20")]
+        input_ [type_ "number", name_ "days", min_ "1", placeholder_ "all", value_ (foldMap showText q.days), clears ["from", "to"], class_ (inputClass <> " w-20")]
         "days"
+      label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
+        if withDays then "or from" else "From"
+        input_ [type_ "date", name_ "from", value_ (foldMap (Text.pack . iso8601Show) q.from), clears ["days"], class_ (inputClass <> " px-2")]
+        "to"
+        input_ [type_ "date", name_ "to", value_ (foldMap (Text.pack . iso8601Show) q.to), clears ["days"], class_ (inputClass <> " px-2")]
       for_ q.topicId $ \_ -> label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
         "Min. fit"
         input_ [type_ "number", name_ "min", step_ "0.01", min_ "0", max_ "1", placeholder_ "any", value_ (foldMap (fixed 2) q.minRelevance), class_ (inputClass <> " w-24")]
       select_ [name_ "sort", class_ (inputClass <> " px-2")] $
         for_ [minBound .. maxBound] $ \by ->
           option_ (value_ (sortName by) : [selected_ "selected" | by == q.sortBy]) (toHtml (sortLabel by))
+      select_ [name_ "dir", makeAttributes "aria-label" "Sort direction", class_ (inputClass <> " px-2")] $ do
+        option_ (value_ "desc" : [selected_ "selected" | q.direction == Descending]) "↓ Highest first"
+        option_ (value_ "asc" : [selected_ "selected" | q.direction == Ascending]) "↑ Lowest first"
   where
+    -- A period and a date range would contradict each other, so setting one empties the other.
+    clears :: [Text] -> Attributes
+    clears fields = makeAttributes "oninput" (foldMap (\f -> "this.form.elements." <> f <> ".value='';") [f | f <- fields, withDays || f /= "days"])
     chip :: Bool -> Text -> Text -> Html ()
     chip active href label =
       a_

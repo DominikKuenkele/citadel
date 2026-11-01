@@ -118,11 +118,13 @@ test-suite citadel-test
     Citadel.Sources.AnthologySpec
     Citadel.Sources.ArxivSpec
     Citadel.Sources.SemanticScholarSpec
+    Citadel.Web.ListQuerySpec
 
   build-tool-depends: hspec-discover:hspec-discover
   build-depends:
     , bytestring
     , citadel
     , hspec
+    , http-types
     , text
     , time

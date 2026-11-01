@@ -12,6 +12,7 @@ module Citadel.Domain.Scoring
     score,
     selects,
     sortScored,
+    Direction (..),
   )
 where
 
@@ -22,7 +23,7 @@ import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ord (Down (..))
 import Data.Text (Text)
-import Data.Time (Day, diffDays)
+import Data.Time (Day, diffDays, toModifiedJulianDay)
 
 -- Cosine similarities to the closest positive and negative seed of the topic.
 data Similarity = Similarity
@@ -86,7 +87,8 @@ data Shelf = ToRead | Starred
   deriving stock (Eq, Show)
 
 data Selection = Selection
-  { publishedSince :: Maybe Day,
+  { publishedFrom :: Maybe Day,
+    publishedTo :: Maybe Day,
     shelf :: Maybe Shelf,
     searching :: Bool,
     minRelevance :: Maybe Double
@@ -160,7 +162,8 @@ weightedMean components
 -- A positive seed always reaches its topic, whatever its similarity to the other seeds.
 selects :: Selection -> Scored -> Bool
 selects selection scored =
-  maybe True (s.publishedOn >=) selection.publishedSince
+  maybe True (s.publishedOn >=) selection.publishedFrom
+    && maybe True (s.publishedOn <=) selection.publishedTo
     && maybe True onShelf selection.shelf
     && (not selection.searching || isJust s.textRank)
     && maybe True reachesTopic selection.minRelevance
@@ -170,14 +173,20 @@ selects selection scored =
     onShelf Starred = s.starred
     reachesTopic minimum' = s.verdict == Just Positive || maybe False ((>= minimum') . relevance) s.similarity
 
-sortScored :: SortBy -> [Scored] -> [Scored]
-sortScored by = sortOn (Down . key)
+data Direction = Descending | Ascending
+  deriving stock (Eq, Show)
+
+-- Recency sorts by the date itself, since its decayed score can't tell old papers apart.
+sortScored :: SortBy -> Direction -> [Scored] -> [Scored]
+sortScored by = \case
+  Descending -> sortOn (Down . key)
+  Ascending -> sortOn key
   where
     key s = case by of
       ByTotal -> s.total
       ByTopic -> component "topic" s
       ByText -> fromMaybe 0 s.textMatch
-      ByRecency -> component "recency" s
+      ByRecency -> fromIntegral (toModifiedJulianDay s.signals.publishedOn)
       ByCitations -> component "citations" s
       ByAuthors -> component "authors" s
       ByVenue -> component "venue" s

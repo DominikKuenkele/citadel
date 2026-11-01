@@ -14,13 +14,7 @@ type Api = Header "X-authentik-uid" Text :> Header "X-authentik-username" Text :
 data Routes mode = Routes
   { papers ::
       mode
-        :- QueryParam "q" Text
-          :> QueryParam "days" Text
-          :> QueryParam "topic" Text
-          :> QueryParam "min" Text
-          :> QueryParam "sort" Text
-          :> QueryParam "page" Int
-          :> Get '[HTML] (Html ()),
+        :- QueryString :> Get '[HTML] (Html ()),
     toRead :: mode :- "library" :> "to-read" :> ShelfList,
     starred :: mode :- "library" :> "starred" :> ShelfList,
     topics :: mode :- "topics" :> Get '[HTML] (Html ()),
@@ -46,13 +40,7 @@ data Routes mode = Routes
   }
   deriving stock (Generic)
 
-type ShelfList =
-  QueryParam "q" Text
-    :> QueryParam "topic" Text
-    :> QueryParam "min" Text
-    :> QueryParam "sort" Text
-    :> QueryParam "page" Int
-    :> Get '[HTML] (Html ())
+type ShelfList = QueryString :> Get '[HTML] (Html ())
 
 newtype TopicForm = TopicForm {name :: Text}
   deriving stock (Generic)

@@ -43,20 +43,27 @@ spec = do
         (score today weights False [(paper 1 Nothing) {tier = Just Tier1}, (paper 2 Nothing) {tier = Just Preprint, inAnthology = True}, (paper 3 Nothing) {inAnthology = True}, paper 4 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.1, 0.4, 0.1]
 
+  describe "sortScored" $
+    it "sorts recency by date in either direction, even where its score has decayed to the same value" $ do
+      let old = [(paper 1 Nothing) {publishedOn = fromGregorian 1990 1 1}, (paper 2 Nothing) {publishedOn = fromGregorian 1991 1 1}]
+          order direction = map (.signals.paperId) (sortScored ByRecency direction (score today weights False old))
+      (order Descending, order Ascending) `shouldBe` ([2, 1], [1, 2])
+
   describe "selects" $ do
     let scored = score today weights True
-        everything = Selection {publishedSince = Nothing, shelf = Nothing, searching = False, minRelevance = Nothing}
+        everything = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minRelevance = Nothing}
 
     it "filters by publication date, shelf and search hits" $
       map
         (\(selection, p) -> any (selects selection) (scored [p]))
-        [ (everything {publishedSince = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
+        [ (everything {publishedFrom = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
+          (everything {publishedTo = Just (addDays (-2) today)}, (paper 6 Nothing) {publishedOn = addDays (-1) today}),
           (everything {shelf = Just ToRead}, (paper 2 Nothing) {onReadingList = True}),
           (everything {shelf = Just Starred}, (paper 3 Nothing) {onReadingList = True}),
           (everything {shelf = Just Starred}, (paper 4 Nothing) {starred = True}),
           (everything {searching = True}, paper 5 Nothing)
         ]
-        `shouldBe` [False, True, False, True, False]
+        `shouldBe` [False, False, True, False, True, False]
 
     it "requires the minimum topic fit, except for positive seeds" $
       map

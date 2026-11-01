@@ -53,9 +53,9 @@ application env = serve api (hoistServer api (Handler . ExceptT . try @_ @Server
 server :: Maybe Text -> Maybe Text -> Routes (AsServerT App)
 server subject username =
   Routes
-    { papers = \search days topic minimum' sort page -> do
+    { papers = \query -> do
         setHttpRoute "/"
-        let q = parseListQuery (Just 7) search days topic minimum' sort page
+        let q = parseListQuery (Just 7) query
         user <- signedIn
         stats <- runDb Papers.stats
         topics <- runDb (Topics.listTopics user)
@@ -161,9 +161,9 @@ server subject username =
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
-    shelfList shelf search topic minimum' sort page = do
+    shelfList shelf query = do
       setHttpRoute (shelfPath shelf)
-      let q = parseListQuery Nothing search Nothing topic minimum' sort page
+      let q = parseListQuery Nothing query
       user <- signedIn
       topics <- runDb (Topics.listTopics user)
       (total, rows) <- listPapers user (Just shelf) q
@@ -181,14 +181,16 @@ listPapers user shelf q = do
   everything <- runDb (Papers.signals user q.topicId q.search)
   let selection =
         Selection
-          { publishedSince = (\d -> addDays (1 - d) today) <$> q.days,
+          { -- The later start wins when both a period and a start date are set; Nothing sorts first.
+            publishedFrom = max ((\d -> addDays (1 - d) today) <$> q.days) q.from,
+            publishedTo = q.to,
             shelf,
             searching = isJust q.search,
             minRelevance = q.topicId *> q.minRelevance
           }
       selected = filter (selects selection) (score today weights (isJust q.topicId) everything)
       -- The lazy merge sort only orders as far as the requested page needs.
-      visible = take pageSize (drop ((q.page - 1) * pageSize) (sortScored q.sortBy selected))
+      visible = take pageSize (drop ((q.page - 1) * pageSize) (sortScored q.sortBy q.direction selected))
   details <- runDb (Papers.papersByIds (map (.signals.paperId) visible))
   let byId = Map.fromList [(p.paperId, p) | p <- details]
   pure (length selected, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])
