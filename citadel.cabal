@@ -98,6 +98,7 @@ test-suite citadel-test
   main-is:            Main.hs
   other-modules:
     Citadel.Domain.ArxivIdSpec
+    Citadel.Domain.PaperSpec
     Citadel.Domain.ScoringSpec
     Citadel.Sources.ArxivSpec
     Citadel.Sources.SemanticScholarSpec

@@ -96,7 +96,7 @@ server =
         settingsPage <$> runDb Weights.loadWeights,
       saveSettings = \form -> do
         setHttpRoute "/settings"
-        let weights = Weights {topic = max 0 form.topic, recency = max 0 form.recency, citations = max 0 form.citations}
+        let weights = Weights {topic = max 0 form.topic, recency = max 0 form.recency, citations = max 0 form.citations, authors = max 0 form.authors}
         runDb (Weights.saveWeights weights)
         pure (weightsForm True weights),
       -- The URLs carry no version, so a long max-age would keep old CSS after a

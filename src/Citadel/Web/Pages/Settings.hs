@@ -23,6 +23,7 @@ weightsForm saved weights = form_ [hxPost "/settings", hxTarget "this", hxSwap "
   field "topic" "Topic fit" weights.topic
   field "recency" "Recency" weights.recency
   field "citations" "Citations" weights.citations
+  field "authors" "Author reputation" weights.authors
   div_ [class_ "mt-3 flex items-center justify-end gap-3"] $ do
     when saved $ span_ [class_ "text-sm text-emerald-600 dark:text-emerald-400"] "Saved"
     button_ [type_ "submit", class_ primaryButtonClass] "Save weights"

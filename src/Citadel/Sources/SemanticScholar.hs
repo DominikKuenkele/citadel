@@ -21,6 +21,7 @@ import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
 import Data.ByteString.Lazy qualified as LBS
+import Data.Int (Int32)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (encodeUtf8)
@@ -40,10 +41,10 @@ batchLimit :: Int
 batchLimit = 500
 
 fetchEnrichments :: Client -> [ArxivId] -> IO [Maybe Enrichment]
-fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,tldr,venue,citationCount,embedding.specter_v2" parseEnrichments
+fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,tldr,venue,citationCount,embedding.specter_v2,authors.hIndex" parseEnrichments
 
 fetchCitations :: Client -> [ArxivId] -> IO [Maybe Citations]
-fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue" parseCitations
+fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue,authors.hIndex" parseCitations
 
 -- Results come back in request order, with null for papers S2 doesn't know (yet).
 batch :: Client -> Text -> (LBS.ByteString -> Either Text [Maybe a]) -> [ArxivId] -> IO [Maybe a]
@@ -79,7 +80,8 @@ parseCitations :: LBS.ByteString -> Either Text [Maybe Citations]
 parseCitations = decodeBatch $ withObject "paper" $ \paper -> do
   citationCount <- paper .:? "citationCount" .!= 0
   venue <- paper .:? "venue"
-  pure Citations {citationCount, venue = venue >>= publishedVenue}
+  authorHIndexes <- hIndexes paper
+  pure Citations {citationCount, venue = venue >>= publishedVenue, authorHIndexes}
 
 decodeBatch :: (Value -> Parser a) -> LBS.ByteString -> Either Text [Maybe a]
 decodeBatch decode body = first Text.pack (Aeson.eitherDecode body >>= parseEither (traverse (traverse decode)))
@@ -91,7 +93,11 @@ enrichment = withObject "paper" $ \paper -> do
   venue <- paper .:? "venue"
   citationCount <- paper .:? "citationCount" .!= 0
   embedding <- paper .:? "embedding" >>= traverse (.: "vector")
-  pure Enrichment {corpusId, tldr, venue = venue >>= publishedVenue, citationCount, embedding}
+  authorHIndexes <- hIndexes paper
+  pure Enrichment {corpusId, tldr, venue = venue >>= publishedVenue, citationCount, embedding, authorHIndexes}
+
+hIndexes :: Aeson.Object -> Parser [Maybe Int32]
+hIndexes paper = paper .:? "authors" .!= [] >>= traverse (withObject "author" (.:? "hIndex"))
 
 -- S2 reports plain preprints with arXiv itself as their venue.
 publishedVenue :: Text -> Maybe Text

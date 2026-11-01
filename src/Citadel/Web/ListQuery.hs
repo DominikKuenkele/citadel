@@ -52,6 +52,7 @@ sortName = \case
   ByText -> "text"
   ByRecency -> "recency"
   ByCitations -> "citations"
+  ByAuthors -> "authors"
 
 listUrl :: Text -> ListQuery -> Text
 listUrl path q =

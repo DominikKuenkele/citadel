@@ -21,16 +21,20 @@ spec = do
 
     it "leaves topic fit out when no topic is selected" $
       map (.name) (concatMap (.components) (score today weights False [paper 1 Nothing]))
-        `shouldBe` ["recency", "citations"]
+        `shouldBe` ["recency", "citations", "authors"]
 
     it "combines the components as their weighted mean" $
-      map (.total) (score today Weights {topic = 0, recency = 1, citations = 1} False [paper 1 Nothing])
+      map (.total) (score today Weights {topic = 0, recency = 1, citations = 1, authors = 0} False [paper 1 Nothing])
         `shouldSatisfy` all (near 0.5)
 
     it "keeps text match out of the total and scales it relative to the best hit" $ do
       let scored = score today weights False [(paper 1 Nothing) {textRank = Just 0.4}, (paper 2 Nothing) {textRank = Just 0.1}, paper 3 Nothing]
       map (.textMatch) scored `shouldBe` [Just 1, Just 0.25, Nothing]
       map (.total) scored `shouldSatisfy` \totals -> and (zipWith (==) totals (drop 1 totals))
+
+    it "log-scales author reputation relative to the highest in the collection" $
+      map (componentValue "authors") (score today weights False [(paper 1 Nothing) {authorReputation = Just 99}, (paper 2 Nothing) {authorReputation = Just 9}, paper 3 Nothing])
+        `shouldSatisfy` and . zipWith near [1, 0.5, 0]
 
   describe "selects" $ do
     let scored = score today weights True
@@ -52,12 +56,13 @@ spec = do
         `shouldBe` [True, False, True]
   where
     today = fromGregorian 2026 11 1
-    weights = Weights {topic = 0.6, recency = 0.3, citations = 0.1}
+    weights = Weights {topic = 0.6, recency = 0.3, citations = 0.1, authors = 0.1}
     paper paperId topicFit =
       Signals
         { paperId,
           publishedOn = today,
           citationCount = Nothing,
+          authorReputation = Nothing,
           similarity = (\f -> Similarity {positive = f, negative = Nothing}) <$> topicFit,
           verdict = Nothing,
           onReadingList = False,

@@ -52,7 +52,7 @@ newtype SeedForm = SeedForm {arxivId :: Text}
 
 instance FromForm SeedForm
 
-data WeightsForm = WeightsForm {topic :: Double, recency :: Double, citations :: Double}
+data WeightsForm = WeightsForm {topic :: Double, recency :: Double, citations :: Double, authors :: Double}
   deriving stock (Generic)
 
 instance FromForm WeightsForm

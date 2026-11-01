@@ -15,7 +15,7 @@ module Citadel.Db.Papers
 where
 
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (ArxivPaper (..), Citations (..), Enrichment (..), StoredPaper (..))
+import Citadel.Domain.Paper (ArxivPaper (..), Citations (..), Enrichment (..), StoredPaper (..), weightedHIndex)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Data.Foldable (toList)
@@ -103,7 +103,9 @@ saveEnrichments batch =
       Vector.fromList (map ((.tldr) . snd) batch),
       Vector.fromList (map ((.venue) . snd) batch),
       Vector.fromList (map ((.citationCount) . snd) batch),
-      Vector.fromList (map (fmap vectorLiteral . (.embedding) . snd) batch)
+      Vector.fromList (map (fmap vectorLiteral . (.embedding) . snd) batch),
+      Vector.fromList (map (intArrayLiteral . (.authorHIndexes) . snd) batch),
+      Vector.fromList (map (weightedHIndex . (.authorHIndexes) . snd) batch)
     )
     [resultlessStatement|
       update papers
@@ -112,9 +114,11 @@ saveEnrichments batch =
           venue = batch.venue,
           citation_count = batch.citation_count,
           embedding = batch.embedding :: vector,
+          author_h_indexes = batch.author_h_indexes :: int4[],
+          author_reputation = batch.author_reputation,
           enriched_at = case when batch.embedding is null then null else now() end
-      from unnest($1 :: text[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[])
-        as batch (arxiv_id, corpus_id, tldr, venue, citation_count, embedding)
+      from unnest($1 :: text[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[], $7 :: text[], $8 :: float8[])
+        as batch (arxiv_id, corpus_id, tldr, venue, citation_count, embedding, author_h_indexes, author_reputation)
       where papers.arxiv_id = batch.arxiv_id
     |]
 
@@ -139,14 +143,19 @@ saveCitations batch =
   Session.statement
     ( Vector.fromList (map (arxivIdText . fst) batch),
       Vector.fromList (map (fmap (.citationCount) . snd) batch),
-      Vector.fromList (map ((>>= (.venue)) . snd) batch)
+      Vector.fromList (map ((>>= (.venue)) . snd) batch),
+      Vector.fromList (map (fmap (intArrayLiteral . (.authorHIndexes)) . snd) batch),
+      Vector.fromList (map (fmap (weightedHIndex . (.authorHIndexes)) . snd) batch)
     )
     [resultlessStatement|
       update papers
       set citation_count = coalesce(batch.citation_count, papers.citation_count),
           venue = coalesce(batch.venue, papers.venue),
+          author_h_indexes = coalesce(batch.author_h_indexes :: int4[], papers.author_h_indexes),
+          author_reputation = coalesce(batch.author_reputation, papers.author_reputation),
           refreshed_at = now()
-      from unnest($1 :: text[], $2 :: int4?[], $3 :: text?[]) as batch (arxiv_id, citation_count, venue)
+      from unnest($1 :: text[], $2 :: int4?[], $3 :: text?[], $4 :: text?[], $5 :: float8?[])
+        as batch (arxiv_id, citation_count, venue, author_h_indexes, author_reputation)
       where papers.arxiv_id = batch.arxiv_id
     |]
 
@@ -166,7 +175,7 @@ signals topicId search = do
           from topic_seeds s join papers seed on seed.id = s.paper_id
           where s.topic_id = $1 :: int8? and seed.embedding is not null
         )
-        select p.id :: int8, p.published_on :: date, p.citation_count :: int4?,
+        select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
                sims.positive :: float8?, sims.negative :: float8?,
                (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
                exists (select 1 from reading_list r where r.paper_id = p.id) :: bool,
@@ -183,12 +192,13 @@ signals topicId search = do
         { paperId,
           publishedOn,
           citationCount,
+          authorReputation,
           similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
           verdict = verdict >>= parsePolarity,
           onReadingList,
           textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, positive, negative, verdict, onReadingList, textRank) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, onReadingList, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]
@@ -198,15 +208,19 @@ papersByIds ids = do
       (Vector.fromList ids)
       [vectorStatement|
         select p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
-               p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?, p.published_on :: date
+               p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?, p.published_on :: date,
+               coalesce(p.author_h_indexes, '{}') :: int4?[]
         from papers p where p.id = any ($1 :: int8[])
       |]
   pure (mapMaybe storedPaper (toList rows))
 
-storedPaper :: (Int64, Text, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day) -> Maybe StoredPaper
-storedPaper (paperId, rawArxivId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn) = do
+storedPaper :: (Int64, Text, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day, Vector (Maybe Int32)) -> Maybe StoredPaper
+storedPaper (paperId, rawArxivId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn, hIndexes) = do
   arxivId <- parseArxivId rawArxivId
-  pure StoredPaper {paperId, arxivId, title, abstract, authors = toList authors, comment, venue, tldr, citationCount, publishedOn}
+  pure StoredPaper {paperId, arxivId, title, abstract, authors = toList authors, comment, venue, tldr, citationCount, publishedOn, authorHIndexes = toList hIndexes}
+
+intArrayLiteral :: [Maybe Int32] -> Text
+intArrayLiteral values = "{" <> Text.intercalate "," (map (maybe "NULL" (Text.pack . show)) values) <> "}"
 
 vectorLiteral :: [Float] -> Text
 vectorLiteral values = "[" <> Text.intercalate "," (map (Text.pack . show) values) <> "]"

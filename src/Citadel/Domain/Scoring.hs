@@ -33,6 +33,7 @@ data Signals = Signals
   { paperId :: Int64,
     publishedOn :: Day,
     citationCount :: Maybe Int32,
+    authorReputation :: Maybe Double,
     similarity :: Maybe Similarity,
     verdict :: Maybe Polarity,
     onReadingList :: Bool,
@@ -43,11 +44,12 @@ data Signals = Signals
 data Weights = Weights
   { topic :: Double,
     recency :: Double,
-    citations :: Double
+    citations :: Double,
+    authors :: Double
   }
   deriving stock (Eq, Show)
 
--- `raw` is the underlying measure (cosine, age in days, citation count) shown next
+-- `raw` is the underlying measure (cosine, age in days, citation count, weighted h-index) shown next
 -- to the normalized `value` in [0, 1] that enters the weighted total.
 data Component = Component
   { name :: Text,
@@ -67,7 +69,7 @@ data Scored = Scored
   }
   deriving stock (Eq, Show)
 
-data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations
+data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations | ByAuthors
   deriving stock (Eq, Show, Enum, Bounded)
 
 data Selection = Selection
@@ -83,10 +85,11 @@ data Selection = Selection
 relevance :: Similarity -> Double
 relevance s = s.positive - maybe 0 (\n -> max 0 (n - s.positive)) s.negative
 
--- Pass every paper, not just the ones that will be shown: topic fit and citations are
--- scaled relative to the whole collection (raw cosine similarities sit in a narrow
--- band and citation counts have no upper bound), so filtering afterwards keeps each
--- paper's score and the order stable. Recency decays absolutely.
+-- Pass every paper, not just the ones that will be shown: topic fit, citations and
+-- author reputation are scaled relative to the whole collection (raw cosine similarities
+-- sit in a narrow band, counts have no upper bound), so filtering afterwards keeps each
+-- paper's score and the order stable. Counts are log-scaled so a few outliers don't
+-- push everyone else towards zero. Recency decays absolutely.
 score :: Day -> Weights -> Bool -> [Signals] -> [Scored]
 score today weights withTopic papers = map scoreOne papers
   where
@@ -96,9 +99,10 @@ score today weights withTopic papers = map scoreOne papers
     mostCited = maximum (0 : map citationsOf papers)
     citationsOf p = fromIntegral (fromMaybe 0 p.citationCount) :: Double
     bestRank = maximum (0 : mapMaybe (.textRank) papers)
+    bestReputation = maximum (0 : mapMaybe (.authorReputation) papers)
 
     scoreOne p =
-      let components = [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p]
+      let components = [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p, authorComponent p]
        in Scored
             { signals = p,
               components,
@@ -120,8 +124,14 @@ score today weights withTopic papers = map scoreOne papers
 
     citationComponent p =
       let cited = citationsOf p
-          value = if mostCited <= 0 then 0 else log (1 + cited) / log (1 + mostCited)
-       in Component {name = "citations", raw = cited, value, weight = weights.citations}
+       in Component {name = "citations", raw = cited, value = logShare cited mostCited, weight = weights.citations}
+
+    authorComponent p =
+      let reputation = fromMaybe 0 p.authorReputation
+       in Component {name = "authors", raw = reputation, value = logShare reputation bestReputation, weight = weights.authors}
+
+logShare :: Double -> Double -> Double
+logShare x best = if best <= 0 then 0 else log (1 + x) / log (1 + best)
 
 weightedMean :: [Component] -> Double
 weightedMean components
@@ -150,4 +160,5 @@ sortScored by = sortOn (Down . key)
       ByText -> fromMaybe 0 s.textMatch
       ByRecency -> component "recency" s
       ByCitations -> component "citations" s
+      ByAuthors -> component "authors" s
     component name s = sum [c.value | c <- s.components, c.name == name]

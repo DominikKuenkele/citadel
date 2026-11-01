@@ -6,6 +6,7 @@ import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget, inputClass)
 import Citadel.Web.ListQuery (ListQuery (..), listUrl, pageSize, sortName)
 import Control.Monad (when)
 import Data.Foldable (for_)
+import Data.Int (Int32)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -68,11 +69,12 @@ filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
       ByText -> "Text match"
       ByRecency -> "Recency"
       ByCitations -> "Citations"
+      ByAuthors -> "Author reputation"
 
 -- Each segment's width is the component's share of the weighted mean, so the bar
 -- adds up to the total score.
-scoreBar :: Scored -> Html ()
-scoreBar scored = details_ [class_ "group mt-2"] $ do
+scoreBar :: Scored -> [Maybe Int32] -> Html ()
+scoreBar scored hIndexes = details_ [class_ "group mt-2"] $ do
   summary_ [class_ "flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden"] $ do
     div_ [class_ "flex h-2.5 flex-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-800"] $
       for_ scored.components $ \c ->
@@ -95,6 +97,11 @@ scoreBar scored = details_ [class_ "group mt-2"] $ do
         span_ [class_ "text-right text-slate-600 dark:text-slate-300"] (toHtml (percent match))
         span_ [class_ "hidden text-slate-400 sm:block"] "sort only, not in total"
   where
+    authorPositions = case hIndexes of
+      [] -> ""
+      [only] -> " · " <> hIndex only
+      first : rest -> " · first " <> hIndex first <> " · last " <> hIndex (last rest)
+    hIndex = maybe "?" showText
     totalWeight = sum (map (.weight) scored.components)
     share c = if totalWeight <= 0 then 0 else c.weight / totalWeight
     totalColour
@@ -105,15 +112,18 @@ scoreBar scored = details_ [class_ "group mt-2"] $ do
       "topic" -> "Topic fit"
       "recency" -> "Recency"
       "citations" -> "Citations"
+      "authors" -> "Author rep."
       other -> other
     colour = \case
       "topic" -> "#8b5cf6"
       "recency" -> "#0ea5e9"
       "citations" -> "#f59e0b"
+      "authors" -> "#ec4899"
       _ -> "#64748b"
     rawLabel c = case c.name of
       "topic" -> "cosine " <> fixed 3 c.raw
       "recency" -> fixed 0 c.raw <> " days old"
+      "authors" -> "h-index " <> fixed 1 c.raw <> authorPositions
       _ -> fixed 0 c.raw <> " citations"
 
 pagination :: Text -> ListQuery -> Int -> Html ()
