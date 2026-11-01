@@ -5,8 +5,10 @@ module Citadel.Db.Papers
     stats,
     insertPapers,
     paperIdByArxivId,
+    countUnenriched,
     unenrichedAfter,
     saveEnrichments,
+    countDueForRefresh,
     dueForRefresh,
     saveCitations,
     signals,
@@ -82,6 +84,10 @@ paperIdByArxivId arxivId =
 
 -- Paging by id instead of always taking the first pending papers keeps papers S2
 -- doesn't know from blocking everything behind them.
+countUnenriched :: Session Int64
+countUnenriched =
+  Session.statement () [singletonStatement| select count(*) :: int8 from papers where enriched_at is null |]
+
 unenrichedAfter :: Int64 -> Int32 -> Session [(Int64, ArxivId)]
 unenrichedAfter after limit = do
   rows <-
@@ -120,6 +126,15 @@ saveEnrichments batch =
       from unnest($1 :: text[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[], $7 :: text[], $8 :: float8[])
         as batch (arxiv_id, corpus_id, tldr, venue, citation_count, embedding, author_h_indexes, author_reputation)
       where papers.arxiv_id = batch.arxiv_id
+    |]
+
+countDueForRefresh :: Session Int64
+countDueForRefresh =
+  Session.statement
+    ()
+    [singletonStatement|
+      select count(*) :: int8 from papers
+      where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
     |]
 
 dueForRefresh :: Int64 -> Int32 -> Session [(Int64, ArxivId)]

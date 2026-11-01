@@ -29,9 +29,12 @@ import Text.XML qualified as XML
 import Text.XML.Cursor (Cursor, attribute, content, element, fromDocument, ($/), ($//), (&/))
 import UnliftIO (MonadUnliftIO)
 
+-- `changedUpTo` is the latest change date on the page; records arrive ordered by it,
+-- so it shows how far a harvest has got (OAI-PMH doesn't report a total).
 data Page = Page
   { papers :: [ArxivPaper],
     unreadable :: Int,
+    changedUpTo :: Maybe Day,
     resumptionToken :: Maybe Text
   }
   deriving stock (Eq, Show)
@@ -72,10 +75,12 @@ parsePage body = do
     Page
       { papers = catMaybes parsed,
         unreadable = length (filter isNothing parsed),
+        changedUpTo = maximumMaybe (mapMaybe (iso8601ParseM . Text.unpack) (cursor $// element (oai "header") &/ element (oai "datestamp") &/ content)),
         resumptionToken = token cursor
       }
   where
     deleted record = ["deleted"] `elem` map (attribute "status") (record $/ element (oai "header"))
+    maximumMaybe days = if null days then Nothing else Just (maximum days)
     token cursor = case [Text.concat (t $/ content) | t <- cursor $// element (oai "resumptionToken")] of
       t : _ | not (Text.null t) -> Just t
       _ -> Nothing

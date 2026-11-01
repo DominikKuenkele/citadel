@@ -17,8 +17,9 @@ spec = describe "parsePage" $ do
                    ("2601.08892", fromGregorian 2026 1 13, Nothing)
                  ]
     map (.authors) (take 1 page.papers) `shouldBe` [["Evelyne Tzoukermann", "Dragomir R. Radev"]]
+    page.changedUpTo `shouldBe` Just (fromGregorian 2026 10 30)
     page.resumptionToken `shouldSatisfy` (/= Nothing)
 
   it "treats an empty result as a last page without records" $ do
     page <- either (fail . show) pure . parsePage =<< LBS.readFile "test/fixtures/oai-empty.xml"
-    page `shouldBe` Page {papers = [], unreadable = 0, resumptionToken = Nothing}
+    page `shouldBe` Page {papers = [], unreadable = 0, changedUpTo = Nothing, resumptionToken = Nothing}

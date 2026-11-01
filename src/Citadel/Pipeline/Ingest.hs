@@ -12,9 +12,14 @@ import Control.Concurrent (threadDelay)
 import Control.Monad (forever, unless)
 import Control.Monad.Reader (asks, liftIO)
 import Data.Foldable (for_)
+import Data.IORef (atomicModifyIORef', newIORef)
 import Data.Int (Int32, Int64)
+import Data.Maybe (catMaybes)
+import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day, addDays, getCurrentTime, utctDay)
+import Data.Time.Format.ISO8601 (iso8601Show)
+import GHC.Clock (getMonotonicTime)
 import Hasql.Session (Session)
 import UnliftIO.Exception (displayException, tryAny)
 
@@ -36,49 +41,106 @@ backfill modifiedSince = traced "backfill" $ do
   harvest modifiedSince
   enrichPending
 
+data HarvestProgress = HarvestProgress
+  { pages :: Int,
+    records :: Int,
+    inserted :: Int64,
+    unreadable :: Int
+  }
+
 harvest :: Maybe Day -> App ()
 harvest modifiedSince = traced "harvest" $ do
   http <- asks envHttp
+  started <- liftIO getMonotonicTime
+  progress <- liftIO (newIORef (HarvestProgress 0 0 0 0))
   Arxiv.harvest http modifiedSince $ \page -> do
     inserted <- runDb (Papers.insertPapers page.papers)
+    p <- liftIO . atomicModifyIORef' progress $ \p ->
+      let next = HarvestProgress (p.pages + 1) (p.records + length page.papers) (p.inserted + inserted) (p.unreadable + page.unreadable)
+       in (next, next)
+    elapsed <- liftIO (subtract started <$> getMonotonicTime)
     logInfo $
-      "Harvested "
-        <> showText (length page.papers)
-        <> " records: "
-        <> showText inserted
+      "Harvest page "
+        <> number p.pages
+        <> ": "
+        <> number p.records
+        <> " records so far ("
+        <> number p.inserted
         <> " new, "
-        <> showText page.unreadable
-        <> " unreadable"
+        <> number p.unreadable
+        <> " unreadable), changes up to "
+        <> maybe "?" (Text.pack . iso8601Show) page.changedUpTo
+        <> ", "
+        <> duration elapsed
+        <> " elapsed"
 
 -- Papers S2 doesn't know yet stay pending and are retried on the next run.
 enrichPending :: App ()
 enrichPending = traced "enrich_pending" $
-  inBatches Papers.unenrichedAfter $ \ids -> do
+  inBatches "Enrichment" Papers.countUnenriched Papers.unenrichedAfter $ \ids -> do
     semanticScholar <- asks envSemanticScholar
     results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar ids)
     let found = [(arxivId, enrichment) | (arxivId, Just enrichment) <- zip ids results]
     runDb (Papers.saveEnrichments found)
-    logInfo ("Enriched " <> showText (length found) <> " of " <> showText (length ids) <> " pending papers")
+    pure (length found)
 
 -- Older papers are included because their citations can still rise; each paper is due
 -- once a day, which at full size is a few hundred batch requests per day.
 refreshCitations :: App ()
 refreshCitations = traced "refresh_citations" $
-  inBatches Papers.dueForRefresh $ \ids -> do
+  inBatches "Citation refresh" Papers.countDueForRefresh Papers.dueForRefresh $ \ids -> do
     semanticScholar <- asks envSemanticScholar
     results <- liftIO (SemanticScholar.fetchCitations semanticScholar ids)
     runDb (Papers.saveCitations (zip ids results))
-    logInfo ("Refreshed citations of " <> showText (length ids) <> " papers")
+    pure (length (catMaybes results))
 
 -- Pages through papers by id, so ones that stay pending can't block those after them.
-inBatches :: (Int64 -> Int32 -> Session [(Int64, ArxivId)]) -> ([ArxivId] -> App ()) -> App ()
-inBatches page process = go 0
-  where
-    go after = do
-      batch <- runDb (page after (fromIntegral SemanticScholar.batchLimit))
-      unless (null batch) $ do
-        process (map snd batch)
-        go (maximum (map fst batch))
+-- The total is counted up front to report progress and the time left.
+inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, ArxivId)]) -> ([ArxivId] -> App Int) -> App ()
+inBatches label countDue page process = do
+  total <- runDb countDue
+  started <- liftIO getMonotonicTime
+  let go after done found = do
+        batch <- runDb (page after (fromIntegral SemanticScholar.batchLimit))
+        unless (null batch) $ do
+          hits <- process (map snd batch)
+          let done' = done + length batch
+              found' = found + hits
+          elapsed <- liftIO (subtract started <$> getMonotonicTime)
+          let remaining = elapsed / fromIntegral done' * fromIntegral (max 0 (fromIntegral total - done'))
+          logInfo $
+            label
+              <> ": "
+              <> number done'
+              <> " / "
+              <> number total
+              <> " papers ("
+              <> percent done' total
+              <> "), "
+              <> number found'
+              <> " found, "
+              <> duration elapsed
+              <> " elapsed, ~"
+              <> duration remaining
+              <> " left"
+          go (maximum (map fst batch)) done' found'
+  unless (total == 0) $ go 0 (0 :: Int) (0 :: Int)
 
-showText :: (Show a) => a -> Text.Text
-showText = Text.pack . show
+number :: (Integral a, Show a) => a -> Text
+number n = sign <> Text.intercalate "," (reverse (map Text.reverse (Text.chunksOf 3 (Text.reverse digits))))
+  where
+    (sign, digits) = if n < 0 then ("-", Text.pack (show (negate n))) else ("", Text.pack (show n))
+
+percent :: Int -> Int64 -> Text
+percent done total
+  | total <= 0 = "100%"
+  | otherwise = Text.pack (show (min 100 (done * 100 `div` fromIntegral total))) <> "%"
+
+duration :: Double -> Text
+duration seconds
+  | total < 60 = Text.pack (show total) <> "s"
+  | total < 3600 = Text.pack (show (total `div` 60)) <> "m" <> pad (total `mod` 60) <> "s"
+  | otherwise = Text.pack (show (total `div` 3600)) <> "h" <> pad (total `mod` 3600 `div` 60) <> "m"
+  where
+    total = round seconds :: Int
+    pad n = (if n < 10 then "0" else "") <> Text.pack (show n)
