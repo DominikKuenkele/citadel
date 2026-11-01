@@ -38,16 +38,18 @@ spec = do
 
   describe "selects" $ do
     let scored = score today weights True
-        everything = Selection {publishedSince = Nothing, readingListOnly = False, searching = False, minRelevance = Nothing}
+        everything = Selection {publishedSince = Nothing, shelf = Nothing, searching = False, minRelevance = Nothing}
 
-    it "filters by publication date, reading list and search hits" $
+    it "filters by publication date, shelf and search hits" $
       map
         (\(selection, p) -> any (selects selection) (scored [p]))
         [ (everything {publishedSince = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
-          (everything {readingListOnly = True}, (paper 2 Nothing) {onReadingList = True}),
-          (everything {searching = True}, paper 3 Nothing)
+          (everything {shelf = Just ToRead}, (paper 2 Nothing) {onReadingList = True}),
+          (everything {shelf = Just Starred}, (paper 3 Nothing) {onReadingList = True}),
+          (everything {shelf = Just Starred}, (paper 4 Nothing) {starred = True}),
+          (everything {searching = True}, paper 5 Nothing)
         ]
-        `shouldBe` [False, True, False]
+        `shouldBe` [False, True, False, True, False]
 
     it "requires the minimum topic fit, except for positive seeds" $
       map
@@ -66,6 +68,7 @@ spec = do
           similarity = (\f -> Similarity {positive = f, negative = Nothing}) <$> topicFit,
           verdict = Nothing,
           onReadingList = False,
+          starred = False,
           textRank = Nothing
         }
     componentValue name scored = sum [c.value | c <- scored.components, c.name == name]

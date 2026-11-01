@@ -21,15 +21,8 @@ data Routes mode = Routes
           :> QueryParam "sort" Text
           :> QueryParam "page" Int
           :> Get '[HTML] (Html ()),
-    readingList ::
-      mode
-        :- "reading-list"
-          :> QueryParam "q" Text
-          :> QueryParam "topic" Text
-          :> QueryParam "min" Text
-          :> QueryParam "sort" Text
-          :> QueryParam "page" Int
-          :> Get '[HTML] (Html ()),
+    toRead :: mode :- "library" :> "to-read" :> ShelfList,
+    starred :: mode :- "library" :> "starred" :> ShelfList,
     topics :: mode :- "topics" :> Get '[HTML] (Html ()),
     createTopic :: mode :- "topics" :> ReqBody '[FormUrlEncoded] TopicForm :> Post '[HTML] (Html ()),
     addSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> ReqBody '[FormUrlEncoded] SeedForm :> Post '[HTML] (Html ()),
@@ -37,8 +30,10 @@ data Routes mode = Routes
     more :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "more" :> Post '[HTML] (Html ()),
     less :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "less" :> Post '[HTML] (Html ()),
     clearSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> Delete '[HTML] (Html ()),
-    readLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
-    unreadLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
+    readLater :: mode :- "library" :> "to-read" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
+    doneReading :: mode :- "library" :> "to-read" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
+    star :: mode :- "library" :> "starred" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
+    unstar :: mode :- "library" :> "starred" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
     settings :: mode :- "settings" :> Get '[HTML] (Html ()),
     saveSettings :: mode :- "settings" :> ReqBody '[FormUrlEncoded] WeightsForm :> Post '[HTML] (Html ()),
     includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
@@ -47,6 +42,14 @@ data Routes mode = Routes
     static :: mode :- "static" :> Raw
   }
   deriving stock (Generic)
+
+type ShelfList =
+  QueryParam "q" Text
+    :> QueryParam "topic" Text
+    :> QueryParam "min" Text
+    :> QueryParam "sort" Text
+    :> QueryParam "page" Int
+    :> Get '[HTML] (Html ())
 
 newtype TopicForm = TopicForm {name :: Text}
   deriving stock (Generic)

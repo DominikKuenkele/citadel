@@ -132,7 +132,7 @@ insertVenuePapers batch =
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
 -- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
 -- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
--- but takes over the Anthology id and venue; seeds, reading list and actions move along.
+-- but takes over the Anthology id and venue; seeds, library entries and actions move along.
 -- One statement, so the move and the delete happen together.
 mergeDuplicates :: Session Int64
 mergeDuplicates =
@@ -153,8 +153,13 @@ mergeDuplicates =
         on conflict do nothing
       ),
       moved_reading as (
-        insert into reading_list (paper_id, added_at)
-        select pairs.keep_id, r.added_at from reading_list r join pairs on r.paper_id = pairs.dup_id
+        insert into reading_list (user_id, paper_id, added_at)
+        select r.user_id, pairs.keep_id, r.added_at from reading_list r join pairs on r.paper_id = pairs.dup_id
+        on conflict do nothing
+      ),
+      moved_stars as (
+        insert into stars (user_id, paper_id, starred_at)
+        select s.user_id, pairs.keep_id, s.starred_at from stars s join pairs on s.paper_id = pairs.dup_id
         on conflict do nothing
       ),
       moved_actions as (
@@ -336,6 +341,7 @@ signals (UserId userId) topicId search = do
                sims.positive :: float8?, sims.negative :: float8?,
                (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
                exists (select 1 from reading_list r where r.user_id = $1 :: int8 and r.paper_id = p.id) :: bool,
+               exists (select 1 from stars s where s.user_id = $1 :: int8 and s.paper_id = p.id) :: bool,
                (case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end) :: float4?
         from papers p
         left join lateral (
@@ -353,9 +359,10 @@ signals (UserId userId) topicId search = do
           similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
           verdict = verdict >>= parsePolarity,
           onReadingList,
+          starred,
           textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, onReadingList, textRank) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, onReadingList, starred, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]

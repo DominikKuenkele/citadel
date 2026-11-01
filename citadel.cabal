@@ -31,6 +31,7 @@ library
     Citadel.Db
     Citadel.Db.Papers
     Citadel.Db.ReadingList
+    Citadel.Db.Stars
     Citadel.Db.Topics
     Citadel.Db.Users
     Citadel.Db.Venues
@@ -56,7 +57,7 @@ library
     Citadel.Web.Links
     Citadel.Web.ListQuery
     Citadel.Web.Pages.Papers
-    Citadel.Web.Pages.ReadingList
+    Citadel.Web.Pages.Library
     Citadel.Web.Pages.Settings
     Citadel.Web.Pages.Topics
     Citadel.Web.PaperCard

@@ -57,6 +57,6 @@ Telemetry follows the standard `OTEL_*` variables, e.g. `OTEL_TRACES_SAMPLER` or
 Sign-in is left to Authentik forward auth in front of the app, which passes the user in
 `X-authentik-uid` and `X-authentik-username`; requests without them get a 401. So the app
 must only be reachable through the proxy, and `DEV_USER`, which stands in for the header
-locally, must never be set there. Papers and venues are shared; topics, the reading list
-and score weights belong to each user. The first user to sign in takes over the data from
+locally, must never be set there. Papers and venues are shared; topics, the library (to read,
+starred) and score weights belong to each user. The first user to sign in takes over the data from
 before there were users.

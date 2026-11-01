@@ -4,23 +4,24 @@ import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.ReadingList qualified as ReadingList
+import Citadel.Db.Stars qualified as Stars
 import Citadel.Db.Topics qualified as Topics
 import Citadel.Db.Users qualified as Users
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.ArxivId (parseArxivId)
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (Scored (..), Selection (..), Signals (..), Weights (..), score, selects, sortScored)
+import Citadel.Domain.Scoring (Scored (..), Selection (..), Shelf (..), Signals (..), Weights (..), score, selects, sortScored)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.User (UserId)
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Telemetry (setHttpRoute)
 import Citadel.Web.Api (Api, Routes (..), SeedForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
-import Citadel.Web.Controls (readingControl, seedControls)
+import Citadel.Web.Controls (readingControl, seedControls, starControl)
 import Citadel.Web.ListQuery (ListQuery (..), pageSize, parseListQuery)
+import Citadel.Web.Pages.Library (libraryPage, shelfPath)
 import Citadel.Web.Pages.Papers (papersPage)
-import Citadel.Web.Pages.ReadingList (readingListPage)
 import Citadel.Web.Pages.Settings (settingsPage, venuesSection, weightsForm)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
 import Control.Applicative ((<|>))
@@ -56,15 +57,10 @@ server subject username =
         user <- signedIn
         stats <- runDb Papers.stats
         topics <- runDb (Topics.listTopics user)
-        (total, rows) <- listPapers user False q
+        (total, rows) <- listPapers user Nothing q
         pure (papersPage stats topics q total rows),
-      readingList = \search topic minimum' sort page -> do
-        setHttpRoute "/reading-list"
-        let q = parseListQuery Nothing search Nothing topic minimum' sort page
-        user <- signedIn
-        topics <- runDb (Topics.listTopics user)
-        (total, rows) <- listPapers user True q
-        pure (readingListPage topics q total rows),
+      toRead = shelfList ToRead,
+      starred = shelfList Starred,
       topics = do
         setHttpRoute "/topics"
         user <- signedIn
@@ -99,15 +95,25 @@ server subject username =
         runDb (Topics.deleteSeed user topicId paperId)
         pure (seedControls topicId paperId Nothing),
       readLater = \paperId -> do
-        setHttpRoute "/reading-list/{paperId}"
+        setHttpRoute "/library/to-read/{paperId}"
         user <- signedIn
         runDb (ReadingList.add user paperId)
         pure (readingControl paperId True),
-      unreadLater = \paperId -> do
-        setHttpRoute "/reading-list/{paperId}"
+      doneReading = \paperId -> do
+        setHttpRoute "/library/to-read/{paperId}"
         user <- signedIn
         runDb (ReadingList.remove user paperId)
         pure (readingControl paperId False),
+      star = \paperId -> do
+        setHttpRoute "/library/starred/{paperId}"
+        user <- signedIn
+        runDb (Stars.add user paperId)
+        pure (starControl paperId True),
+      unstar = \paperId -> do
+        setHttpRoute "/library/starred/{paperId}"
+        user <- signedIn
+        runDb (Stars.remove user paperId)
+        pure (starControl paperId False),
       settings = do
         setHttpRoute "/settings"
         user <- signedIn
@@ -135,21 +141,28 @@ server subject username =
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
+    shelfList shelf search topic minimum' sort page = do
+      setHttpRoute (shelfPath shelf)
+      let q = parseListQuery Nothing search Nothing topic minimum' sort page
+      user <- signedIn
+      topics <- runDb (Topics.listTopics user)
+      (total, rows) <- listPapers user (Just shelf) q
+      pure (libraryPage shelf topics q total rows)
     signedIn = do
       devUser <- asks envDevUser
       case subject <|> devUser of
         Nothing -> throwIO err401
         Just s -> runDb (Users.signIn s (fromMaybe s (username <|> devUser)))
 
-listPapers :: UserId -> Bool -> ListQuery -> App (Int, [(Scored, StoredPaper)])
-listPapers user readingListOnly q = do
+listPapers :: UserId -> Maybe Shelf -> ListQuery -> App (Int, [(Scored, StoredPaper)])
+listPapers user shelf q = do
   today <- utctDay <$> liftIO getCurrentTime
   weights <- runDb (Weights.loadWeights user)
   everything <- runDb (Papers.signals user q.topicId q.search)
   let selection =
         Selection
           { publishedSince = (\d -> addDays (1 - d) today) <$> q.days,
-            readingListOnly,
+            shelf,
             searching = isJust q.search,
             minRelevance = q.topicId *> q.minRelevance
           }

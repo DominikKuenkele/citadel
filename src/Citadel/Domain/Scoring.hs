@@ -7,6 +7,7 @@ module Citadel.Domain.Scoring
     Scored (..),
     SortBy (..),
     Selection (..),
+    Shelf (..),
     relevance,
     score,
     selects,
@@ -38,6 +39,7 @@ data Signals = Signals
     similarity :: Maybe Similarity,
     verdict :: Maybe Polarity,
     onReadingList :: Bool,
+    starred :: Bool,
     textRank :: Maybe Double
   }
   deriving stock (Eq, Show)
@@ -76,9 +78,12 @@ data Scored = Scored
 data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations | ByAuthors
   deriving stock (Eq, Show, Enum, Bounded)
 
+data Shelf = ToRead | Starred
+  deriving stock (Eq, Show)
+
 data Selection = Selection
   { publishedSince :: Maybe Day,
-    readingListOnly :: Bool,
+    shelf :: Maybe Shelf,
     searching :: Bool,
     minRelevance :: Maybe Double
   }
@@ -148,11 +153,13 @@ weightedMean components
 selects :: Selection -> Scored -> Bool
 selects selection scored =
   maybe True (s.publishedOn >=) selection.publishedSince
-    && (not selection.readingListOnly || s.onReadingList)
+    && maybe True onShelf selection.shelf
     && (not selection.searching || isJust s.textRank)
     && maybe True reachesTopic selection.minRelevance
   where
     s = scored.signals
+    onShelf ToRead = s.onReadingList
+    onShelf Starred = s.starred
     reachesTopic minimum' = s.verdict == Just Positive || maybe False ((>= minimum') . relevance) s.similarity
 
 sortScored :: SortBy -> [Scored] -> [Scored]

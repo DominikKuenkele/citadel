@@ -31,7 +31,7 @@ instance Accept HTML where
 instance MimeRender HTML (Html ()) where
   mimeRender _ = renderBS
 
-data Tab = PapersTab | ReadingListTab | TopicsTab | SettingsTab
+data Tab = PapersTab | LibraryTab | TopicsTab | SettingsTab
   deriving stock (Eq)
 
 layout :: Tab -> Text -> Html () -> Html ()
@@ -62,7 +62,7 @@ layout active title content = doctypehtml_ $ do
 
 navigation :: Tab -> Html ()
 navigation active = do
-  for_ [(PapersTab, "/", "Papers"), (ReadingListTab, "/reading-list", "Reading list")] (tab primary)
+  for_ [(PapersTab, "/", "Papers"), (LibraryTab, "/library/to-read", "Library")] (tab primary)
   span_ [class_ "mx-2 hidden h-5 w-px bg-slate-300 md:block dark:bg-slate-700", makeAttributes "aria-hidden" "true"] ""
   for_ [(TopicsTab, "/topics", "Topics"), (SettingsTab, "/settings", "Settings")] (tab secondary)
   where

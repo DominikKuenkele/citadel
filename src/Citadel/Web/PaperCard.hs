@@ -1,7 +1,8 @@
 module Citadel.Web.PaperCard (Detail (..), paperCard) where
 
 import Citadel.Domain.Paper (DatePrecision (..), StoredPaper (..))
-import Citadel.Web.Controls (readingControl)
+import Citadel.Domain.Scoring (Signals (..))
+import Citadel.Web.Controls (readingControl, starControl)
 import Citadel.Web.Links (paperUrl, pdfUrl)
 import Data.Foldable (for_)
 import Data.Maybe (isJust)
@@ -15,14 +16,16 @@ data Detail = Summary | FullAbstract
 
 -- The abstract toggle is a hidden checkbox styled through `peer-checked`, so
 -- "show more" works without any client-side script.
-paperCard :: Detail -> Bool -> StoredPaper -> Html () -> Html ()
-paperCard detail onReadingList paper extra =
+paperCard :: Detail -> Signals -> StoredPaper -> Html () -> Html ()
+paperCard detail signals paper extra =
   article_ [class_ "mb-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900"] $ do
     div_ [class_ "mb-1.5 flex flex-wrap items-center justify-between gap-2"] $ do
       div_ [class_ "min-w-0"] $ do
         statusBadge
         for_ paper.venue $ span_ [class_ "text-xs text-slate-500 dark:text-slate-400"] . toHtml
-      readingControl paper.paperId onReadingList
+      div_ [class_ "flex gap-1.5"] $ do
+        starControl paper.paperId signals.starred
+        readingControl paper.paperId signals.onReadingList
     h3_ [class_ "mb-1 text-[15px] font-semibold"] $
       maybe (toHtml paper.title) (\url -> a_ [href_ url, target_ "_blank", rel_ "noopener noreferrer", class_ "text-blue-600 hover:underline dark:text-blue-400"] (toHtml paper.title)) (paperUrl paper.ids)
     div_ [class_ "mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400"] $ do

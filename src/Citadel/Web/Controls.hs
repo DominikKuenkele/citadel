@@ -1,4 +1,4 @@
-module Citadel.Web.Controls (seedControls, readingControl) where
+module Citadel.Web.Controls (seedControls, readingControl, starControl) where
 
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Web.Html (hxDelete, hxPost, hxSwap, hxTarget)
@@ -6,6 +6,7 @@ import Data.Int (Int64)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lucid
+import Lucid.Base (makeAttributes)
 
 -- Clicking the active button clears the seed; clicking the other one switches it.
 seedControls :: Int64 -> Int64 -> Maybe Polarity -> Html ()
@@ -30,21 +31,32 @@ seedControls topicId paperId current = span_ [class_ "seed inline-flex flex-wrap
 
 readingControl :: Int64 -> Bool -> Html ()
 readingControl paperId onList =
-  span_ [class_ "reading"] $
+  toggle "reading" ("/library/to-read/" <> showText paperId) onList (if onList then "Done reading" else "Read later") activeClass (bookmarkIcon onList)
+  where
+    activeClass = "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
+
+starControl :: Int64 -> Bool -> Html ()
+starControl paperId starred =
+  toggle "star" ("/library/starred/" <> showText paperId) starred (if starred then "Unstar" else "Star: worth keeping") activeClass (starIcon starred)
+  where
+    activeClass = "border-amber-300 bg-amber-50 text-amber-600 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300"
+
+toggle :: Text -> Text -> Bool -> Text -> Text -> Html () -> Html ()
+toggle name url on label activeClass icon =
+  span_ [class_ name] $
     button_
-      [ if onList then hxDelete url else hxPost url,
-        hxTarget "closest .reading",
+      [ if on then hxDelete url else hxPost url,
+        hxTarget ("closest ." <> name),
         hxSwap "outerHTML",
-        title_ (if onList then "Remove from reading list" else "Read later"),
+        title_ label,
+        makeAttributes "aria-label" label,
         class_ $
           "h-8 w-8 rounded-md border leading-none "
-            <> if onList
-              then "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
+            <> if on
+              then activeClass
               else "border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
       ]
-      (bookmarkIcon onList)
-  where
-    url = "/reading-list/" <> showText paperId
+      icon
 
 bookmarkIcon :: Bool -> Html ()
 bookmarkIcon filled =
@@ -52,6 +64,13 @@ bookmarkIcon filled =
     "<svg viewBox=\"0 0 20 20\" class=\"mx-auto h-4 w-4\" fill=\""
       <> (if filled then "currentColor" else "none")
       <> "\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M5 2.5h10v15l-5-3-5 3v-15z\"/></svg>"
+
+starIcon :: Bool -> Html ()
+starIcon filled =
+  toHtmlRaw @Text $
+    "<svg viewBox=\"0 0 20 20\" class=\"mx-auto h-4 w-4\" fill=\""
+      <> (if filled then "currentColor" else "none")
+      <> "\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 2.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z\"/></svg>"
 
 showText :: (Show a) => a -> Text
 showText = Text.pack . show

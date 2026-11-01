@@ -23,7 +23,7 @@ papersPage stats topics q total papers = layout PapersTab "Papers" $
       p_ [class_ ("mb-3 text-xs " <> mutedClass)] (toHtml (showText total <> " papers"))
       if null papers
         then emptyState "No papers match these filters."
-        else for_ papers $ \(scored, paper) -> paperCard Summary scored.signals.onReadingList paper $ do
+        else for_ papers $ \(scored, paper) -> paperCard Summary scored.signals paper $ do
           scoreBar scored paper.authorHIndexes
           for_ q.topicId $ \topicId ->
             div_ [class_ "mt-2.5"] (seedControls topicId paper.paperId scored.signals.verdict)
