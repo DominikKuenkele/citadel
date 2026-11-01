@@ -1,0 +1,38 @@
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg18
+    environment:
+      POSTGRES_USER: citadel
+      POSTGRES_PASSWORD: citadel
+      POSTGRES_DB: citadel
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U citadel -d citadel"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2.28
+    # The image's pg_dump may be older than the server, which makes schema dumps fail.
+    command: ["--no-dump-schema", "up"]
+    environment:
+      DATABASE_URL: postgres://citadel:citadel@db:5432/citadel?sslmode=disable
+    volumes:
+      - ./db:/db
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Local stand-in for the server's Alloy/Tempo/Loki/Prometheus/Grafana stack.
+  otel:
+    image: grafana/otel-lgtm:0.20.0
+    ports:
+      - "3000:3000"
+      - "4318:4318"
+
+volumes:
+  pgdata:

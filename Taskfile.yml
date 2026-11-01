@@ -1,0 +1,33 @@
+version: "3"
+
+tasks:
+  up:
+    desc: Start the dev containers, apply migrations and run the server (http://localhost:8080)
+    cmds:
+      - task: deps:up
+      - cabal run citadel
+
+  deps:up:
+    desc: >
+      Start Postgres (localhost:5432) and the observability stack (Grafana on
+      http://localhost:3000), then apply migrations
+    cmds:
+      - docker compose up -d --wait db otel
+      - docker compose run --rm migrate
+
+  deps:down:
+    desc: Stop the dev containers, keeping their data
+    cmds:
+      - docker compose stop
+
+  db:new:
+    desc: "Create a new migration: task db:new -- <name>"
+    requires:
+      vars: [CLI_ARGS]
+    cmds:
+      - docker compose run --rm migrate new {{.CLI_ARGS}}
+
+  fmt:
+    desc: Format all Haskell sources with ormolu
+    cmds:
+      - ormolu --mode inplace $(git ls-files --cached --others --exclude-standard '*.hs')

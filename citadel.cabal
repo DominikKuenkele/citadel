@@ -1,0 +1,69 @@
+cabal-version:   3.12
+name:            citadel
+version:         0.1.0.0
+synopsis:        Personal research digest for computational linguistics
+license:         NONE
+author:          Dominik Künkele
+build-type:      Simple
+
+common shared
+  default-language:   GHC2024
+  default-extensions: OverloadedStrings
+  ghc-options:
+    -Wall -Wcompat -Widentities -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-deriving-strategies
+    -Wredundant-constraints -Wunused-packages
+
+  build-depends:      base >=4.20 && <5
+
+library
+  import:          shared
+  hs-source-dirs:  src
+  exposed-modules:
+    Citadel
+    Citadel.App
+    Citadel.Config
+    Citadel.Db
+    Citadel.Db.Papers
+    Citadel.Domain.ArxivId
+    Citadel.Telemetry
+    Citadel.Web.Api
+    Citadel.Web.Html
+    Citadel.Web.Pages.Home
+    Citadel.Web.Server
+
+  build-depends:
+    , hasql                                 ^>=2.0
+    , hasql-opentelemetry                   ^>=0.1
+    , hasql-pool                            ^>=1.5
+    , hasql-th                              ^>=0.5
+    , hs-opentelemetry-api                  ^>=1.0
+    , hs-opentelemetry-instrumentation-wai  ^>=1.0
+    , hs-opentelemetry-sdk                  ^>=1.0
+    , lucid2
+    , mtl
+    , pqi-ffi                               ^>=1.0
+    , servant
+    , servant-server
+    , text
+    , unliftio-core
+    , wai
+    , warp
+
+executable citadel
+  import:         shared
+  hs-source-dirs: app
+  main-is:        Main.hs
+  ghc-options:    -threaded -rtsopts "-with-rtsopts=-N"
+  build-depends:  citadel
+
+test-suite citadel-test
+  import:             shared
+  type:               exitcode-stdio-1.0
+  hs-source-dirs:     test
+  main-is:            Main.hs
+  other-modules:      Citadel.Domain.ArxivIdSpec
+  build-tool-depends: hspec-discover:hspec-discover
+  build-depends:
+    , citadel
+    , hspec
