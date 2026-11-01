@@ -35,11 +35,13 @@ library
     Citadel.Db.Weights
     Citadel.Domain.AclId
     Citadel.Domain.ArxivId
+    Citadel.Domain.Latex
     Citadel.Domain.Paper
     Citadel.Domain.Scoring
     Citadel.Domain.Topic
     Citadel.Pipeline.Ingest
     Citadel.Pipeline.Topics
+    Citadel.Sources.Anthology
     Citadel.Sources.Arxiv
     Citadel.Sources.Http
     Citadel.Sources.SemanticScholar
@@ -59,6 +61,9 @@ library
 
   build-depends:
     , aeson
+    , attoparsec
+    , unicode-transforms
+    , zlib
     , bytestring
     , containers
     , hasql                                 ^>=2.0
@@ -100,8 +105,10 @@ test-suite citadel-test
   main-is:            Main.hs
   other-modules:
     Citadel.Domain.ArxivIdSpec
+    Citadel.Domain.LatexSpec
     Citadel.Domain.PaperSpec
     Citadel.Domain.ScoringSpec
+    Citadel.Sources.AnthologySpec
     Citadel.Sources.ArxivSpec
     Citadel.Sources.SemanticScholarSpec
 
@@ -110,4 +117,5 @@ test-suite citadel-test
     , bytestring
     , citadel
     , hspec
+    , text
     , time

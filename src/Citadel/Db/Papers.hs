@@ -4,6 +4,10 @@ module Citadel.Db.Papers
   ( Stats (..),
     stats,
     insertPapers,
+    insertAnthologyPapers,
+    mergeDuplicates,
+    sourceCheck,
+    saveSourceCheck,
     paperIdByArxivId,
     countUnenriched,
     unenrichedAfter,
@@ -16,13 +20,14 @@ module Citadel.Db.Papers
   )
 where
 
-import Citadel.Domain.AclId (parseAclId)
+import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (ArxivPaper (..), Citations (..), Enrichment (..), PaperIds (..), StoredPaper (..), weightedHIndex)
+import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Enrichment (..), PaperIds (..), StoredPaper (..), weightedHIndex)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
@@ -76,6 +81,98 @@ insertPapers batch =
 authorSeparator :: Text
 authorSeparator = Text.singleton '\x1f'
 
+insertAnthologyPapers :: [AnthologyPaper] -> Session Int64
+insertAnthologyPapers batch =
+  Session.statement
+    ( Vector.fromList (map (aclIdText . (.aclId)) batch),
+      Vector.fromList (map (.title) batch),
+      Vector.fromList (map (fromMaybe "" . (.abstract)) batch),
+      Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
+      Vector.fromList (map (.venue) batch),
+      Vector.fromList (map (.publishedOn) batch),
+      Vector.fromList (map (precisionText . (.precision)) batch)
+    )
+    [rowsAffectedStatement|
+      insert into papers (acl_id, title, abstract, authors, venue, published_on, date_precision)
+      select acl_id, title, abstract, string_to_array(authors, chr(31)), venue, published_on, date_precision
+      from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[], $7 :: text[])
+        as batch (acl_id, title, abstract, authors, venue, published_on, date_precision)
+      on conflict (acl_id) do nothing
+    |]
+
+-- Semantic Scholar gives a preprint and its published version the same corpus id, so a
+-- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
+-- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
+-- but takes over the Anthology id and venue; seeds, reading list and actions move along.
+-- One statement, so the move and the delete happen together.
+mergeDuplicates :: Session Int64
+mergeDuplicates =
+  Session.statement
+    ()
+    [rowsAffectedStatement|
+      with pairs as (
+        select distinct on (dup.id) dup.id as dup_id, keep.id as keep_id, dup.acl_id, dup.venue
+        from papers dup
+        join papers keep on keep.s2_corpus_id = dup.s2_corpus_id and keep.arxiv_id is not null
+        where dup.arxiv_id is null and dup.s2_corpus_id is not null
+        order by dup.id, keep.id
+      ),
+      moved_seeds as (
+        insert into topic_seeds (topic_id, paper_id, polarity, created_at)
+        select s.topic_id, pairs.keep_id, s.polarity, s.created_at
+        from topic_seeds s join pairs on s.paper_id = pairs.dup_id
+        on conflict do nothing
+      ),
+      moved_reading as (
+        insert into reading_list (paper_id, added_at)
+        select pairs.keep_id, r.added_at from reading_list r join pairs on r.paper_id = pairs.dup_id
+        on conflict do nothing
+      ),
+      moved_actions as (
+        update paper_actions set paper_id = pairs.keep_id from pairs where paper_actions.paper_id = pairs.dup_id
+      ),
+      removed as (
+        delete from papers using pairs where papers.id = pairs.dup_id
+        returning pairs.keep_id, pairs.acl_id, pairs.venue
+      )
+      update papers
+      set acl_id = coalesce(papers.acl_id, removed.acl_id),
+          venue = coalesce(removed.venue, papers.venue)
+      from removed
+      where papers.id = removed.keep_id
+    |]
+
+-- The last ETag a source delivered and whether it was checked within the given interval.
+sourceCheck :: Text -> Session (Maybe (Maybe Text, Bool))
+sourceCheck source =
+  Session.statement
+    source
+    [maybeStatement|
+      select etag :: text?, (checked_at > now() - interval '1 day') :: bool
+      from source_states where source = $1 :: text
+    |]
+
+saveSourceCheck :: Text -> Maybe Text -> Session ()
+saveSourceCheck source etag =
+  Session.statement
+    (source, etag)
+    [resultlessStatement|
+      insert into source_states (source, etag, checked_at) values ($1 :: text, $2 :: text?, now())
+      on conflict (source) do update set etag = excluded.etag, checked_at = excluded.checked_at
+    |]
+
+precisionText :: DatePrecision -> Text
+precisionText = \case
+  DayPrecision -> "day"
+  MonthPrecision -> "month"
+  YearPrecision -> "year"
+
+parsePrecision :: Text -> DatePrecision
+parsePrecision = \case
+  "month" -> MonthPrecision
+  "year" -> YearPrecision
+  _ -> DayPrecision
+
 paperIdByArxivId :: ArxivId -> Session (Maybe Int64)
 paperIdByArxivId arxivId =
   Session.statement
@@ -117,7 +214,7 @@ saveEnrichments batch =
       update papers
       set s2_corpus_id = batch.corpus_id,
           tldr = batch.tldr,
-          venue = batch.venue,
+          venue = coalesce(papers.venue, batch.venue),
           citation_count = batch.citation_count,
           embedding = batch.embedding :: vector,
           author_h_indexes = batch.author_h_indexes :: int4[],
@@ -165,7 +262,7 @@ saveCitations batch =
     [resultlessStatement|
       update papers
       set citation_count = coalesce(batch.citation_count, papers.citation_count),
-          venue = coalesce(batch.venue, papers.venue),
+          venue = coalesce(papers.venue, batch.venue),
           author_h_indexes = coalesce(batch.author_h_indexes :: int4[], papers.author_h_indexes),
           author_reputation = coalesce(batch.author_reputation, papers.author_reputation),
           refreshed_at = now()
@@ -225,14 +322,27 @@ papersByIds ids = do
         select p.id :: int8, p.arxiv_id :: text?, p.acl_id :: text?, p.s2_corpus_id :: int8?,
                p.title :: text, p.abstract :: text, p.authors :: text[],
                p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?, p.published_on :: date,
-               coalesce(p.author_h_indexes, '{}') :: int4?[]
+               p.date_precision :: text, coalesce(p.author_h_indexes, '{}') :: int4?[]
         from papers p where p.id = any ($1 :: int8[])
       |]
   pure (map storedPaper (toList rows))
 
-storedPaper :: (Int64, Maybe Text, Maybe Text, Maybe Int64, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day, Vector (Maybe Int32)) -> StoredPaper
-storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn, hIndexes) =
-  StoredPaper {paperId, ids = paperIds arxivId aclId corpusId, title, abstract, authors = toList authors, comment, venue, tldr, citationCount, publishedOn, authorHIndexes = toList hIndexes}
+storedPaper :: (Int64, Maybe Text, Maybe Text, Maybe Int64, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day, Text, Vector (Maybe Int32)) -> StoredPaper
+storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn, precision, hIndexes) =
+  StoredPaper
+    { paperId,
+      ids = paperIds arxivId aclId corpusId,
+      title,
+      abstract,
+      authors = toList authors,
+      comment,
+      venue,
+      tldr,
+      citationCount,
+      publishedOn,
+      datePrecision = parsePrecision precision,
+      authorHIndexes = toList hIndexes
+    }
 
 paperIds :: Maybe Text -> Maybe Text -> Maybe Int64 -> PaperIds
 paperIds arxivId aclId corpusId = PaperIds {arxivId = arxivId >>= parseArxivId, aclId = aclId >>= parseAclId, corpusId}

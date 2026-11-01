@@ -1,5 +1,7 @@
 module Citadel.Domain.Paper
   ( ArxivPaper (..),
+    AnthologyPaper (..),
+    DatePrecision (..),
     PaperIds (..),
     semanticScholarRef,
     Enrichment (..),
@@ -23,6 +25,22 @@ data ArxivPaper = ArxivPaper
     authors :: [Text],
     comment :: Maybe Text,
     publishedOn :: Day
+  }
+  deriving stock (Eq, Show)
+
+-- The Anthology often knows only the month or the year a paper appeared.
+data DatePrecision = DayPrecision | MonthPrecision | YearPrecision
+  deriving stock (Eq, Show)
+
+-- `publishedOn` is the first day of the known month or year, see `precision`.
+data AnthologyPaper = AnthologyPaper
+  { aclId :: AclId,
+    title :: Text,
+    abstract :: Maybe Text,
+    authors :: [Text],
+    venue :: Maybe Text,
+    publishedOn :: Day,
+    precision :: DatePrecision
   }
   deriving stock (Eq, Show)
 
@@ -72,6 +90,7 @@ data StoredPaper = StoredPaper
     tldr :: Maybe Text,
     citationCount :: Maybe Int32,
     publishedOn :: Day,
+    datePrecision :: DatePrecision,
     authorHIndexes :: [Maybe Int32]
   }
   deriving stock (Eq, Show)

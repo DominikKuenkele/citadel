@@ -3,7 +3,9 @@ module Citadel.Pipeline.Ingest (ingestHourly, backfill, enrichPending) where
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
-import Citadel.Domain.Paper (PaperIds, semanticScholarRef)
+import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
+import Citadel.Sources.Anthology (Snapshot (..))
+import Citadel.Sources.Anthology qualified as Anthology
 import Citadel.Sources.Arxiv (Page (..))
 import Citadel.Sources.Arxiv qualified as Arxiv
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
@@ -17,6 +19,7 @@ import Data.Int (Int32, Int64)
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Data.Time (Day, addDays, getCurrentTime, utctDay)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import GHC.Clock (getMonotonicTime)
@@ -30,6 +33,7 @@ ingestHourly = forever $ do
   result <- tryAny $ traced "ingest" $ do
     today <- utctDay <$> liftIO getCurrentTime
     harvest (Just (addDays (-3) today))
+    syncAnthology
     enrichPending
     refreshCitations
   for_ (either Just (const Nothing) result) $ \err ->
@@ -76,6 +80,45 @@ harvest modifiedSince = traced "harvest" $ do
         <> duration elapsed
         <> " elapsed"
 
+-- The dump always holds the whole Anthology, so the first import is also its backfill;
+-- afterwards a daily conditional request only downloads it when it changed.
+syncAnthology :: App ()
+syncAnthology = traced "sync_anthology" $ do
+  previous <- runDb (Papers.sourceCheck "anthology")
+  unless (maybe False snd previous) $ do
+    http <- asks envHttp
+    let lastEtag = encodeUtf8 <$> (previous >>= fst)
+    etag <-
+      liftIO (Anthology.fetchIfChanged http lastEtag) >>= \case
+        Nothing -> logInfo "Anthology unchanged since the last check" >> pure lastEtag
+        Just snapshot -> importAnthology snapshot.papers >> pure snapshot.etag
+    runDb (Papers.saveSourceCheck "anthology" (decodeUtf8 <$> etag))
+
+importAnthology :: [Maybe AnthologyPaper] -> App ()
+importAnthology entries = do
+  started <- liftIO getMonotonicTime
+  let go [] _ _ _ = pure ()
+      go remaining seen inserted unreadable = do
+        let (chunk, rest) = splitAt 1000 remaining
+            papers = catMaybes chunk
+        new <- runDb (Papers.insertAnthologyPapers papers)
+        let seen' = seen + length papers
+            inserted' = inserted + new
+            unreadable' = unreadable + (length chunk - length papers)
+        elapsed <- liftIO (subtract started <$> getMonotonicTime)
+        logInfo $
+          "Anthology import: "
+            <> number seen'
+            <> " papers read ("
+            <> number inserted'
+            <> " new, "
+            <> number unreadable'
+            <> " unreadable), "
+            <> duration elapsed
+            <> " elapsed"
+        go rest seen' inserted' unreadable'
+  go entries (0 :: Int) (0 :: Int64) (0 :: Int)
+
 -- Papers S2 doesn't know yet stay pending and are retried on the next run.
 enrichPending :: App ()
 enrichPending = traced "enrich_pending" $
@@ -84,6 +127,8 @@ enrichPending = traced "enrich_pending" $
     results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd papers))
     let found = [(paperId, enrichment) | (paperId, Just enrichment) <- zip (map fst papers) results]
     runDb (Papers.saveEnrichments found)
+    merged <- runDb Papers.mergeDuplicates
+    unless (merged == 0) $ logInfo ("Merged " <> number merged <> " papers into their arXiv versions")
     pure (length found)
 
 -- Older papers are included because their citations can still rise; each paper is due

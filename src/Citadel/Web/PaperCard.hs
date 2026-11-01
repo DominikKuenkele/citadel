@@ -1,6 +1,6 @@
 module Citadel.Web.PaperCard (Detail (..), paperCard) where
 
-import Citadel.Domain.Paper (StoredPaper (..))
+import Citadel.Domain.Paper (DatePrecision (..), StoredPaper (..))
 import Citadel.Web.Controls (readingControl)
 import Citadel.Web.Links (paperUrl, pdfUrl)
 import Data.Foldable (for_)
@@ -27,7 +27,7 @@ paperCard detail onReadingList paper extra =
       maybe (toHtml paper.title) (\url -> a_ [href_ url, target_ "_blank", rel_ "noopener noreferrer", class_ "text-blue-600 hover:underline dark:text-blue-400"] (toHtml paper.title)) (paperUrl paper.ids)
     div_ [class_ "mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400"] $ do
       span_ (toHtml (authorsLabel paper.authors))
-      span_ (toHtml (formatTime defaultTimeLocale "%d.%m.%Y" paper.publishedOn))
+      span_ (toHtml (formatTime defaultTimeLocale dateFormat paper.publishedOn))
       for_ paper.citationCount $ \n -> span_ (toHtml (Text.pack (show n) <> " citations"))
     for_ paper.comment $ p_ [class_ "mb-2 text-xs italic text-slate-500 dark:text-slate-400"] . toHtml
     for_ paper.tldr $ \tldr ->
@@ -47,6 +47,10 @@ paperCard detail onReadingList paper extra =
         label_ [makeAttributes "for" toggleId, class_ "mt-1 hidden cursor-pointer text-xs font-medium text-blue-600 peer-checked:inline-block hover:text-blue-700 dark:text-blue-400"] "Show less"
     extra
   where
+    dateFormat = case paper.datePrecision of
+      DayPrecision -> "%d.%m.%Y"
+      MonthPrecision -> "%b %Y"
+      YearPrecision -> "%Y"
     toggleId = "abstract-" <> Text.pack (show paper.paperId)
     statusBadge
       | isJust paper.venue = badge "bg-emerald-600" "Published"
