@@ -2,7 +2,8 @@
 
 module Citadel.Db.Weights (loadWeights, saveWeights) where
 
-import Citadel.Domain.Scoring (Weights (..))
+import Citadel.Domain.Scoring (Weights (..), defaultWeights)
+import Citadel.Domain.User (UserId (..))
 import Data.Foldable (toList)
 import Data.Maybe (fromMaybe)
 import Data.Vector qualified as Vector
@@ -10,18 +11,28 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (resultlessStatement, vectorStatement)
 
-loadWeights :: Session Weights
-loadWeights = do
-  rows <- toList <$> Session.statement () [vectorStatement| select component :: text, weight :: float8 from score_weights |]
-  let weightOf name = fromMaybe 0 (lookup name rows)
-  pure Weights {topic = weightOf "topic", recency = weightOf "recency", citations = weightOf "citations", authors = weightOf "authors"}
+loadWeights :: UserId -> Session Weights
+loadWeights (UserId userId) = do
+  rows <-
+    toList
+      <$> Session.statement
+        userId
+        [vectorStatement| select component :: text, weight :: float8 from score_weights where user_id = $1 :: int8 |]
+  let weightOf name fallback = fromMaybe (fallback defaultWeights) (lookup name rows)
+  pure
+    Weights
+      { topic = weightOf "topic" (.topic),
+        recency = weightOf "recency" (.recency),
+        citations = weightOf "citations" (.citations),
+        authors = weightOf "authors" (.authors)
+      }
 
-saveWeights :: Weights -> Session ()
-saveWeights weights =
+saveWeights :: UserId -> Weights -> Session ()
+saveWeights (UserId userId) weights =
   Session.statement
-    (Vector.fromList ["topic", "recency", "citations", "authors"], Vector.fromList [weights.topic, weights.recency, weights.citations, weights.authors])
+    (userId, Vector.fromList ["topic", "recency", "citations", "authors"], Vector.fromList [weights.topic, weights.recency, weights.citations, weights.authors])
     [resultlessStatement|
-      insert into score_weights (component, weight)
-      select * from unnest($1 :: text[], $2 :: float8[])
-      on conflict (component) do update set weight = excluded.weight
+      insert into score_weights (user_id, component, weight)
+      select $1 :: int8, component, weight from unnest($2 :: text[], $3 :: float8[]) as w (component, weight)
+      on conflict (user_id, component) do update set weight = excluded.weight
     |]

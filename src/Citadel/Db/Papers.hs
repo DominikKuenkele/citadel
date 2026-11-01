@@ -26,6 +26,7 @@ import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
 import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Enrichment (..), PaperIds (..), StoredPaper (..), VenuePaper (..), weightedHIndex)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
+import Citadel.Domain.User (UserId (..))
 import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
 import Data.Maybe (fromMaybe)
@@ -318,22 +319,24 @@ saveCitations batch =
 -- visible page only. The topic's seeds are materialized once and compared per paper,
 -- because joining them per row looked each seed up again for every paper. A paper is
 -- never compared with itself, so making it a seed doesn't inflate its own score.
-signals :: Maybe Int64 -> Maybe Text -> Session [Signals]
-signals topicId search = do
+signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
+signals (UserId userId) topicId search = do
   rows <-
     Session.statement
-      (topicId, search)
+      (userId, topicId, search)
       [vectorStatement|
         with seeds as materialized (
           select seed.id, s.polarity, seed.embedding
-          from topic_seeds s join papers seed on seed.id = s.paper_id
-          where s.topic_id = $1 :: int8? and seed.embedding is not null
+          from topic_seeds s
+          join topics t on t.id = s.topic_id
+          join papers seed on seed.id = s.paper_id
+          where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8 and seed.embedding is not null
         )
         select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
                sims.positive :: float8?, sims.negative :: float8?,
                (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
-               exists (select 1 from reading_list r where r.paper_id = p.id) :: bool,
-               (case when p.search @@ paper_search_query($2 :: text?) then ts_rank_cd(p.search, paper_search_query($2 :: text?)) end) :: float4?
+               exists (select 1 from reading_list r where r.user_id = $1 :: int8 and r.paper_id = p.id) :: bool,
+               (case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end) :: float4?
         from papers p
         left join lateral (
           select max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,

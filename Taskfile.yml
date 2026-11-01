@@ -10,6 +10,8 @@ tasks:
       - task: deps:up
       - task: css
       - cabal run citadel
+    env:
+      DEV_USER: dev
 
   css:
     desc: "Build static/app.css with Tailwind (task css -- --watch while editing templates)"

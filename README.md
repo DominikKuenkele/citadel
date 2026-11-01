@@ -47,8 +47,16 @@ Re-running it is safe and also closes gaps after downtime longer than three days
 | `S2_API_KEY`                  | required                                            |
 | `DATABASE_URL`                | `postgres://citadel:citadel@localhost:5432/citadel` |
 | `PORT`                        | `8080`                                              |
+| `DEV_USER`                    | unset (`task up` sets `dev`)                        |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` (prod: `http://alloy:4318`) |
 | `OTEL_SERVICE_NAME`           | `citadel`                                           |
 
 Telemetry follows the standard `OTEL_*` variables, e.g. `OTEL_TRACES_SAMPLER` or
 `OTEL_SDK_DISABLED=true`.
+
+Sign-in is left to Authentik forward auth in front of the app, which passes the user in
+`X-authentik-uid` and `X-authentik-username`; requests without them get a 401. So the app
+must only be reachable through the proxy, and `DEV_USER`, which stands in for the header
+locally, must never be set there. Papers and venues are shared; topics, the reading list
+and score weights belong to each user. The first user to sign in takes over the data from
+before there were users.

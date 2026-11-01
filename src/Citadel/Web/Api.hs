@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..), VenueForm (..)) where
+module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..), VenueForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
@@ -7,6 +7,9 @@ import GHC.Generics (Generic)
 import Lucid (Html)
 import Servant.API
 import Web.FormUrlEncoded (FromForm)
+
+-- The auth proxy (Authentik forward auth) signs users in and passes who they are along.
+type Api = Header "X-authentik-uid" Text :> Header "X-authentik-username" Text :> NamedRoutes Routes
 
 data Routes mode = Routes
   { papers ::

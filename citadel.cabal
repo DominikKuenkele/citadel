@@ -32,6 +32,7 @@ library
     Citadel.Db.Papers
     Citadel.Db.ReadingList
     Citadel.Db.Topics
+    Citadel.Db.Users
     Citadel.Db.Venues
     Citadel.Db.Weights
     Citadel.Domain.AclId
@@ -40,6 +41,7 @@ library
     Citadel.Domain.Paper
     Citadel.Domain.Scoring
     Citadel.Domain.Topic
+    Citadel.Domain.User
     Citadel.Pipeline.Ingest
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues

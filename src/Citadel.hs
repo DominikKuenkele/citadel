@@ -42,4 +42,4 @@ withEnv action = do
     bracket (acquirePool config.databaseUrl) Pool.release $ \pool -> do
       http <- newTlsManager
       semanticScholar <- SemanticScholar.newClient http config.s2ApiKey
-      action config Env {envPool = pool, envHttp = http, envSemanticScholar = semanticScholar}
+      action config Env {envPool = pool, envHttp = http, envSemanticScholar = semanticScholar, envDevUser = config.devUser}

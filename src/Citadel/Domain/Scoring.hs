@@ -2,6 +2,7 @@ module Citadel.Domain.Scoring
   ( Similarity (..),
     Signals (..),
     Weights (..),
+    defaultWeights,
     Component (..),
     Scored (..),
     SortBy (..),
@@ -48,6 +49,9 @@ data Weights = Weights
     authors :: Double
   }
   deriving stock (Eq, Show)
+
+defaultWeights :: Weights
+defaultWeights = Weights {topic = 0.6, recency = 0.3, citations = 0.1, authors = 0.1}
 
 -- `raw` is the underlying measure (cosine, age in days, citation count, weighted h-index) shown next
 -- to the normalized `value` in [0, 1] that enters the weighted total.

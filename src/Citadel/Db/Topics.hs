@@ -14,6 +14,7 @@ import Citadel.Domain.AclId (parseAclId)
 import Citadel.Domain.ArxivId (parseArxivId)
 import Citadel.Domain.Paper (PaperIds (..))
 import Citadel.Domain.Topic (Polarity (..), Seed (..), Topic (..), parsePolarity, polarityText)
+import Citadel.Domain.User (UserId (..))
 import Data.Foldable (toList)
 import Data.Int (Int64)
 import Data.Text (Text)
@@ -21,27 +22,30 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (resultlessStatement, vectorStatement)
 
-listTopics :: Session [Topic]
-listTopics = do
-  rows <- Session.statement () [vectorStatement| select id :: int8, name :: text from topics order by name |]
+listTopics :: UserId -> Session [Topic]
+listTopics (UserId userId) = do
+  rows <- Session.statement userId [vectorStatement| select id :: int8, name :: text from topics where user_id = $1 :: int8 order by name |]
   pure [Topic {topicId, name} | (topicId, name) <- toList rows]
 
-createTopic :: Text -> Session ()
-createTopic name =
+createTopic :: UserId -> Text -> Session ()
+createTopic (UserId userId) name =
   Session.statement
-    name
-    [resultlessStatement| insert into topics (name) values ($1 :: text) on conflict (name) do nothing |]
+    (userId, name)
+    [resultlessStatement| insert into topics (user_id, name) values ($1 :: int8, $2 :: text) on conflict (user_id, name) do nothing |]
 
-listSeeds :: Session [Seed]
-listSeeds = do
+listSeeds :: UserId -> Session [Seed]
+listSeeds (UserId userId) = do
   rows <-
     Session.statement
-      ()
+      userId
       [vectorStatement|
         select s.topic_id :: int8, p.id :: int8, p.arxiv_id :: text?, p.acl_id :: text?, p.s2_corpus_id :: int8?,
                p.title :: text, s.polarity :: text,
                (p.embedding is not null) :: bool
-        from topic_seeds s join papers p on p.id = s.paper_id
+        from topic_seeds s
+        join topics t on t.id = s.topic_id
+        join papers p on p.id = s.paper_id
+        where t.user_id = $1 :: int8
         order by s.created_at desc
       |]
   pure
@@ -50,28 +54,34 @@ listSeeds = do
       Just polarity <- [parsePolarity rawPolarity]
     ]
 
-upsertSeed :: Int64 -> Int64 -> Polarity -> Session ()
-upsertSeed topicId paperId polarity =
+-- Topic ids come from URLs, so every change checks that the topic is the user's.
+upsertSeed :: UserId -> Int64 -> Int64 -> Polarity -> Session ()
+upsertSeed (UserId userId) topicId paperId polarity =
   Session.statement
-    (topicId, paperId, polarityText polarity)
+    (userId, topicId, paperId, polarityText polarity)
     [resultlessStatement|
-      insert into topic_seeds (topic_id, paper_id, polarity) values ($1 :: int8, $2 :: int8, $3 :: text)
+      insert into topic_seeds (topic_id, paper_id, polarity)
+      select id, $3 :: int8, $4 :: text from topics where id = $2 :: int8 and user_id = $1 :: int8
       on conflict (topic_id, paper_id) do update set polarity = excluded.polarity
     |]
 
-deleteSeed :: Int64 -> Int64 -> Session ()
-deleteSeed topicId paperId =
+deleteSeed :: UserId -> Int64 -> Int64 -> Session ()
+deleteSeed (UserId userId) topicId paperId =
   Session.statement
-    (topicId, paperId)
-    [resultlessStatement| delete from topic_seeds where topic_id = $1 :: int8 and paper_id = $2 :: int8 |]
-
-setSeed :: Int64 -> Int64 -> Polarity -> Session ()
-setSeed topicId paperId polarity = do
-  upsertSeed topicId paperId polarity
-  Session.statement
-    (paperId, topicId, action polarity)
+    (userId, topicId, paperId)
     [resultlessStatement|
-      insert into paper_actions (paper_id, topic_id, action) values ($1 :: int8, $2 :: int8, $3 :: text)
+      delete from topic_seeds s using topics t
+      where s.topic_id = t.id and t.user_id = $1 :: int8 and s.topic_id = $2 :: int8 and s.paper_id = $3 :: int8
+    |]
+
+setSeed :: UserId -> Int64 -> Int64 -> Polarity -> Session ()
+setSeed user@(UserId userId) topicId paperId polarity = do
+  upsertSeed user topicId paperId polarity
+  Session.statement
+    (userId, paperId, topicId, action polarity)
+    [resultlessStatement|
+      insert into paper_actions (user_id, paper_id, topic_id, action)
+      select $1 :: int8, $2 :: int8, id, $4 :: text from topics where id = $3 :: int8 and user_id = $1 :: int8
     |]
   where
     action Positive = "more" :: Text
