@@ -4,6 +4,7 @@ import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.ReadingList qualified as ReadingList
+import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.Stars qualified as Stars
 import Citadel.Db.Topics qualified as Topics
 import Citadel.Db.Users qualified as Users
@@ -24,6 +25,7 @@ import Citadel.Web.ListQuery (ListQuery (..), pageSize, parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfPath)
 import Citadel.Web.Pages.Papers (papersPage)
 import Citadel.Web.Pages.Settings (settingsPage, tierRow, tierTable, venuesSection, weightsForm)
+import Citadel.Web.Pages.Status (statusPage)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
 import Control.Applicative ((<|>))
 import Control.Monad (mfilter)
@@ -57,10 +59,9 @@ server subject username =
         setHttpRoute "/"
         let q = parseListQuery (Just 7) query
         user <- signedIn
-        stats <- runDb Papers.stats
         topics <- runDb (Topics.listTopics user)
         (total, rows) <- listPapers user Nothing q
-        pure (papersPage stats topics q total rows),
+        pure (papersPage topics q total rows),
       toRead = shelfList ToRead,
       starred = shelfList Starred,
       topics = do
@@ -126,6 +127,9 @@ server subject username =
         user <- signedIn
         runDb (Stars.remove user paperId)
         pure (starControl paperId False),
+      status = do
+        setHttpRoute "/status"
+        statusPage <$> runDb Papers.stats <*> runDb Runs.lastRuns <*> runDb Venues.overview,
       settings = do
         setHttpRoute "/settings"
         user <- signedIn

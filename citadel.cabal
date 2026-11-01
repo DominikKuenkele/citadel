@@ -30,6 +30,7 @@ library
     Citadel.Config
     Citadel.Db
     Citadel.Db.Papers
+    Citadel.Db.Runs
     Citadel.Db.ReadingList
     Citadel.Db.Stars
     Citadel.Db.Topics
@@ -61,6 +62,7 @@ library
     Citadel.Web.Pages.Papers
     Citadel.Web.Pages.Library
     Citadel.Web.Pages.Settings
+    Citadel.Web.Pages.Status
     Citadel.Web.Pages.Topics
     Citadel.Web.PaperCard
     Citadel.Web.PaperList

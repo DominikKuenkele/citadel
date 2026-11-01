@@ -3,6 +3,7 @@ module Citadel.Pipeline.Ingest (ingestHourly, backfill, enrichBatch) where
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
+import Citadel.Db.Runs qualified as Runs
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
 import Citadel.Pipeline.Venues (harvestVenues)
 import Citadel.Sources.Anthology (Snapshot (..))
@@ -14,7 +15,6 @@ import Citadel.Telemetry (logError, logInfo, traced)
 import Control.Concurrent (threadDelay)
 import Control.Monad (forever, unless)
 import Control.Monad.Reader (asks, liftIO)
-import Data.Foldable (for_)
 import Data.IORef (atomicModifyIORef', newIORef)
 import Data.Int (Int32, Int64)
 import Data.Maybe (catMaybes)
@@ -33,14 +33,21 @@ ingestHourly :: App ()
 ingestHourly = forever $ do
   result <- tryAny $ traced "ingest" $ do
     today <- utctDay <$> liftIO getCurrentTime
-    harvest (Just (addDays (-3) today))
-    syncAnthology
-    harvestVenues
-    enrichPending
-    refreshCitations
-  for_ (either Just (const Nothing) result) $ \err ->
-    logError ("Ingest failed: " <> Text.pack (displayException err))
+    stage "arxiv" (harvest (Just (addDays (-3) today)))
+    stage "anthology" syncAnthology
+    stage "venues" harvestVenues
+    stage "enrichment" enrichPending
+    stage "citations" refreshCitations
+  failure <- case result of
+    Left err -> do
+      let message = Text.pack (displayException err)
+      logError ("Ingest failed: " <> message)
+      pure (Just message)
+    Right () -> pure Nothing
+  runDb (Runs.record "ingest" failure)
   liftIO (threadDelay (60 * 60 * 1000000))
+  where
+    stage name action = action >> runDb (Runs.record name Nothing)
 
 -- Only imports from arXiv: the running server enriches new papers in its hourly run,
 -- which keeps it the only client of the Semantic Scholar key and its rate limit.

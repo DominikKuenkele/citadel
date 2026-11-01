@@ -43,24 +43,34 @@ import Hasql.TH (maybeStatement, resultlessStatement, rowsAffectedStatement, sin
 
 data Stats = Stats
   { papers :: Int64,
+    fromArxiv :: Int64,
+    fromAnthology :: Int64,
+    fromVenuesOnly :: Int64,
+    latestArxiv :: Maybe Day,
+    latestAnthology :: Maybe Day,
+    enriched :: Int64,
     pendingEnrichment :: Int64,
-    withEmbedding :: Int64,
-    latestPublication :: Maybe Day
+    citationsDue :: Int64
   }
 
 stats :: Session Stats
 stats = do
-  (papers, pendingEnrichment, withEmbedding, latestPublication) <-
+  (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, citationsDue) <-
     Session.statement
       ()
       [singletonStatement|
         select count(*) :: int8,
+               count(arxiv_id) :: int8,
+               count(acl_id) :: int8,
+               count(*) filter (where arxiv_id is null and acl_id is null) :: int8,
+               max(published_on) filter (where arxiv_id is not null) :: date?,
+               max(published_on) filter (where acl_id is not null) :: date?,
+               count(enriched_at) :: int8,
                count(*) filter (where enriched_at is null) :: int8,
-               count(embedding) :: int8,
-               max(published_on) :: date?
+               count(*) filter (where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day') :: int8
         from papers
       |]
-  pure Stats {papers, pendingEnrichment, withEmbedding, latestPublication}
+  pure Stats {papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, citationsDue}
 
 -- One statement per batch keeps a full backfill at a few hundred round trips.
 -- Author lists travel as one string per paper because arrays of arrays can't be unnested.

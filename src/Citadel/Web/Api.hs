@@ -29,6 +29,7 @@ data Routes mode = Routes
     doneReading :: mode :- "library" :> "to-read" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
     star :: mode :- "library" :> "starred" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
     unstar :: mode :- "library" :> "starred" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
+    status :: mode :- "status" :> Get '[HTML] (Html ()),
     settings :: mode :- "settings" :> Get '[HTML] (Html ()),
     saveSettings :: mode :- "settings" :> ReqBody '[FormUrlEncoded] WeightsForm :> Post '[HTML] (Html ()),
     includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
