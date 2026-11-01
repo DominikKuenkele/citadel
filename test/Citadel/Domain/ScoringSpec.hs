@@ -2,7 +2,7 @@ module Citadel.Domain.ScoringSpec (spec) where
 
 import Citadel.Domain.Scoring
 import Citadel.Domain.Topic (Polarity (..))
-import Data.Time (fromGregorian)
+import Data.Time (addDays, fromGregorian)
 import Test.Hspec
 
 spec :: Spec
@@ -14,35 +14,54 @@ spec = do
     it "pushes down papers closer to a negative seed than to any positive one" $
       relevance Similarity {positive = 0.7, negative = Just 0.9} `shouldSatisfy` near 0.5
 
-  describe "reachesTopic"
-    $ it "requires the minimum fit, except for positive seeds"
-    $ map (reachesTopic 0.9) [paper 1 (Just 0.95) Nothing, paper 2 (Just 0.85) Nothing, paper 3 (Just 0.5) (Just Positive)]
-      `shouldBe` [True, False, True]
-
   describe "score" $ do
-    let weights = Weights {topic = 0.6, recency = 0.3, citations = 0.1}
-
-    it "scales topic fit between the best and the worst paper being scored" $
-      map (componentValue "topic") (score today weights True [paper 1 (Just 0.95) Nothing, paper 2 (Just 0.90) Nothing, paper 3 (Just 0.85) Nothing])
+    it "scales topic fit between the best and the worst paper" $
+      map (componentValue "topic") (score today weights True [paper 1 (Just 0.95), paper 2 (Just 0.90), paper 3 (Just 0.85)])
         `shouldSatisfy` and . zipWith near [1, 0.5, 0]
 
     it "leaves topic fit out when no topic is selected" $
-      map (.name) (concatMap (.components) (score today weights False [paper 1 Nothing Nothing]))
+      map (.name) (concatMap (.components) (score today weights False [paper 1 Nothing]))
         `shouldBe` ["recency", "citations"]
 
     it "combines the components as their weighted mean" $
-      map (.total) (score today Weights {topic = 0, recency = 1, citations = 1} False [paper 1 Nothing Nothing])
+      map (.total) (score today Weights {topic = 0, recency = 1, citations = 1} False [paper 1 Nothing])
         `shouldSatisfy` all (near 0.5)
+
+    it "keeps text match out of the total and scales it relative to the best hit" $ do
+      let scored = score today weights False [(paper 1 Nothing) {textRank = Just 0.4}, (paper 2 Nothing) {textRank = Just 0.1}, paper 3 Nothing]
+      map (.textMatch) scored `shouldBe` [Just 1, Just 0.25, Nothing]
+      map (.total) scored `shouldSatisfy` \totals -> and (zipWith (==) totals (drop 1 totals))
+
+  describe "selects" $ do
+    let scored = score today weights True
+        everything = Selection {publishedSince = Nothing, readingListOnly = False, searching = False, minRelevance = Nothing}
+
+    it "filters by publication date, reading list and search hits" $
+      map
+        (\(selection, p) -> any (selects selection) (scored [p]))
+        [ (everything {publishedSince = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
+          (everything {readingListOnly = True}, (paper 2 Nothing) {onReadingList = True}),
+          (everything {searching = True}, paper 3 Nothing)
+        ]
+        `shouldBe` [False, True, False]
+
+    it "requires the minimum topic fit, except for positive seeds" $
+      map
+        (any (selects everything {minRelevance = Just 0.9}) . scored . pure)
+        [paper 1 (Just 0.95), paper 2 (Just 0.85), (paper 3 (Just 0.5)) {verdict = Just Positive}]
+        `shouldBe` [True, False, True]
   where
     today = fromGregorian 2026 11 1
-    paper paperId topicFit verdict =
+    weights = Weights {topic = 0.6, recency = 0.3, citations = 0.1}
+    paper paperId topicFit =
       Signals
         { paperId,
           publishedOn = today,
           citationCount = Nothing,
           similarity = (\f -> Similarity {positive = f, negative = Nothing}) <$> topicFit,
-          verdict,
-          onReadingList = False
+          verdict = Nothing,
+          onReadingList = False,
+          textRank = Nothing
         }
     componentValue name scored = sum [c.value | c <- scored.components, c.name == name]
     near expected actual = abs (expected - actual) < 1e-9

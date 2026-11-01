@@ -2,37 +2,54 @@ module Citadel.Web.PaperList (filterForm, scoreBar, pagination, emptyState) wher
 
 import Citadel.Domain.Scoring (Component (..), Scored (..), SortBy (..))
 import Citadel.Domain.Topic (Topic (..))
-import Citadel.Web.Html (buttonClass, inputClass, primaryButtonClass)
+import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget, inputClass)
 import Citadel.Web.ListQuery (ListQuery (..), listUrl, pageSize, sortName)
 import Control.Monad (when)
 import Data.Foldable (for_)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lucid hiding (for_)
+import Lucid.Base (makeAttributes)
 import Numeric (showFFloat)
 
--- Topic chips are plain links so that picking a topic applies immediately; the
--- remaining fields are a GET form that carries the chosen topic along.
+-- Topic chips are plain links so that picking a topic applies immediately. The form
+-- reloads the results while typing: only #results is swapped so the search field
+-- keeps focus, and the chips come along out of band so their links carry the query.
+-- Without JavaScript, pressing Enter still submits it as a plain GET.
 filterForm :: Text -> Bool -> [Topic] -> ListQuery -> Html ()
 filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
-  div_ [class_ "mb-3 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900"] $
+  div_ [id_ "topic-chips", class_ "mb-3 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900"] $
     div_ [class_ "flex flex-wrap gap-2"] $ do
       chip (q.topicId == Nothing) (listUrl path q {topicId = Nothing, minRelevance = Nothing, page = 1}) "No topic"
       for_ topics $ \topic ->
         chip (q.topicId == Just topic.topicId) (listUrl path q {topicId = Just topic.topicId, page = 1}) topic.name
-  form_ [method_ "get", action_ path, class_ "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"] $ do
-    for_ q.topicId $ \topicId -> input_ [type_ "hidden", name_ "topic", value_ (showText topicId)]
-    when withDays $ label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
-      "Last"
-      input_ [type_ "number", name_ "days", min_ "1", placeholder_ "all", value_ (foldMap showText q.days), class_ (inputClass <> " w-20")]
-      "days"
-    for_ q.topicId $ \_ -> label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
-      "Min. fit"
-      input_ [type_ "number", name_ "min", step_ "0.01", min_ "0", max_ "1", placeholder_ "any", value_ (foldMap (fixed 2) q.minRelevance), class_ (inputClass <> " w-24")]
-    select_ [name_ "sort", class_ (inputClass <> " px-2")] $
-      for_ [minBound .. maxBound] $ \by ->
-        option_ (value_ (sortName by) : [selected_ "selected" | by == q.sortBy]) (toHtml (sortLabel by))
-    button_ [type_ "submit", class_ primaryButtonClass] "Apply"
+  form_
+    [ method_ "get",
+      action_ path,
+      hxGet path,
+      makeAttributes "hx-trigger" "input delay:350ms, submit",
+      makeAttributes "hx-sync" "this:replace",
+      hxTarget "#results",
+      makeAttributes "hx-select" "#results",
+      makeAttributes "hx-select-oob" "#topic-chips",
+      hxSwap "outerHTML",
+      makeAttributes "hx-push-url" "true",
+      class_ "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
+    ]
+    $ do
+      for_ q.topicId $ \topicId -> input_ [type_ "hidden", name_ "topic", value_ (showText topicId)]
+      input_ [type_ "search", name_ "q", placeholder_ "Search title, abstract, authors…", value_ (fromMaybe "" q.search), class_ (inputClass <> " w-full min-w-0 flex-1 sm:min-w-64")]
+      when withDays $ label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
+        "Last"
+        input_ [type_ "number", name_ "days", min_ "1", placeholder_ "all", value_ (foldMap showText q.days), class_ (inputClass <> " w-20")]
+        "days"
+      for_ q.topicId $ \_ -> label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
+        "Min. fit"
+        input_ [type_ "number", name_ "min", step_ "0.01", min_ "0", max_ "1", placeholder_ "any", value_ (foldMap (fixed 2) q.minRelevance), class_ (inputClass <> " w-24")]
+      select_ [name_ "sort", class_ (inputClass <> " px-2")] $
+        for_ [minBound .. maxBound] $ \by ->
+          option_ (value_ (sortName by) : [selected_ "selected" | by == q.sortBy]) (toHtml (sortLabel by))
   where
     chip :: Bool -> Text -> Text -> Html ()
     chip active href label =
@@ -48,6 +65,7 @@ filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
     sortLabel = \case
       ByTotal -> "Total score" :: Text
       ByTopic -> "Topic fit"
+      ByText -> "Text match"
       ByRecency -> "Recency"
       ByCitations -> "Citations"
 
@@ -61,7 +79,7 @@ scoreBar scored = details_ [class_ "group mt-2"] $ do
         div_ [style_ ("width:" <> percent (share c * c.value) <> ";background:" <> colour c.name), title_ (label c.name <> ": " <> percent c.value)] ""
     span_ [class_ ("min-w-9 text-right text-xs font-bold " <> totalColour)] (toHtml (percent scored.total))
     span_ [class_ "text-[10px] text-slate-400 transition-transform group-open:rotate-180"] "▼"
-  div_ [class_ "mt-2 space-y-1.5 text-xs"] $
+  div_ [class_ "mt-2 space-y-1.5 text-xs"] $ do
     for_ scored.components $ \c ->
       div_ [class_ "grid grid-cols-[76px_1fr_40px] items-center gap-2 sm:grid-cols-[88px_1fr_44px_150px]"] $ do
         span_ [class_ "text-slate-500 dark:text-slate-400"] (toHtml (label c.name))
@@ -69,6 +87,13 @@ scoreBar scored = details_ [class_ "group mt-2"] $ do
           div_ [class_ "h-full", style_ ("width:" <> percent c.value <> ";background:" <> colour c.name)] ""
         span_ [class_ "text-right text-slate-600 dark:text-slate-300"] (toHtml (percent c.value))
         span_ [class_ "hidden text-slate-400 sm:block"] (toHtml (rawLabel c <> " · weight " <> fixed 2 c.weight))
+    for_ scored.textMatch $ \match ->
+      div_ [class_ "grid grid-cols-[76px_1fr_40px] items-center gap-2 sm:grid-cols-[88px_1fr_44px_150px]"] $ do
+        span_ [class_ "text-slate-500 dark:text-slate-400"] "Text match"
+        div_ [class_ "h-1.5 overflow-hidden rounded bg-slate-200 dark:bg-slate-800"] $
+          div_ [class_ "h-full", style_ ("width:" <> percent match <> ";background:#16a34a")] ""
+        span_ [class_ "text-right text-slate-600 dark:text-slate-300"] (toHtml (percent match))
+        span_ [class_ "hidden text-slate-400 sm:block"] "sort only, not in total"
   where
     totalWeight = sum (map (.weight) scored.components)
     share c = if totalWeight <= 0 then 0 else c.weight / totalWeight

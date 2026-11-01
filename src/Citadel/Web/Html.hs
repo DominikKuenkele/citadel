@@ -3,6 +3,7 @@ module Citadel.Web.Html
     Tab (..),
     layout,
     pageHeader,
+    hxGet,
     hxPost,
     hxDelete,
     hxTarget,
@@ -118,7 +119,8 @@ buttonClass = "rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-sm
 primaryButtonClass = "rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-60"
 mutedClass = "text-slate-500 dark:text-slate-400"
 
-hxPost, hxDelete, hxTarget, hxSwap :: Text -> Attributes
+hxGet, hxPost, hxDelete, hxTarget, hxSwap :: Text -> Attributes
+hxGet = makeAttributes "hx-get"
 hxPost = makeAttributes "hx-post"
 hxDelete = makeAttributes "hx-delete"
 hxTarget = makeAttributes "hx-target"

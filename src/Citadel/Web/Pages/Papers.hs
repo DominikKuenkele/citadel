@@ -19,14 +19,15 @@ papersPage stats topics q total papers = layout PapersTab "Papers" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Papers" "Browse and rank papers by topic fit, recency and citations. Every card shows how its score is made up."
     filterForm "/" True topics q
-    p_ [class_ ("text-xs " <> mutedClass)] (toHtml (showText total <> " papers"))
-    if null papers
-      then emptyState "No papers match these filters."
-      else div_ $ for_ papers $ \(scored, paper) -> paperCard Summary scored.signals.onReadingList paper $ do
-        scoreBar scored
-        for_ q.topicId $ \topicId ->
-          div_ [class_ "mt-2.5"] (seedControls topicId paper.paperId scored.signals.verdict)
-    pagination "/" q total
+    div_ [id_ "results"] $ do
+      p_ [class_ ("mb-3 text-xs " <> mutedClass)] (toHtml (showText total <> " papers"))
+      if null papers
+        then emptyState "No papers match these filters."
+        else for_ papers $ \(scored, paper) -> paperCard Summary scored.signals.onReadingList paper $ do
+          scoreBar scored
+          for_ q.topicId $ \topicId ->
+            div_ [class_ "mt-2.5"] (seedControls topicId paper.paperId scored.signals.verdict)
+      pagination "/" q total
     debugPanel stats
 
 debugPanel :: Stats -> Html ()

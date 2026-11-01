@@ -15,7 +15,8 @@ readingListPage topics q total papers = layout ReadingListTab "Reading list" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Reading list" "Papers you put aside to read, with their full abstract."
     filterForm "/reading-list" False topics q
-    if null papers
-      then emptyState "Nothing on the reading list matches. Use the bookmark on a paper to add it."
-      else div_ $ for_ papers $ \(_, paper) -> paperCard FullAbstract True paper mempty
-    pagination "/reading-list" q total
+    div_ [id_ "results"] $ do
+      if null papers
+        then emptyState "Nothing on the reading list matches. Use the bookmark on a paper to add it."
+        else for_ papers $ \(_, paper) -> paperCard FullAbstract True paper mempty
+      pagination "/reading-list" q total

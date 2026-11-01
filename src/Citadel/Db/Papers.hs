@@ -7,7 +7,6 @@ module Citadel.Db.Papers
     paperIdByArxivId,
     unenrichedAfter,
     saveEnrichments,
-    Filter (..),
     signals,
     papersByIds,
   )
@@ -117,32 +116,33 @@ saveEnrichments batch =
       where papers.arxiv_id = batch.arxiv_id
     |]
 
-data Filter = Filter
-  { publishedSince :: Maybe Day,
-    topicId :: Maybe Int64,
-    onReadingList :: Bool
-  }
-
--- Only the raw signals are loaded for every matching paper; scoring, sorting and
--- paging happen in Haskell, and details are fetched for the visible page only.
--- A paper is never compared with itself, so making it a seed doesn't inflate its own score.
-signals :: Filter -> Session [Signals]
-signals f = do
+-- Signals are loaded for every paper: scores are scaled against the whole collection,
+-- and filtering, sorting and paging happen in Haskell; details are fetched for the
+-- visible page only. The topic's seeds are materialized once and compared per paper,
+-- because joining them per row looked each seed up again for every paper. A paper is
+-- never compared with itself, so making it a seed doesn't inflate its own score.
+signals :: Maybe Int64 -> Maybe Text -> Session [Signals]
+signals topicId search = do
   rows <-
     Session.statement
-      (f.publishedSince, f.topicId, f.onReadingList)
+      (topicId, search)
       [vectorStatement|
+        with seeds as materialized (
+          select seed.id, s.polarity, seed.embedding
+          from topic_seeds s join papers seed on seed.id = s.paper_id
+          where s.topic_id = $1 :: int8? and seed.embedding is not null
+        )
         select p.id :: int8, p.published_on :: date, p.citation_count :: int4?,
-               max(1 - (p.embedding <=> seed.embedding)) filter (where s.polarity = 'positive') :: float8?,
-               max(1 - (p.embedding <=> seed.embedding)) filter (where s.polarity = 'negative') :: float8?,
-               (select own.polarity from topic_seeds own where own.topic_id = $2 :: int8? and own.paper_id = p.id) :: text?,
-               exists (select 1 from reading_list r where r.paper_id = p.id) :: bool
+               sims.positive :: float8?, sims.negative :: float8?,
+               (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
+               exists (select 1 from reading_list r where r.paper_id = p.id) :: bool,
+               (case when p.search @@ paper_search_query($2 :: text?) then ts_rank_cd(p.search, paper_search_query($2 :: text?)) end) :: float4?
         from papers p
-        left join topic_seeds s on s.topic_id = $2 :: int8?
-        left join papers seed on seed.id = s.paper_id and seed.id <> p.id and seed.embedding is not null
-        where ($1 :: date? is null or p.published_on >= $1 :: date?)
-          and (not $3 :: bool or exists (select 1 from reading_list r where r.paper_id = p.id))
-        group by p.id
+        left join lateral (
+          select max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
+                 max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
+          from seeds where seeds.id <> p.id
+        ) sims on true
       |]
   pure
     [ Signals
@@ -151,9 +151,10 @@ signals f = do
           citationCount,
           similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
           verdict = verdict >>= parsePolarity,
-          onReadingList
+          onReadingList,
+          textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, positive, negative, verdict, onReadingList) <- toList rows
+    | (paperId, publishedOn, citationCount, positive, negative, verdict, onReadingList, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]

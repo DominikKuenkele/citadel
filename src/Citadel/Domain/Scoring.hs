@@ -5,9 +5,10 @@ module Citadel.Domain.Scoring
     Component (..),
     Scored (..),
     SortBy (..),
+    Selection (..),
     relevance,
-    reachesTopic,
     score,
+    selects,
     sortScored,
   )
 where
@@ -15,7 +16,7 @@ where
 import Citadel.Domain.Topic (Polarity (..))
 import Data.Int (Int32, Int64)
 import Data.List (sortOn)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ord (Down (..))
 import Data.Text (Text)
 import Data.Time (Day, diffDays)
@@ -27,13 +28,15 @@ data Similarity = Similarity
   }
   deriving stock (Eq, Show)
 
+-- `textRank` is only present for papers matching the current search query.
 data Signals = Signals
   { paperId :: Int64,
     publishedOn :: Day,
     citationCount :: Maybe Int32,
     similarity :: Maybe Similarity,
     verdict :: Maybe Polarity,
-    onReadingList :: Bool
+    onReadingList :: Bool,
+    textRank :: Maybe Double
   }
   deriving stock (Eq, Show)
 
@@ -54,29 +57,36 @@ data Component = Component
   }
   deriving stock (Eq, Show)
 
+-- Text match only orders search results; it is not part of the total, so searching
+-- narrows the list without reshuffling it.
 data Scored = Scored
   { signals :: Signals,
     components :: [Component],
-    total :: Double
+    total :: Double,
+    textMatch :: Maybe Double
   }
   deriving stock (Eq, Show)
 
-data SortBy = ByTotal | ByTopic | ByRecency | ByCitations
+data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations
   deriving stock (Eq, Show, Enum, Bounded)
+
+data Selection = Selection
+  { publishedSince :: Maybe Day,
+    readingListOnly :: Bool,
+    searching :: Bool,
+    minRelevance :: Maybe Double
+  }
+  deriving stock (Eq, Show)
 
 -- A paper that resembles a negative seed more than any positive one is pushed
 -- down by that margin; otherwise negative seeds don't affect the score.
 relevance :: Similarity -> Double
 relevance s = s.positive - maybe 0 (\n -> max 0 (n - s.positive)) s.negative
 
--- A positive seed always reaches its topic, whatever its similarity to the other seeds.
-reachesTopic :: Double -> Signals -> Bool
-reachesTopic minRelevance signals =
-  signals.verdict == Just Positive || maybe False ((>= minRelevance) . relevance) signals.similarity
-
--- Topic fit and citations are scaled relative to the papers being scored: raw cosine
--- similarities sit in a narrow band and would otherwise be drowned by the other
--- components. Recency decays absolutely, so a list of old papers stays old.
+-- Pass every paper, not just the ones that will be shown: topic fit and citations are
+-- scaled relative to the whole collection (raw cosine similarities sit in a narrow
+-- band and citation counts have no upper bound), so filtering afterwards keeps each
+-- paper's score and the order stable. Recency decays absolutely.
 score :: Day -> Weights -> Bool -> [Signals] -> [Scored]
 score today weights withTopic papers = map scoreOne papers
   where
@@ -85,11 +95,16 @@ score today weights withTopic papers = map scoreOne papers
     highestFit = maximum (0 : fits)
     mostCited = maximum (0 : map citationsOf papers)
     citationsOf p = fromIntegral (fromMaybe 0 p.citationCount) :: Double
+    bestRank = maximum (0 : mapMaybe (.textRank) papers)
 
     scoreOne p =
-      let components =
-            [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p]
-       in Scored {signals = p, components, total = weightedMean components}
+      let components = [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p]
+       in Scored
+            { signals = p,
+              components,
+              total = weightedMean components,
+              textMatch = (\rank -> if bestRank <= 0 then 0 else rank / bestRank) <$> p.textRank
+            }
 
     topicComponent p =
       let fit = maybe 0 relevance p.similarity
@@ -115,12 +130,24 @@ weightedMean components
   where
     totalWeight = sum (map (.weight) components)
 
+-- A positive seed always reaches its topic, whatever its similarity to the other seeds.
+selects :: Selection -> Scored -> Bool
+selects selection scored =
+  maybe True (s.publishedOn >=) selection.publishedSince
+    && (not selection.readingListOnly || s.onReadingList)
+    && (not selection.searching || isJust s.textRank)
+    && maybe True reachesTopic selection.minRelevance
+  where
+    s = scored.signals
+    reachesTopic minimum' = s.verdict == Just Positive || maybe False ((>= minimum') . relevance) s.similarity
+
 sortScored :: SortBy -> [Scored] -> [Scored]
 sortScored by = sortOn (Down . key)
   where
     key s = case by of
       ByTotal -> s.total
       ByTopic -> component "topic" s
+      ByText -> fromMaybe 0 s.textMatch
       ByRecency -> component "recency" s
       ByCitations -> component "citations" s
     component name s = sum [c.value | c <- s.components, c.name == name]

@@ -11,7 +11,8 @@ import Web.FormUrlEncoded (FromForm)
 data Routes mode = Routes
   { papers ::
       mode
-        :- QueryParam "days" Text
+        :- QueryParam "q" Text
+          :> QueryParam "days" Text
           :> QueryParam "topic" Text
           :> QueryParam "min" Text
           :> QueryParam "sort" Text
@@ -20,6 +21,7 @@ data Routes mode = Routes
     readingList ::
       mode
         :- "reading-list"
+          :> QueryParam "q" Text
           :> QueryParam "topic" Text
           :> QueryParam "min" Text
           :> QueryParam "sort" Text

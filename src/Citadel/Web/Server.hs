@@ -8,7 +8,7 @@ import Citadel.Db.Topics qualified as Topics
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.ArxivId (parseArxivId)
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (Scored (..), Signals (..), Weights (..), reachesTopic, score, sortScored)
+import Citadel.Domain.Scoring (Scored (..), Selection (..), Signals (..), Weights (..), score, selects, sortScored)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Telemetry (setHttpRoute)
@@ -42,16 +42,16 @@ application env = serve api (hoistServer api (liftIO . runApp env) server)
 server :: Routes (AsServerT App)
 server =
   Routes
-    { papers = \days topic minimum' sort page -> do
+    { papers = \search days topic minimum' sort page -> do
         setHttpRoute "/"
-        let q = parseListQuery (Just 7) days topic minimum' sort page
+        let q = parseListQuery (Just 7) search days topic minimum' sort page
         stats <- runDb Papers.stats
         topics <- runDb Topics.listTopics
         (total, rows) <- listPapers False q
         pure (papersPage stats topics q total rows),
-      readingList = \topic minimum' sort page -> do
+      readingList = \search topic minimum' sort page -> do
         setHttpRoute "/reading-list"
-        let q = parseListQuery Nothing Nothing topic minimum' sort page
+        let q = parseListQuery Nothing search Nothing topic minimum' sort page
         topics <- runDb Topics.listTopics
         (total, rows) <- listPapers True q
         pure (readingListPage topics q total rows),
@@ -105,19 +105,23 @@ server =
     }
 
 listPapers :: Bool -> ListQuery -> App (Int, [(Scored, StoredPaper)])
-listPapers onReadingList q = do
+listPapers readingListOnly q = do
   today <- utctDay <$> liftIO getCurrentTime
   weights <- runDb Weights.loadWeights
-  let publishedSince = (\d -> addDays (1 - d) today) <$> q.days
-  candidates <- runDb (Papers.signals Papers.Filter {publishedSince, topicId = q.topicId, onReadingList})
-  let kept = case (q.topicId, q.minRelevance) of
-        (Just _, Just minimum') -> filter (reachesTopic minimum') candidates
-        _ -> candidates
-      ranked = sortScored q.sortBy (score today weights (isJust q.topicId) kept)
-      visible = take pageSize (drop ((q.page - 1) * pageSize) ranked)
+  everything <- runDb (Papers.signals q.topicId q.search)
+  let selection =
+        Selection
+          { publishedSince = (\d -> addDays (1 - d) today) <$> q.days,
+            readingListOnly,
+            searching = isJust q.search,
+            minRelevance = q.topicId *> q.minRelevance
+          }
+      selected = filter (selects selection) (score today weights (isJust q.topicId) everything)
+      -- The lazy merge sort only orders as far as the requested page needs.
+      visible = take pageSize (drop ((q.page - 1) * pageSize) (sortScored q.sortBy selected))
   details <- runDb (Papers.papersByIds (map (.signals.paperId) visible))
   let byId = Map.fromList [(p.paperId, p) | p <- details]
-  pure (length ranked, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])
+  pure (length selected, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])
 
 topicsFragment :: Maybe Text -> App (Html ())
 topicsFragment message = topicsList message <$> runDb Topics.listTopics <*> runDb Topics.listSeeds
