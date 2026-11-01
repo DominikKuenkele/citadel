@@ -10,6 +10,9 @@ module Citadel.Db.Topics
   )
 where
 
+import Citadel.Domain.AclId (parseAclId)
+import Citadel.Domain.ArxivId (parseArxivId)
+import Citadel.Domain.Paper (PaperIds (..))
 import Citadel.Domain.Topic (Polarity (..), Seed (..), Topic (..), parsePolarity, polarityText)
 import Data.Foldable (toList)
 import Data.Int (Int64)
@@ -35,14 +38,15 @@ listSeeds = do
     Session.statement
       ()
       [vectorStatement|
-        select s.topic_id :: int8, p.id :: int8, p.arxiv_id :: text, p.title :: text, s.polarity :: text,
+        select s.topic_id :: int8, p.id :: int8, p.arxiv_id :: text?, p.acl_id :: text?, p.s2_corpus_id :: int8?,
+               p.title :: text, s.polarity :: text,
                (p.embedding is not null) :: bool
         from topic_seeds s join papers p on p.id = s.paper_id
         order by s.created_at desc
       |]
   pure
-    [ Seed {topicId, paperId, arxivId, title, polarity, hasEmbedding}
-    | (topicId, paperId, arxivId, title, rawPolarity, hasEmbedding) <- toList rows,
+    [ Seed {topicId, paperId, ids = PaperIds {arxivId = arxivId >>= parseArxivId, aclId = aclId >>= parseAclId, corpusId}, title, polarity, hasEmbedding}
+    | (topicId, paperId, arxivId, aclId, corpusId, title, rawPolarity, hasEmbedding) <- toList rows,
       Just polarity <- [parsePolarity rawPolarity]
     ]
 

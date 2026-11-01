@@ -7,6 +7,7 @@ module Citadel.Domain.Topic
   )
 where
 
+import Citadel.Domain.Paper (PaperIds)
 import Data.Int (Int64)
 import Data.Text (Text)
 
@@ -19,7 +20,7 @@ data Topic = Topic
 data Seed = Seed
   { topicId :: Int64,
     paperId :: Int64,
-    arxivId :: Text,
+    ids :: PaperIds,
     title :: Text,
     polarity :: Polarity,
     hasEmbedding :: Bool

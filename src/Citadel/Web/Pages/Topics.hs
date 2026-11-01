@@ -2,7 +2,9 @@ module Citadel.Web.Pages.Topics (topicsPage, topicsList) where
 
 import Citadel.Domain.Topic (Polarity (..), Seed (..), Topic (..))
 import Citadel.Web.Html (Tab (..), buttonClass, cardClass, hxDelete, hxPost, hxTarget, inputClass, layout, mutedClass, pageHeader, primaryButtonClass)
+import Citadel.Web.Links (paperUrl)
 import Data.Foldable (for_)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lucid hiding (for_)
@@ -32,7 +34,7 @@ topicsList message topics seeds = do
 seedRow :: Topic -> Seed -> Html ()
 seedRow topic seed = li_ [class_ "flex flex-wrap items-center gap-2 py-2 text-sm"] $ do
   polarityBadge seed.polarity
-  a_ [href_ ("https://arxiv.org/abs/" <> seed.arxivId), target_ "_blank", rel_ "noopener noreferrer", class_ "min-w-0 flex-1 text-blue-600 hover:underline dark:text-blue-400"] (toHtml seed.title)
+  a_ [href_ (fromMaybe "#" (paperUrl seed.ids)), target_ "_blank", rel_ "noopener noreferrer", class_ "min-w-0 flex-1 text-blue-600 hover:underline dark:text-blue-400"] (toHtml seed.title)
   span_ [class_ ("text-xs " <> mutedClass)] (if seed.hasEmbedding then "embedded" else "no embedding yet")
   button_ [hxDelete (topicUrl topic <> "/seeds/" <> showText seed.paperId), hxTarget "#topics", class_ "rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"] "Remove"
   where

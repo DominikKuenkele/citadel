@@ -3,7 +3,7 @@ module Citadel.Pipeline.Ingest (ingestHourly, backfill, enrichPending) where
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
-import Citadel.Domain.ArxivId (ArxivId)
+import Citadel.Domain.Paper (PaperIds, semanticScholarRef)
 import Citadel.Sources.Arxiv (Page (..))
 import Citadel.Sources.Arxiv qualified as Arxiv
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
@@ -79,10 +79,10 @@ harvest modifiedSince = traced "harvest" $ do
 -- Papers S2 doesn't know yet stay pending and are retried on the next run.
 enrichPending :: App ()
 enrichPending = traced "enrich_pending" $
-  inBatches "Enrichment" Papers.countUnenriched Papers.unenrichedAfter $ \ids -> do
+  inBatches "Enrichment" Papers.countUnenriched Papers.unenrichedAfter $ \papers -> do
     semanticScholar <- asks envSemanticScholar
-    results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar ids)
-    let found = [(arxivId, enrichment) | (arxivId, Just enrichment) <- zip ids results]
+    results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd papers))
+    let found = [(paperId, enrichment) | (paperId, Just enrichment) <- zip (map fst papers) results]
     runDb (Papers.saveEnrichments found)
     pure (length found)
 
@@ -90,22 +90,22 @@ enrichPending = traced "enrich_pending" $
 -- once a day, which at full size is a few hundred batch requests per day.
 refreshCitations :: App ()
 refreshCitations = traced "refresh_citations" $
-  inBatches "Citation refresh" Papers.countDueForRefresh Papers.dueForRefresh $ \ids -> do
+  inBatches "Citation refresh" Papers.countDueForRefresh Papers.dueForRefresh $ \papers -> do
     semanticScholar <- asks envSemanticScholar
-    results <- liftIO (SemanticScholar.fetchCitations semanticScholar ids)
-    runDb (Papers.saveCitations (zip ids results))
+    results <- liftIO (SemanticScholar.fetchCitations semanticScholar (map snd papers))
+    runDb (Papers.saveCitations (zip (map fst papers) results))
     pure (length (catMaybes results))
 
 -- Pages through papers by id, so ones that stay pending can't block those after them.
 -- The total is counted up front to report progress and the time left.
-inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, ArxivId)]) -> ([ArxivId] -> App Int) -> App ()
+inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, PaperIds)]) -> ([(Int64, Text)] -> App Int) -> App ()
 inBatches label countDue page process = do
   total <- runDb countDue
   started <- liftIO getMonotonicTime
   let go after done found = do
         batch <- runDb (page after (fromIntegral SemanticScholar.batchLimit))
         unless (null batch) $ do
-          hits <- process (map snd batch)
+          hits <- process [(paperId, ref) | (paperId, ids) <- batch, Just ref <- [semanticScholarRef ids]]
           let done' = done + length batch
               found' = found + hits
           elapsed <- liftIO (subtract started <$> getMonotonicTime)

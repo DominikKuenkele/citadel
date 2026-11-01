@@ -1,8 +1,8 @@
 module Citadel.Web.PaperCard (Detail (..), paperCard) where
 
-import Citadel.Domain.ArxivId (arxivIdText)
 import Citadel.Domain.Paper (StoredPaper (..))
 import Citadel.Web.Controls (readingControl)
+import Citadel.Web.Links (paperUrl, pdfUrl)
 import Data.Foldable (for_)
 import Data.Maybe (isJust)
 import Data.Text (Text)
@@ -24,7 +24,7 @@ paperCard detail onReadingList paper extra =
         for_ paper.venue $ span_ [class_ "text-xs text-slate-500 dark:text-slate-400"] . toHtml
       readingControl paper.paperId onReadingList
     h3_ [class_ "mb-1 text-[15px] font-semibold"] $
-      a_ [href_ ("https://arxiv.org/abs/" <> arxivIdText paper.arxivId), target_ "_blank", rel_ "noopener noreferrer", class_ "text-blue-600 hover:underline dark:text-blue-400"] (toHtml paper.title)
+      maybe (toHtml paper.title) (\url -> a_ [href_ url, target_ "_blank", rel_ "noopener noreferrer", class_ "text-blue-600 hover:underline dark:text-blue-400"] (toHtml paper.title)) (paperUrl paper.ids)
     div_ [class_ "mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400"] $ do
       span_ (toHtml (authorsLabel paper.authors))
       span_ (toHtml (formatTime defaultTimeLocale "%d.%m.%Y" paper.publishedOn))
@@ -37,8 +37,9 @@ paperCard detail onReadingList paper extra =
     case detail of
       FullAbstract -> do
         p_ [class_ "text-sm text-slate-700 dark:text-slate-300"] (toHtml paper.abstract)
-        p_ [class_ "mt-2"] $
-          a_ [href_ ("https://arxiv.org/pdf/" <> arxivIdText paper.arxivId), target_ "_blank", rel_ "noopener noreferrer", class_ "text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"] "Open PDF"
+        for_ (pdfUrl paper.ids) $ \url ->
+          p_ [class_ "mt-2"] $
+            a_ [href_ url, target_ "_blank", rel_ "noopener noreferrer", class_ "text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"] "Open PDF"
       Summary -> do
         input_ [type_ "checkbox", id_ toggleId, class_ "peer sr-only"]
         p_ [class_ "line-clamp-3 text-sm text-slate-700 peer-checked:line-clamp-none dark:text-slate-300"] (toHtml paper.abstract)

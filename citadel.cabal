@@ -33,6 +33,7 @@ library
     Citadel.Db.ReadingList
     Citadel.Db.Topics
     Citadel.Db.Weights
+    Citadel.Domain.AclId
     Citadel.Domain.ArxivId
     Citadel.Domain.Paper
     Citadel.Domain.Scoring
@@ -46,6 +47,7 @@ library
     Citadel.Web.Api
     Citadel.Web.Controls
     Citadel.Web.Html
+    Citadel.Web.Links
     Citadel.Web.ListQuery
     Citadel.Web.Pages.Papers
     Citadel.Web.Pages.ReadingList

@@ -9,7 +9,6 @@ module Citadel.Sources.SemanticScholar
   )
 where
 
-import Citadel.Domain.ArxivId (ArxivId, arxivIdText)
 import Citadel.Domain.Paper (Citations (..), Enrichment (..))
 import Citadel.Sources.Http (send)
 import Citadel.Telemetry (traced)
@@ -40,18 +39,19 @@ newClient manager apiKey = Client manager apiKey <$> newMVar 0
 batchLimit :: Int
 batchLimit = 500
 
-fetchEnrichments :: Client -> [ArxivId] -> IO [Maybe Enrichment]
+fetchEnrichments :: Client -> [Text] -> IO [Maybe Enrichment]
 fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,tldr,venue,citationCount,embedding.specter_v2,authors.hIndex" parseEnrichments
 
-fetchCitations :: Client -> [ArxivId] -> IO [Maybe Citations]
+fetchCitations :: Client -> [Text] -> IO [Maybe Citations]
 fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue,authors.hIndex" parseCitations
 
--- Results come back in request order, with null for papers S2 doesn't know (yet).
-batch :: Client -> Text -> (LBS.ByteString -> Either Text [Maybe a]) -> [ArxivId] -> IO [Maybe a]
+-- Papers are referenced as S2 understands them (ARXIV:…, ACL:…, CorpusId:…). Results
+-- come back in request order, with null for papers S2 doesn't know (yet).
+batch :: Client -> Text -> (LBS.ByteString -> Either Text [Maybe a]) -> [Text] -> IO [Maybe a]
 batch _ _ _ [] = pure []
-batch client fields parse ids = do
+batch client fields parse refs = do
   request <- parseRequest (Text.unpack ("https://api.semanticscholar.org/graph/v1/paper/batch?fields=" <> fields))
-  let payload = object ["ids" .= map (("ARXIV:" <>) . arxivIdText) ids]
+  let payload = object ["ids" .= refs]
   body <-
     throttled client $
       send

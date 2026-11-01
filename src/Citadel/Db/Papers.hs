@@ -16,13 +16,13 @@ module Citadel.Db.Papers
   )
 where
 
+import Citadel.Domain.AclId (parseAclId)
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (ArxivPaper (..), Citations (..), Enrichment (..), StoredPaper (..), weightedHIndex)
+import Citadel.Domain.Paper (ArxivPaper (..), Citations (..), Enrichment (..), PaperIds (..), StoredPaper (..), weightedHIndex)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
-import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
@@ -88,23 +88,23 @@ countUnenriched :: Session Int64
 countUnenriched =
   Session.statement () [singletonStatement| select count(*) :: int8 from papers where enriched_at is null |]
 
-unenrichedAfter :: Int64 -> Int32 -> Session [(Int64, ArxivId)]
+unenrichedAfter :: Int64 -> Int32 -> Session [(Int64, PaperIds)]
 unenrichedAfter after limit = do
   rows <-
     Session.statement
       (after, limit)
       [vectorStatement|
-        select id :: int8, arxiv_id :: text from papers
+        select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers
         where enriched_at is null and id > $1 :: int8
         order by id limit $2 :: int4
       |]
-  pure [(paperId, arxivId) | (paperId, raw) <- toList rows, Just arxivId <- [parseArxivId raw]]
+  pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
 
 -- Ranking needs the embedding, so a paper without one stays pending and is looked up again.
-saveEnrichments :: [(ArxivId, Enrichment)] -> Session ()
+saveEnrichments :: [(Int64, Enrichment)] -> Session ()
 saveEnrichments batch =
   Session.statement
-    ( Vector.fromList (map (arxivIdText . fst) batch),
+    ( Vector.fromList (map fst batch),
       Vector.fromList (map ((.corpusId) . snd) batch),
       Vector.fromList (map ((.tldr) . snd) batch),
       Vector.fromList (map ((.venue) . snd) batch),
@@ -123,9 +123,9 @@ saveEnrichments batch =
           author_h_indexes = batch.author_h_indexes :: int4[],
           author_reputation = batch.author_reputation,
           enriched_at = case when batch.embedding is null then null else now() end
-      from unnest($1 :: text[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[], $7 :: text[], $8 :: float8[])
-        as batch (arxiv_id, corpus_id, tldr, venue, citation_count, embedding, author_h_indexes, author_reputation)
-      where papers.arxiv_id = batch.arxiv_id
+      from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[], $7 :: text[], $8 :: float8[])
+        as batch (id, corpus_id, tldr, venue, citation_count, embedding, author_h_indexes, author_reputation)
+      where papers.id = batch.id
     |]
 
 countDueForRefresh :: Session Int64
@@ -137,26 +137,26 @@ countDueForRefresh =
       where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
     |]
 
-dueForRefresh :: Int64 -> Int32 -> Session [(Int64, ArxivId)]
+dueForRefresh :: Int64 -> Int32 -> Session [(Int64, PaperIds)]
 dueForRefresh after limit = do
   rows <-
     Session.statement
       (after, limit)
       [vectorStatement|
-        select id :: int8, arxiv_id :: text from papers
+        select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers
         where enriched_at is not null
           and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
           and id > $1 :: int8
         order by id limit $2 :: int4
       |]
-  pure [(paperId, arxivId) | (paperId, raw) <- toList rows, Just arxivId <- [parseArxivId raw]]
+  pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
 
 -- Papers S2 no longer returns keep their values but still count as refreshed, so
 -- they aren't asked for again on every run.
-saveCitations :: [(ArxivId, Maybe Citations)] -> Session ()
+saveCitations :: [(Int64, Maybe Citations)] -> Session ()
 saveCitations batch =
   Session.statement
-    ( Vector.fromList (map (arxivIdText . fst) batch),
+    ( Vector.fromList (map fst batch),
       Vector.fromList (map (fmap (.citationCount) . snd) batch),
       Vector.fromList (map ((>>= (.venue)) . snd) batch),
       Vector.fromList (map (fmap (intArrayLiteral . (.authorHIndexes)) . snd) batch),
@@ -169,9 +169,9 @@ saveCitations batch =
           author_h_indexes = coalesce(batch.author_h_indexes :: int4[], papers.author_h_indexes),
           author_reputation = coalesce(batch.author_reputation, papers.author_reputation),
           refreshed_at = now()
-      from unnest($1 :: text[], $2 :: int4?[], $3 :: text?[], $4 :: text?[], $5 :: float8?[])
-        as batch (arxiv_id, citation_count, venue, author_h_indexes, author_reputation)
-      where papers.arxiv_id = batch.arxiv_id
+      from unnest($1 :: int8[], $2 :: int4?[], $3 :: text?[], $4 :: text?[], $5 :: float8?[])
+        as batch (id, citation_count, venue, author_h_indexes, author_reputation)
+      where papers.id = batch.id
     |]
 
 -- Signals are loaded for every paper: scores are scaled against the whole collection,
@@ -222,17 +222,20 @@ papersByIds ids = do
     Session.statement
       (Vector.fromList ids)
       [vectorStatement|
-        select p.id :: int8, p.arxiv_id :: text, p.title :: text, p.abstract :: text, p.authors :: text[],
+        select p.id :: int8, p.arxiv_id :: text?, p.acl_id :: text?, p.s2_corpus_id :: int8?,
+               p.title :: text, p.abstract :: text, p.authors :: text[],
                p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?, p.published_on :: date,
                coalesce(p.author_h_indexes, '{}') :: int4?[]
         from papers p where p.id = any ($1 :: int8[])
       |]
-  pure (mapMaybe storedPaper (toList rows))
+  pure (map storedPaper (toList rows))
 
-storedPaper :: (Int64, Text, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day, Vector (Maybe Int32)) -> Maybe StoredPaper
-storedPaper (paperId, rawArxivId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn, hIndexes) = do
-  arxivId <- parseArxivId rawArxivId
-  pure StoredPaper {paperId, arxivId, title, abstract, authors = toList authors, comment, venue, tldr, citationCount, publishedOn, authorHIndexes = toList hIndexes}
+storedPaper :: (Int64, Maybe Text, Maybe Text, Maybe Int64, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day, Vector (Maybe Int32)) -> StoredPaper
+storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn, hIndexes) =
+  StoredPaper {paperId, ids = paperIds arxivId aclId corpusId, title, abstract, authors = toList authors, comment, venue, tldr, citationCount, publishedOn, authorHIndexes = toList hIndexes}
+
+paperIds :: Maybe Text -> Maybe Text -> Maybe Int64 -> PaperIds
+paperIds arxivId aclId corpusId = PaperIds {arxivId = arxivId >>= parseArxivId, aclId = aclId >>= parseAclId, corpusId}
 
 intArrayLiteral :: [Maybe Int32] -> Text
 intArrayLiteral values = "{" <> Text.intercalate "," (map (maybe "NULL" (Text.pack . show)) values) <> "}"

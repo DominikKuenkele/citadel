@@ -1,5 +1,7 @@
 module Citadel.Domain.Paper
   ( ArxivPaper (..),
+    PaperIds (..),
+    semanticScholarRef,
     Enrichment (..),
     Citations (..),
     StoredPaper (..),
@@ -7,9 +9,11 @@ module Citadel.Domain.Paper
   )
 where
 
-import Citadel.Domain.ArxivId (ArxivId)
+import Citadel.Domain.AclId (AclId, aclIdText)
+import Citadel.Domain.ArxivId (ArxivId, arxivIdText)
 import Data.Int (Int32, Int64)
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Time (Day)
 
 data ArxivPaper = ArxivPaper
@@ -21,6 +25,23 @@ data ArxivPaper = ArxivPaper
     publishedOn :: Day
   }
   deriving stock (Eq, Show)
+
+-- Every paper has at least one of these; a paper on arXiv and in the Anthology has both.
+data PaperIds = PaperIds
+  { arxivId :: Maybe ArxivId,
+    aclId :: Maybe AclId,
+    corpusId :: Maybe Int64
+  }
+  deriving stock (Eq, Show)
+
+-- Semantic Scholar resolves all three; the source ids come first because the corpus id
+-- is only known after a first lookup.
+semanticScholarRef :: PaperIds -> Maybe Text
+semanticScholarRef ids
+  | Just a <- ids.arxivId = Just ("ARXIV:" <> arxivIdText a)
+  | Just a <- ids.aclId = Just ("ACL:" <> aclIdText a)
+  | Just c <- ids.corpusId = Just ("CorpusId:" <> Text.pack (show c))
+  | otherwise = Nothing
 
 data Enrichment = Enrichment
   { corpusId :: Int64,
@@ -42,7 +63,7 @@ data Citations = Citations
 
 data StoredPaper = StoredPaper
   { paperId :: Int64,
-    arxivId :: ArxivId,
+    ids :: PaperIds,
     title :: Text,
     abstract :: Text,
     authors :: [Text],
