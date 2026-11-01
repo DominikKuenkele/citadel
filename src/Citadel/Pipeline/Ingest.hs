@@ -4,6 +4,7 @@ import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
+import Citadel.Pipeline.Venues (harvestVenues)
 import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
 import Citadel.Sources.Arxiv (Page (..))
@@ -34,6 +35,7 @@ ingestHourly = forever $ do
     today <- utctDay <$> liftIO getCurrentTime
     harvest (Just (addDays (-3) today))
     syncAnthology
+    harvestVenues
     enrichPending
     refreshCitations
   for_ (either Just (const Nothing) result) $ \err ->

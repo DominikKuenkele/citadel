@@ -4,28 +4,38 @@ module Citadel.Sources.SemanticScholar
     batchLimit,
     fetchEnrichments,
     fetchCitations,
+    VenuePage (..),
+    searchVenue,
+    alternateVenueNames,
+    parseVenuePage,
     parseEnrichments,
     parseCitations,
   )
 where
 
-import Citadel.Domain.Paper (Citations (..), Enrichment (..))
+import Citadel.Domain.AclId (parseAclId)
+import Citadel.Domain.ArxivId (parseArxivId)
+import Citadel.Domain.Paper (Citations (..), DatePrecision (..), Enrichment (..), VenuePaper (..))
 import Citadel.Sources.Http (send)
 import Citadel.Telemetry (traced)
+import Control.Applicative ((<|>))
 import Control.Concurrent (MVar, modifyMVar, newMVar, threadDelay)
 import Control.Exception (throwIO)
-import Control.Monad (join, when)
+import Control.Monad (join, mfilter, when)
 import Data.Aeson (Value, object, withObject, (.!=), (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Int (Int32)
+import Data.Maybe (catMaybes, fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (encodeUtf8)
+import Data.Time (fromGregorian)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
 import GHC.Clock (getMonotonicTime)
-import Network.HTTP.Client (Manager, RequestBody (..), method, parseRequest, requestBody, requestHeaders)
+import Network.HTTP.Client (Manager, RequestBody (..), method, parseRequest, requestBody, requestHeaders, setQueryString)
 
 data Client = Client
   { manager :: Manager,
@@ -44,6 +54,72 @@ fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpu
 
 fetchCitations :: Client -> [Text] -> IO [Maybe Citations]
 fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue,authors.hIndex" parseCitations
+
+data VenuePage = VenuePage
+  { total :: Int,
+    papers :: [Maybe VenuePaper],
+    token :: Maybe Text
+  }
+
+-- One page (up to 1000 papers) of a venue's papers, optionally only from a year on;
+-- pass the previous page's token to continue.
+searchVenue :: Client -> Text -> Maybe Integer -> Maybe Text -> IO VenuePage
+searchVenue client query sinceYear token = traced "semantic_scholar.venue_search" $ do
+  let params =
+        [("venue", Just query), ("fields", Just "externalIds,title,abstract,authors,year,publicationDate,venue")]
+          <> [("year", Just (Text.pack (show y) <> "-")) | Just y <- [sinceYear]]
+          <> [("token", Just t) | Just t <- [token]]
+  request <- parseRequest "https://api.semanticscholar.org/graph/v1/paper/search/bulk"
+  body <-
+    throttled client $
+      send client.manager (setQueryString [(encodeUtf8 k, encodeUtf8 <$> v) | (k, v) <- params] request) {requestHeaders = [("x-api-key", encodeUtf8 client.apiKey)]}
+  either (throwIO . userError . Text.unpack) pure (parseVenuePage body)
+
+-- The venue's other names, looked up through one of its papers.
+alternateVenueNames :: Client -> Text -> IO [Text]
+alternateVenueNames client ref =
+  traced "semantic_scholar.venue_names" $
+    concat . catMaybes <$> batch client "publicationVenue" (decodeBatch alternates) [ref]
+  where
+    alternates = withObject "paper" $ \paper -> do
+      venue <- paper .:? "publicationVenue"
+      maybe (pure []) (withObject "venue" (\v -> v .:? "alternate_names" .!= [])) venue
+
+parseVenuePage :: LBS.ByteString -> Either Text VenuePage
+parseVenuePage body = first Text.pack $ do
+  value <- Aeson.eitherDecode body
+  flip parseEither value $ withObject "page" $ \page -> do
+    total <- page .: "total"
+    token <- page .:? "token"
+    papers <- page .:? "data" .!= [] >>= traverse (\p -> (Just <$> venuePaper p) <|> pure Nothing)
+    pure VenuePage {total, papers, token}
+
+-- Papers without a year can't be placed in time, so they are skipped like unreadable ones.
+venuePaper :: Value -> Parser VenuePaper
+venuePaper = withObject "paper" $ \paper -> do
+  ids <- paper .: "externalIds"
+  corpusId <- ids .: "CorpusId"
+  arxivId <- (>>= parseArxivId) <$> ids .:? "ArXiv"
+  aclId <- (>>= parseAclId) <$> ids .:? "ACL"
+  title <- paper .: "title"
+  abstract <- paper .:? "abstract"
+  authors <- paper .:? "authors" .!= [] >>= traverse (withObject "author" (.: "name"))
+  venue <- paper .: "venue"
+  year <- paper .: "year"
+  date <- paper .:? "publicationDate"
+  let day = date >>= iso8601ParseM . Text.unpack
+  pure
+    VenuePaper
+      { corpusId,
+        arxivId,
+        aclId,
+        title,
+        abstract = mfilter (not . Text.null) abstract,
+        authors,
+        venue,
+        publishedOn = fromMaybe (fromGregorian year 1 1) day,
+        precision = maybe YearPrecision (const DayPrecision) day
+      }
 
 -- Papers are referenced as S2 understands them (ARXIV:…, ACL:…, CorpusId:…). Results
 -- come back in request order, with null for papers S2 doesn't know (yet).

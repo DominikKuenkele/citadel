@@ -5,6 +5,7 @@ module Citadel.Db.Papers
     stats,
     insertPapers,
     insertAnthologyPapers,
+    insertVenuePapers,
     mergeDuplicates,
     sourceCheck,
     saveSourceCheck,
@@ -22,7 +23,7 @@ where
 
 import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Enrichment (..), PaperIds (..), StoredPaper (..), weightedHIndex)
+import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Enrichment (..), PaperIds (..), StoredPaper (..), VenuePaper (..), weightedHIndex)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Data.Foldable (toList)
@@ -98,6 +99,33 @@ insertAnthologyPapers batch =
       from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[], $7 :: text[])
         as batch (acl_id, title, abstract, authors, venue, published_on, date_precision)
       on conflict (acl_id) do nothing
+    |]
+
+-- Matched against everything stored: a paper is new only if neither its corpus id nor
+-- its arXiv or Anthology id is known, so venue papers never duplicate imported ones.
+insertVenuePapers :: [VenuePaper] -> Session Int64
+insertVenuePapers batch =
+  Session.statement
+    ( Vector.fromList (map (.corpusId) batch),
+      Vector.fromList (map (fmap arxivIdText . (.arxivId)) batch),
+      Vector.fromList (map (fmap aclIdText . (.aclId)) batch),
+      Vector.fromList (map (.title) batch),
+      Vector.fromList (map (fromMaybe "" . (.abstract)) batch),
+      Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
+      Vector.fromList (map (.venue) batch),
+      Vector.fromList (map (.publishedOn) batch),
+      Vector.fromList (map (precisionText . (.precision)) batch)
+    )
+    [rowsAffectedStatement|
+      insert into papers (s2_corpus_id, arxiv_id, acl_id, title, abstract, authors, venue, s2_venue, published_on, date_precision)
+      select corpus_id, arxiv_id, acl_id, title, abstract, string_to_array(authors, chr(31)), venue, venue, published_on, date_precision
+      from unnest($1 :: int8[], $2 :: text?[], $3 :: text?[], $4 :: text[], $5 :: text[], $6 :: text[], $7 :: text[], $8 :: date[], $9 :: text[])
+        as batch (corpus_id, arxiv_id, acl_id, title, abstract, authors, venue, published_on, date_precision)
+      where not exists (
+        select 1 from papers p
+        where p.s2_corpus_id = batch.corpus_id or p.arxiv_id = batch.arxiv_id or p.acl_id = batch.acl_id
+      )
+      on conflict do nothing
     |]
 
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
@@ -215,6 +243,7 @@ saveEnrichments batch =
       set s2_corpus_id = batch.corpus_id,
           tldr = batch.tldr,
           venue = coalesce(papers.venue, batch.venue),
+          s2_venue = batch.venue,
           citation_count = batch.citation_count,
           embedding = batch.embedding :: vector,
           author_h_indexes = batch.author_h_indexes :: int4[],
@@ -263,6 +292,7 @@ saveCitations batch =
       update papers
       set citation_count = coalesce(batch.citation_count, papers.citation_count),
           venue = coalesce(papers.venue, batch.venue),
+          s2_venue = coalesce(batch.venue, papers.s2_venue),
           author_h_indexes = coalesce(batch.author_h_indexes :: int4[], papers.author_h_indexes),
           author_reputation = coalesce(batch.author_reputation, papers.author_reputation),
           refreshed_at = now()

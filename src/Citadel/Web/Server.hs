@@ -5,19 +5,21 @@ import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.ReadingList qualified as ReadingList
 import Citadel.Db.Topics qualified as Topics
+import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.ArxivId (parseArxivId)
 import Citadel.Domain.Paper (StoredPaper (..))
 import Citadel.Domain.Scoring (Scored (..), Selection (..), Signals (..), Weights (..), score, selects, sortScored)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Pipeline.Topics qualified as Pipeline
+import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Routes (..), SeedForm (..), TopicForm (..), WeightsForm (..))
+import Citadel.Web.Api (Routes (..), SeedForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (readingControl, seedControls)
 import Citadel.Web.ListQuery (ListQuery (..), pageSize, parseListQuery)
 import Citadel.Web.Pages.Papers (papersPage)
 import Citadel.Web.Pages.ReadingList (readingListPage)
-import Citadel.Web.Pages.Settings (settingsPage, weightsForm)
+import Citadel.Web.Pages.Settings (settingsPage, venuesSection, weightsForm)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
 import Control.Monad.IO.Class (liftIO)
 import Data.Int (Int64)
@@ -93,7 +95,7 @@ server =
         pure (readingControl paperId False),
       settings = do
         setHttpRoute "/settings"
-        settingsPage <$> runDb Weights.loadWeights,
+        settingsPage <$> runDb Weights.loadWeights <*> runDb Venues.overview,
       saveSettings = \form -> do
         setHttpRoute "/settings"
         let weights = Weights {topic = max 0 form.topic, recency = max 0 form.recency, citations = max 0 form.citations, authors = max 0 form.authors}
@@ -101,6 +103,18 @@ server =
         pure (weightsForm True weights),
       -- The URLs carry no version, so a long max-age would keep old CSS after a
       -- deploy; max-age=0 makes browsers revalidate via ETag and mostly get a 304.
+      includeVenue = \form -> do
+        setHttpRoute "/settings/venues/include"
+        result <- Pipeline.Venues.includeVenue form.name
+        venuesSection (either Just (const Nothing) result) <$> runDb Venues.overview,
+      excludeVenue = \form -> do
+        setHttpRoute "/settings/venues/exclude"
+        runDb (Venues.exclude form.name)
+        venuesSection Nothing <$> runDb Venues.overview,
+      addVenue = \form -> do
+        setHttpRoute "/settings/venues/add"
+        result <- Pipeline.Venues.addVenue form.name
+        venuesSection (Just (either id id result)) <$> runDb Venues.overview,
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
 

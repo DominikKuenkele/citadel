@@ -1,0 +1,169 @@
+{
+  "total": 1147,
+  "token": "NEXT",
+  "data": [
+    {
+      "paperId": "00053500cbbc1a0356bd4a93586a87d0f844e20d",
+      "externalIds": {
+        "ArXiv": "2505.19437",
+        "DBLP": "conf/interspeech/SunTZ00Z0HXHQ25",
+        "DOI": "10.48550/arXiv.2505.19437",
+        "CorpusId": 278905343
+      },
+      "title": "RA-CLAP: Relation-Augmented Emotional Speaking Style Contrastive Language-Audio Pretraining For Speech Retrieval",
+      "venue": "Interspeech",
+      "year": 2025,
+      "openAccessPdf": {
+        "url": "",
+        "status": null,
+        "license": null,
+        "disclaimer": "Notice: Paper or abstract available at https://arxiv.org/abs/2505.19437, which is subject to the license by the author or copyright owner provided with this content. Please go to the source to verify the license and copyright information for your use."
+      },
+      "publicationDate": "2025-05-26",
+      "authors": [
+        {
+          "authorId": "2275584632",
+          "name": "Hao-Qin Sun"
+        },
+        {
+          "authorId": "2154070011",
+          "name": "Jing-Guang Tian"
+        },
+        {
+          "authorId": "2275780366",
+          "name": "Jiaming Zhou"
+        },
+        {
+          "authorId": "2307437437",
+          "name": "Hui Wang"
+        },
+        {
+          "authorId": "2321839127",
+          "name": "Jiabei He"
+        },
+        {
+          "authorId": "2275765829",
+          "name": "Shi-Wan Zhao"
+        },
+        {
+          "authorId": "2312275873",
+          "name": "Xiang-Yu Kong"
+        },
+        {
+          "authorId": "2362713697",
+          "name": "Desheng Hu"
+        },
+        {
+          "authorId": "1884242027",
+          "name": "Xinkang Xu"
+        },
+        {
+          "authorId": "2257380357",
+          "name": "Xinhui Hu"
+        },
+        {
+          "authorId": "2275736194",
+          "name": "Yong Qin"
+        }
+      ],
+      "abstract": "The Contrastive Language-Audio Pretraining (CLAP) model has demonstrated excellent performance in general audio description-related tasks, such as audio retrieval. However, in the emerging field of emotional speaking style description (ESSD), cross-modal contrastive pretraining remains largely unexplored. In this paper, we propose a novel speech retrieval task called emotional speaking style retrieval (ESSR), and ESS-CLAP, an emotional speaking style CLAP model tailored for learning relationship between speech and natural language descriptions. In addition, we further propose relation-augmented CLAP (RA-CLAP) to address the limitation of traditional methods that assume a strict binary relationship between caption and audio. The model leverages self-distillation to learn the potential local matching relationships between speech and descriptions, thereby enhancing generalization ability. The experimental results validate the effectiveness of RA-CLAP, providing valuable reference in ESSD."
+    },
+    {
+      "paperId": "0012c019e1e435d62048eb1578227ab9e2714d01",
+      "externalIds": {
+        "DBLP": "conf/interspeech/0030MCPJM25",
+        "DOI": "10.21437/interspeech.2025-1865",
+        "CorpusId": 281387130
+      },
+      "title": "Disentangling Speaker and Content in Pre-trained Speech Models with Latent Diffusion for Robust Speaker Verification",
+      "venue": "Interspeech",
+      "year": 2025,
+      "openAccessPdf": {
+        "url": "",
+        "status": "CLOSED",
+        "license": null,
+        "disclaimer": "Notice: Paper or abstract available at https://api.unpaywall.org/v2/10.21437/interspeech.2025-1865?email=<INSERT_YOUR_EMAIL> or https://doi.org/10.21437/interspeech.2025-1865, which is subject to the license by the author or copyright owner provided with this content. Please go to the source to verify the license and copyright information for your use."
+      },
+      "publicationDate": "2025-08-17",
+      "authors": [
+        {
+          "authorId": "2292179332",
+          "name": "Zhe Li"
+        },
+        {
+          "authorId": "2337011681",
+          "name": "Man-Wai Mak"
+        },
+        {
+          "authorId": "2319360732",
+          "name": "Jen-Tzung Chien"
+        },
+        {
+          "authorId": "3173667",
+          "name": "Mert Pilanci"
+        },
+        {
+          "authorId": "2268432820",
+          "name": "Ze-Zhong Jin"
+        },
+        {
+          "authorId": "2249513972",
+          "name": "Helen M. Meng"
+        }
+      ],
+      "abstract": "Disentangled speech representation learning for speaker verification aims to separate spoken content and speaker timbre into distinct representations. However, existing variational autoen-coder (VAE)\u2013based methods for speech disentanglement rely on latent variables that lack semantic meaning, limiting their effectiveness for speaker verification. To address this limitation, we propose a diffusion-based method that disentangles and separates speaker features and speech content in the latent space. Building upon the VAE framework, we employ a speaker encoder to learn latent variables representing speaker features while using frame-specific latent variables to capture content. Unlike previous sequential VAE approaches, our method utilizes a conditional diffusion model in the latent space to derive speaker-aware representations. Experiments on the Vox-Celeb datasets demonstrate that our method effectively isolates speaker features from speech content using pre-trained speech representations."
+    },
+    {
+      "paperId": "0b1a07b5d74c8ce98bd11583bf3c222039a679fd",
+      "externalIds": {
+        "DBLP": "conf/interspeech/PallalaCPPRERA25",
+        "CorpusId": 282040607
+      },
+      "title": "TargetVoice: Single Channel Low-Latency Target Speaker Extraction",
+      "venue": "Interspeech",
+      "year": 2025,
+      "openAccessPdf": {
+        "url": "",
+        "status": null,
+        "license": null,
+        "disclaimer": "Notice: The following paper fields have been elided by the publisher: {'abstract'}. Paper or abstract available at https://www.isca-archive.org/interspeech_2025/pallala25_interspeech.html, which is subject to the license by the author or copyright owner provided with this content. Please go to the source to verify the license and copyright information for your use."
+      },
+      "publicationDate": null,
+      "authors": [
+        {
+          "authorId": "2385340563",
+          "name": "Arun Kumar Pallala"
+        },
+        {
+          "authorId": "2677788",
+          "name": "Nivedita Chennupati"
+        },
+        {
+          "authorId": "2385341881",
+          "name": "B. Padmanaban"
+        },
+        {
+          "authorId": "2385342579",
+          "name": "Rakesh Pogula"
+        },
+        {
+          "authorId": null,
+          "name": "Uma Subhashini Ravuri"
+        },
+        {
+          "authorId": "2385341902",
+          "name": "Naveen Ellanki"
+        },
+        {
+          "authorId": "34789806",
+          "name": "Harish Rajamani"
+        },
+        {
+          "authorId": "2397744094",
+          "name": "Naveen Ambati"
+        }
+      ],
+      "abstract": null
+    }
+  ]
+}

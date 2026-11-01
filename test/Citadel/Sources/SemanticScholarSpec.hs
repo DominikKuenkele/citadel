@@ -1,8 +1,11 @@
 module Citadel.Sources.SemanticScholarSpec (spec) where
 
-import Citadel.Domain.Paper (Citations (..), Enrichment (..))
-import Citadel.Sources.SemanticScholar (parseCitations, parseEnrichments)
+import Citadel.Domain.AclId (aclIdText)
+import Citadel.Domain.ArxivId (arxivIdText)
+import Citadel.Domain.Paper (Citations (..), DatePrecision (..), Enrichment (..), VenuePaper (..))
+import Citadel.Sources.SemanticScholar (VenuePage (..), parseCitations, parseEnrichments, parseVenuePage)
 import Data.ByteString.Lazy qualified as LBS
+import Data.Time (fromGregorian)
 import Test.Hspec
 
 spec :: Spec
@@ -21,3 +24,13 @@ spec = do
       results <- either (fail . show) pure . parseCitations =<< LBS.readFile "test/fixtures/s2-batch.json"
       map (fmap (\c -> (c.citationCount, c.venue, length c.authorHIndexes))) results
         `shouldBe` [Just (2, Nothing, 4), Just (11, Nothing, 8), Nothing]
+
+  describe "parseVenuePage" $
+    it "reads ids, dates and the continuation token of a venue search page" $ do
+      page <- either (fail . show) pure . parseVenuePage =<< LBS.readFile "test/fixtures/s2-bulk.json"
+      (page.total, page.token) `shouldBe` (1147, Just "NEXT")
+      map (fmap (\p -> (p.corpusId, arxivIdText <$> p.arxivId, aclIdText <$> p.aclId, p.publishedOn, p.precision, p.abstract == Nothing))) page.papers
+        `shouldBe` [ Just (278905343, Just "2505.19437", Nothing, fromGregorian 2025 5 26, DayPrecision, False),
+                     Just (281387130, Nothing, Nothing, fromGregorian 2025 8 17, DayPrecision, False),
+                     Just (282040607, Nothing, Nothing, fromGregorian 2025 1 1, YearPrecision, True)
+                   ]

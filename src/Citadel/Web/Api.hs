@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..)) where
+module Citadel.Web.Api (Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..), VenueForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
@@ -38,6 +38,9 @@ data Routes mode = Routes
     unreadLater :: mode :- "reading-list" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
     settings :: mode :- "settings" :> Get '[HTML] (Html ()),
     saveSettings :: mode :- "settings" :> ReqBody '[FormUrlEncoded] WeightsForm :> Post '[HTML] (Html ()),
+    includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
+    excludeVenue :: mode :- "settings" :> "venues" :> "exclude" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
+    addVenue :: mode :- "settings" :> "venues" :> "add" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
     static :: mode :- "static" :> Raw
   }
   deriving stock (Generic)
@@ -56,3 +59,8 @@ data WeightsForm = WeightsForm {topic :: Double, recency :: Double, citations ::
   deriving stock (Generic)
 
 instance FromForm WeightsForm
+
+newtype VenueForm = VenueForm {name :: Text}
+  deriving stock (Generic)
+
+instance FromForm VenueForm

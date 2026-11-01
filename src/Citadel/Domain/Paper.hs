@@ -1,6 +1,7 @@
 module Citadel.Domain.Paper
   ( ArxivPaper (..),
     AnthologyPaper (..),
+    VenuePaper (..),
     DatePrecision (..),
     PaperIds (..),
     semanticScholarRef,
@@ -39,6 +40,21 @@ data AnthologyPaper = AnthologyPaper
     abstract :: Maybe Text,
     authors :: [Text],
     venue :: Maybe Text,
+    publishedOn :: Day,
+    precision :: DatePrecision
+  }
+  deriving stock (Eq, Show)
+
+-- A paper found through Semantic Scholar's venue search; it may also be on arXiv or in
+-- the Anthology, which is how it is matched against papers already stored.
+data VenuePaper = VenuePaper
+  { corpusId :: Int64,
+    arxivId :: Maybe ArxivId,
+    aclId :: Maybe AclId,
+    title :: Text,
+    abstract :: Maybe Text,
+    authors :: [Text],
+    venue :: Text,
     publishedOn :: Day,
     precision :: DatePrecision
   }
