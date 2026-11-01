@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..), VenueForm (..)) where
+module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), WeightsForm (..), VenueForm (..), TierForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
@@ -39,6 +39,8 @@ data Routes mode = Routes
     includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
     excludeVenue :: mode :- "settings" :> "venues" :> "exclude" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
     addVenue :: mode :- "settings" :> "venues" :> "add" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
+    tiers :: mode :- "settings" :> "tiers" :> QueryParam "q" Text :> Get '[HTML] (Html ()),
+    setTier :: mode :- "settings" :> "tiers" :> ReqBody '[FormUrlEncoded] TierForm :> Post '[HTML] (Html ()),
     static :: mode :- "static" :> Raw
   }
   deriving stock (Generic)
@@ -61,7 +63,7 @@ newtype SeedForm = SeedForm {arxivId :: Text}
 
 instance FromForm SeedForm
 
-data WeightsForm = WeightsForm {topic :: Double, recency :: Double, citations :: Double, authors :: Double}
+data WeightsForm = WeightsForm {topic :: Double, recency :: Double, citations :: Double, authors :: Double, venue :: Double}
   deriving stock (Generic)
 
 instance FromForm WeightsForm
@@ -70,3 +72,9 @@ newtype VenueForm = VenueForm {name :: Text}
   deriving stock (Generic)
 
 instance FromForm VenueForm
+
+-- An empty tier leaves the venue to the default rating.
+data TierForm = TierForm {venue :: Text, tier :: Text}
+  deriving stock (Generic)
+
+instance FromForm TierForm

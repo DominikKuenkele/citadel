@@ -2,6 +2,7 @@ module Citadel.Web.PaperList (filterForm, scoreBar, pagination, emptyState) wher
 
 import Citadel.Domain.Scoring (Component (..), Scored (..), SortBy (..))
 import Citadel.Domain.Topic (Topic (..))
+import Citadel.Domain.Venue (tierLabel)
 import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget, inputClass)
 import Citadel.Web.ListQuery (ListQuery (..), listUrl, pageSize, sortName)
 import Control.Monad (when)
@@ -70,6 +71,7 @@ filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
       ByRecency -> "Recency"
       ByCitations -> "Citations"
       ByAuthors -> "Author reputation"
+      ByVenue -> "Venue tier"
 
 -- Each segment's width is the component's share of the weighted mean, so the bar
 -- adds up to the total score.
@@ -113,17 +115,20 @@ scoreBar scored hIndexes = details_ [class_ "group mt-2"] $ do
       "recency" -> "Recency"
       "citations" -> "Citations"
       "authors" -> "Author rep."
+      "venue" -> "Venue"
       other -> other
     colour = \case
       "topic" -> "#8b5cf6"
       "recency" -> "#0ea5e9"
       "citations" -> "#f59e0b"
       "authors" -> "#ec4899"
+      "venue" -> "#10b981"
       _ -> "#64748b"
     rawLabel c = case c.name of
       "topic" -> "cosine " <> fixed 3 c.raw
       "recency" -> fixed 0 c.raw <> " days old"
       "authors" -> "h-index " <> fixed 1 c.raw <> authorPositions
+      "venue" -> tierLabel (toEnum (round c.raw))
       _ -> fixed 0 c.raw <> " citations"
 
 pagination :: Text -> ListQuery -> Int -> Html ()

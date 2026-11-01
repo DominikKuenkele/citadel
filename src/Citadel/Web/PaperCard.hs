@@ -2,10 +2,10 @@ module Citadel.Web.PaperCard (Detail (..), paperCard) where
 
 import Citadel.Domain.Paper (DatePrecision (..), StoredPaper (..))
 import Citadel.Domain.Scoring (Signals (..))
+import Citadel.Domain.Venue (Tier (..), ratedTier, tierLabel)
 import Citadel.Web.Controls (readingControl, starControl)
 import Citadel.Web.Links (paperUrl, pdfUrl)
 import Data.Foldable (for_)
-import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (defaultTimeLocale, formatTime)
@@ -21,7 +21,7 @@ paperCard detail signals paper extra =
   article_ [class_ "mb-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900"] $ do
     div_ [class_ "mb-1.5 flex flex-wrap items-center justify-between gap-2"] $ do
       div_ [class_ "min-w-0"] $ do
-        statusBadge
+        tierBadge
         for_ paper.venue $ span_ [class_ "text-xs text-slate-500 dark:text-slate-400"] . toHtml
       div_ [class_ "flex gap-1.5"] $ do
         starControl paper.paperId signals.starred
@@ -55,10 +55,14 @@ paperCard detail signals paper extra =
       MonthPrecision -> "%b %Y"
       YearPrecision -> "%Y"
     toggleId = "abstract-" <> Text.pack (show paper.paperId)
-    statusBadge
-      | isJust paper.venue = badge "bg-emerald-600" "Published"
-      | otherwise = badge "bg-slate-500" "Preprint"
-    badge colour label = span_ [class_ ("mr-2 rounded px-2 py-0.5 text-xs font-semibold text-white " <> colour)] label
+    tierBadge =
+      let tier = ratedTier signals.tier signals.inAnthology
+       in span_ [class_ ("mr-2 rounded px-2 py-0.5 text-xs font-semibold text-white " <> tierColour tier)] (toHtml (tierLabel tier))
+    tierColour = \case
+      Tier1 -> "bg-emerald-600"
+      Tier2 -> "bg-blue-600"
+      Workshop -> "bg-amber-600"
+      Preprint -> "bg-slate-500" :: Text
 
 authorsLabel :: [Text] -> Text
 authorsLabel authors

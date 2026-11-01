@@ -7,6 +7,7 @@ import Citadel.Db.ReadingList qualified as ReadingList
 import Citadel.Db.Stars qualified as Stars
 import Citadel.Db.Topics qualified as Topics
 import Citadel.Db.Users qualified as Users
+import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.ArxivId (parseArxivId)
@@ -14,17 +15,19 @@ import Citadel.Domain.Paper (StoredPaper (..))
 import Citadel.Domain.Scoring (Scored (..), Selection (..), Shelf (..), Signals (..), Weights (..), score, selects, sortScored)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.User (UserId)
+import Citadel.Domain.Venue (parseTier)
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Api, Routes (..), SeedForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
+import Citadel.Web.Api (Api, Routes (..), SeedForm (..), TierForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (readingControl, seedControls, starControl)
 import Citadel.Web.ListQuery (ListQuery (..), pageSize, parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfPath)
 import Citadel.Web.Pages.Papers (papersPage)
-import Citadel.Web.Pages.Settings (settingsPage, venuesSection, weightsForm)
+import Citadel.Web.Pages.Settings (settingsPage, tierRow, tierTable, venuesSection, weightsForm)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
 import Control.Applicative ((<|>))
+import Control.Monad (mfilter)
 import Control.Monad.Except (ExceptT (..))
 import Control.Monad.Reader (asks, liftIO)
 import Data.Int (Int64)
@@ -117,10 +120,10 @@ server subject username =
       settings = do
         setHttpRoute "/settings"
         user <- signedIn
-        settingsPage <$> runDb (Weights.loadWeights user) <*> runDb Venues.overview,
+        settingsPage <$> runDb (Weights.loadWeights user) <*> runDb (VenueTiers.tierRows Nothing) <*> runDb Venues.overview,
       saveSettings = \form -> do
         setHttpRoute "/settings"
-        let weights = Weights {topic = max 0 form.topic, recency = max 0 form.recency, citations = max 0 form.citations, authors = max 0 form.authors}
+        let weights = Weights {topic = max 0 form.topic, recency = max 0 form.recency, citations = max 0 form.citations, authors = max 0 form.authors, venue = max 0 form.venue}
         user <- signedIn
         runDb (Weights.saveWeights user weights)
         pure (weightsForm True weights),
@@ -138,6 +141,14 @@ server subject username =
         setHttpRoute "/settings/venues/add"
         result <- Pipeline.Venues.addVenue form.name
         venuesSection (Just (either id id result)) <$> runDb Venues.overview,
+      tiers = \search -> do
+        setHttpRoute "/settings/tiers"
+        tierTable <$> runDb (VenueTiers.tierRows (mfilter (not . Text.null) (Text.strip <$> search))),
+      setTier = \form -> do
+        setHttpRoute "/settings/tiers"
+        runDb (VenueTiers.setTier form.venue (parseTier form.tier))
+        rows <- runDb (VenueTiers.tierRows (Just form.venue))
+        pure (foldMap (tierRow True) [r | r <- rows, r.venue == form.venue]),
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where

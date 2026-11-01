@@ -1,8 +1,10 @@
-module Citadel.Web.Pages.Settings (settingsPage, weightsForm, venuesSection) where
+module Citadel.Web.Pages.Settings (settingsPage, weightsForm, venuesSection, tierTable, tierRow) where
 
+import Citadel.Db.VenueTiers (TierRow (..))
 import Citadel.Db.Venues (VenueRow (..))
 import Citadel.Domain.Scoring (Weights (..))
-import Citadel.Web.Html (Tab (..), buttonClass, cardClass, hxPost, hxSwap, hxTarget, inputClass, layout, mutedClass, pageHeader, primaryButtonClass, sectionLabel)
+import Citadel.Domain.Venue (Tier, ratedTier, tierLabel, tierText)
+import Citadel.Web.Html (Tab (..), buttonClass, cardClass, hxGet, hxPost, hxSwap, hxTarget, inputClass, layout, mutedClass, pageHeader, primaryButtonClass, sectionLabel)
 import Control.Monad (when)
 import Data.Foldable (for_)
 import Data.Text (Text)
@@ -12,12 +14,55 @@ import Lucid hiding (for_)
 import Lucid.Base (makeAttributes)
 import Numeric (showFFloat)
 
-settingsPage :: Weights -> [VenueRow] -> Html ()
-settingsPage weights venues = layout SettingsTab "Settings" $
+settingsPage :: Weights -> [TierRow] -> [VenueRow] -> Html ()
+settingsPage weights tiers venues = layout SettingsTab "Settings" $
   section_ [class_ "space-y-4"] $ do
-    pageHeader "Settings" "How the total score of a paper is put together, and which venues are imported."
+    pageHeader "Settings" "How the total score of a paper is put together, how venues are rated, and which venues are imported."
     weightsForm False weights
+    tiersSection tiers
     venuesSection Nothing venues
+
+-- Tiers are shared, like the venues: they rate the same papers for everyone.
+tiersSection :: [TierRow] -> Html ()
+tiersSection rows = div_ [class_ cardClass] $ do
+  sectionLabel "Venue tiers"
+  p_ [class_ ("mb-3 text-xs " <> mutedClass)] "Tier 1 scores 100%, tier 2 70%, workshops 40% and preprints 10%. A venue without a tier counts as a workshop if it is in the ACL Anthology and as a preprint otherwise. Anthology venues go by their id, so ACL includes its short papers and demos."
+  input_
+    [ type_ "search",
+      name_ "q",
+      placeholder_ "Filter venues, e.g. findings or Neural Information",
+      hxGet "/settings/tiers",
+      makeAttributes "hx-trigger" "input delay:350ms, search",
+      hxTarget "#tier-rows",
+      hxSwap "outerHTML",
+      class_ (inputClass <> " mb-3 w-full")
+    ]
+  tierTable rows
+
+tierTable :: [TierRow] -> Html ()
+tierTable rows =
+  table_ [id_ "tier-rows", class_ "w-full text-sm"] $ do
+    thead_ $ tr_ [class_ ("text-left text-xs " <> mutedClass)] $ do
+      th_ [class_ "py-1 font-medium"] "Venue"
+      th_ [class_ "py-1 text-right font-medium"] "Papers"
+      th_ [class_ "py-1 text-right font-medium"] "Tier"
+    tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $ for_ rows (tierRow False)
+
+tierRow :: Bool -> TierRow -> Html ()
+tierRow saved row = tr_ $ do
+  td_ [class_ "py-1.5 pr-2"] $ do
+    span_ [class_ "font-medium"] (toHtml row.venue)
+    for_ row.example $ \example ->
+      when (example /= row.venue) $ span_ [class_ ("ml-2 text-xs " <> mutedClass)] (toHtml (Text.take 80 example))
+  td_ [class_ "py-1.5 pr-2 text-right tabular-nums"] (toHtml (Text.pack (show row.papers)))
+  td_ [class_ "py-1.5 text-right"] $
+    form_ [hxPost "/settings/tiers", makeAttributes "hx-trigger" "change", hxTarget "closest tr", hxSwap "outerHTML", class_ "inline-flex items-center gap-2"] $ do
+      when saved $ span_ [class_ "text-xs text-emerald-600 dark:text-emerald-400"] "Saved"
+      input_ [type_ "hidden", name_ "venue", value_ row.venue]
+      select_ [name_ "tier", class_ (inputClass <> " px-2 py-1 text-xs")] $ do
+        option_ (value_ "" : [selected_ "selected" | row.tier == Nothing]) (toHtml ("Default (" <> tierLabel (ratedTier Nothing row.inAnthology) <> ")"))
+        for_ [minBound .. maxBound :: Tier] $ \tier ->
+          option_ (value_ (tierText tier) : [selected_ "selected" | row.tier == Just tier]) (toHtml (tierLabel tier))
 
 -- Venues come from the papers already stored, ranked by how many of them Semantic
 -- Scholar places there; ACL venues mostly arrive through the Anthology anyway.
@@ -67,6 +112,7 @@ weightsForm saved weights = form_ [hxPost "/settings", hxTarget "this", hxSwap "
   field "recency" "Recency" weights.recency
   field "citations" "Citations" weights.citations
   field "authors" "Author reputation" weights.authors
+  field "venue" "Venue tier" weights.venue
   div_ [class_ "mt-3 flex items-center justify-end gap-3"] $ do
     when saved $ span_ [class_ "text-sm text-emerald-600 dark:text-emerald-400"] "Saved"
     button_ [type_ "submit", class_ primaryButtonClass] "Save weights"

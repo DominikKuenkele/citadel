@@ -34,6 +34,7 @@ library
     Citadel.Db.Stars
     Citadel.Db.Topics
     Citadel.Db.Users
+    Citadel.Db.VenueTiers
     Citadel.Db.Venues
     Citadel.Db.Weights
     Citadel.Domain.AclId
@@ -43,6 +44,7 @@ library
     Citadel.Domain.Scoring
     Citadel.Domain.Topic
     Citadel.Domain.User
+    Citadel.Domain.Venue
     Citadel.Pipeline.Ingest
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues

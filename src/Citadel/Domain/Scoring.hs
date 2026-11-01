@@ -16,6 +16,7 @@ module Citadel.Domain.Scoring
 where
 
 import Citadel.Domain.Topic (Polarity (..))
+import Citadel.Domain.Venue (Tier, ratedTier, tierValue)
 import Data.Int (Int32, Int64)
 import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
@@ -40,6 +41,8 @@ data Signals = Signals
     verdict :: Maybe Polarity,
     onReadingList :: Bool,
     starred :: Bool,
+    tier :: Maybe Tier,
+    inAnthology :: Bool,
     textRank :: Maybe Double
   }
   deriving stock (Eq, Show)
@@ -48,14 +51,15 @@ data Weights = Weights
   { topic :: Double,
     recency :: Double,
     citations :: Double,
-    authors :: Double
+    authors :: Double,
+    venue :: Double
   }
   deriving stock (Eq, Show)
 
 defaultWeights :: Weights
-defaultWeights = Weights {topic = 0.6, recency = 0.3, citations = 0.1, authors = 0.1}
+defaultWeights = Weights {topic = 0.6, recency = 0.3, citations = 0.1, authors = 0.1, venue = 0.2}
 
--- `raw` is the underlying measure (cosine, age in days, citation count, weighted h-index) shown next
+-- `raw` is the underlying measure (cosine, age in days, citation count, weighted h-index, tier index) shown next
 -- to the normalized `value` in [0, 1] that enters the weighted total.
 data Component = Component
   { name :: Text,
@@ -75,7 +79,7 @@ data Scored = Scored
   }
   deriving stock (Eq, Show)
 
-data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations | ByAuthors
+data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations | ByAuthors | ByVenue
   deriving stock (Eq, Show, Enum, Bounded)
 
 data Shelf = ToRead | Starred
@@ -111,7 +115,7 @@ score today weights withTopic papers = map scoreOne papers
     bestReputation = maximum (0 : mapMaybe (.authorReputation) papers)
 
     scoreOne p =
-      let components = [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p, authorComponent p]
+      let components = [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p, authorComponent p, venueComponent p]
        in Scored
             { signals = p,
               components,
@@ -138,6 +142,10 @@ score today weights withTopic papers = map scoreOne papers
     authorComponent p =
       let reputation = fromMaybe 0 p.authorReputation
        in Component {name = "authors", raw = reputation, value = logShare reputation bestReputation, weight = weights.authors}
+
+    venueComponent p =
+      let tier = ratedTier p.tier p.inAnthology
+       in Component {name = "venue", raw = fromIntegral (fromEnum tier), value = tierValue tier, weight = weights.venue}
 
 logShare :: Double -> Double -> Double
 logShare x best = if best <= 0 then 0 else log (1 + x) / log (1 + best)
@@ -172,4 +180,5 @@ sortScored by = sortOn (Down . key)
       ByRecency -> component "recency" s
       ByCitations -> component "citations" s
       ByAuthors -> component "authors" s
+      ByVenue -> component "venue" s
     component name s = sum [c.value | c <- s.components, c.name == name]
