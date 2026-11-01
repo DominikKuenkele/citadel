@@ -1,5 +1,8 @@
 version: "3"
 
+# Not in git: S2_API_KEY=<Semantic Scholar API key>
+dotenv: [".env"]
+
 tasks:
   up:
     desc: Start the dev containers, apply migrations and run the server (http://localhost:8080)

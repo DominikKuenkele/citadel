@@ -21,8 +21,11 @@ Traces, logs and metrics: Grafana at http://localhost:3000.
 
 ## Configuration
 
+`task` reads variables from `.env` (not in git), which needs at least the Semantic Scholar key.
+
 | Variable                      | Default                                             |
 |-------------------------------|-----------------------------------------------------|
+| `S2_API_KEY`                  | required                                            |
 | `DATABASE_URL`                | `postgres://citadel:citadel@localhost:5432/citadel` |
 | `PORT`                        | `8080`                                              |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` (prod: `http://alloy:4318`) |

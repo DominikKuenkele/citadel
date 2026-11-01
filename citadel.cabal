@@ -8,7 +8,12 @@ build-type:      Simple
 
 common shared
   default-language:   GHC2024
-  default-extensions: OverloadedStrings
+  default-extensions:
+    DuplicateRecordFields
+    NamedFieldPuns
+    OverloadedRecordDot
+    OverloadedStrings
+
   ghc-options:
     -Wall -Wcompat -Widentities -Wincomplete-record-updates
     -Wincomplete-uni-patterns -Wmissing-deriving-strategies
@@ -26,6 +31,11 @@ library
     Citadel.Db
     Citadel.Db.Papers
     Citadel.Domain.ArxivId
+    Citadel.Domain.Paper
+    Citadel.Pipeline.Ingest
+    Citadel.Sources.Arxiv
+    Citadel.Sources.Http
+    Citadel.Sources.SemanticScholar
     Citadel.Telemetry
     Citadel.Web.Api
     Citadel.Web.Html
@@ -33,6 +43,9 @@ library
     Citadel.Web.Server
 
   build-depends:
+    , aeson
+    , bytestring
+    , containers
     , hasql                                 ^>=2.0
     , hasql-opentelemetry                   ^>=0.1
     , hasql-pool                            ^>=1.5
@@ -40,15 +53,21 @@ library
     , hs-opentelemetry-api                  ^>=1.0
     , hs-opentelemetry-instrumentation-wai  ^>=1.0
     , hs-opentelemetry-sdk                  ^>=1.0
+    , http-client
+    , http-client-tls
+    , http-types
     , lucid2
     , mtl
     , pqi-ffi                               ^>=1.0
     , servant
     , servant-server
     , text
-    , unliftio-core
+    , time
+    , unliftio
+    , vector
     , wai
     , warp
+    , xml-conduit
 
 executable citadel
   import:         shared
@@ -62,8 +81,14 @@ test-suite citadel-test
   type:               exitcode-stdio-1.0
   hs-source-dirs:     test
   main-is:            Main.hs
-  other-modules:      Citadel.Domain.ArxivIdSpec
+  other-modules:
+    Citadel.Domain.ArxivIdSpec
+    Citadel.Sources.ArxivSpec
+    Citadel.Sources.SemanticScholarSpec
+
   build-tool-depends: hspec-discover:hspec-discover
   build-depends:
+    , bytestring
     , citadel
     , hspec
+    , time

@@ -1,0 +1,105 @@
+[
+  {
+    "paperId": "278fe540b582cccfef955e6a7d5b45893c688443",
+    "corpusId": 288656271,
+    "title": "Position: Uncertainty Quantification in LLMs is Just Unsupervised Clustering",
+    "venue": "arXiv.org",
+    "citationCount": 2,
+    "openAccessPdf": {
+      "url": "",
+      "status": null,
+      "license": null,
+      "disclaimer": "Notice: Paper or abstract available at https://arxiv.org/abs/2605.19220, which is subject to the license by the author or copyright owner provided with this content. Please go to the source to verify the license and copyright information for your use."
+    },
+    "tldr": {
+      "model": "tldr@v2.0.0",
+      "text": "This work argues that mainstream UQ methods for LLMs are just unsupervised clustering algorithms, and advocates for a paradigm shift to UQ and outlines a roadmap for the research community to adopt better evaluation metrics and settings, implement mechanism changes for native uncertainty, and anchor verification in objective truth, ensuring that model confidence serves as a reliable proxy for reality."
+    },
+    "embedding": {
+      "model": "specter_v2",
+      "vector": [
+        -0.06501630693674088,
+        0.8952035903930664,
+        -0.6817156076431274
+      ]
+    },
+    "authors": [
+      {
+        "authorId": "2278853459",
+        "name": "Tie-Jin Chen"
+      },
+      {
+        "authorId": "1387492282",
+        "name": "Longchao Da"
+      },
+      {
+        "authorId": "2346334761",
+        "name": "Xia-Oou Liu"
+      },
+      {
+        "authorId": "2277576540",
+        "name": "Hua Wei"
+      }
+    ]
+  },
+  {
+    "paperId": "5cf6037bff960ed954cb4237e9d2512d66bdf39c",
+    "corpusId": 288654441,
+    "title": "Time to REFLECT: Can We Trust LLM Judges for Evidence-based Research Agents?",
+    "venue": "arXiv.org",
+    "citationCount": 11,
+    "openAccessPdf": {
+      "url": "",
+      "status": null,
+      "license": null,
+      "disclaimer": "Notice: Paper or abstract available at https://arxiv.org/abs/2605.19196, which is subject to the license by the author or copyright owner provided with this content. Please go to the source to verify the license and copyright information for your use."
+    },
+    "tldr": {
+      "model": "tldr@v2.0.0",
+      "text": "REFLECT (REliable Fine-grained LLM judge Evaluation via Controlled inTervention), a meta-evaluation benchmark targeting fine-grained failure detection in agentic environments, and a detailed taxonomy of process- and outcome-level failure modes, expose systematic judge limitations, reveal tradeoffs in cost and reliability, and offer actionable guidance for building more reliable evaluation pipelines for deep research agents."
+    },
+    "embedding": {
+      "model": "specter_v2",
+      "vector": [
+        0.09330692887306213,
+        0.5563480257987976,
+        -1.2818204164505005
+      ]
+    },
+    "authors": [
+      {
+        "authorId": "2301166722",
+        "name": "Le-Yao Wang"
+      },
+      {
+        "authorId": "2394576664",
+        "name": "Ya-Nan He"
+      },
+      {
+        "authorId": "2238070159",
+        "name": "Peng Chen"
+      },
+      {
+        "authorId": "2126416248",
+        "name": "Asaf Yehudai"
+      },
+      {
+        "authorId": "2391639442",
+        "name": "Yi-Xin Liu"
+      },
+      {
+        "authorId": "83539859",
+        "name": "Rex Ying"
+      },
+      {
+        "authorId": "1397653860",
+        "name": "Michal Shmueli-Scheuer"
+      },
+      {
+        "authorId": "2329556076",
+        "name": "Arman Cohan"
+      }
+    ]
+  },
+  null
+]

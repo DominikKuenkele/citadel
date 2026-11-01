@@ -9,7 +9,6 @@ where
 
 import Control.Monad (forM_, void)
 import Control.Monad.IO.Class (MonadIO, liftIO)
-import Control.Monad.IO.Unlift (MonadUnliftIO)
 import Data.Text (Text)
 import Data.Text.IO qualified as Text
 import GHC.Stack (HasCallStack)
@@ -19,6 +18,7 @@ import OpenTelemetry.Log qualified as Log
 import OpenTelemetry.SDK (withOpenTelemetry)
 import OpenTelemetry.Trace.Core qualified as Trace
 import System.Environment (lookupEnv, setEnv)
+import UnliftIO (MonadUnliftIO)
 
 -- The SDK reads its configuration only from OTEL_* variables, so the service name
 -- default has to go through the environment as well.
