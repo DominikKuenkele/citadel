@@ -7,13 +7,14 @@ import Citadel.Db.Topics qualified as Topics
 import Citadel.Domain.Paper (PaperRef (..))
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (UserId)
-import Citadel.Pipeline.Ingest (enrichBatch)
+import Citadel.Pipeline.Ingest (embedBatch, enrichBatch)
 import Citadel.Sources.Arxiv qualified as Arxiv
+import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (logError, traced)
 import Control.Concurrent (forkIO)
 import Control.Monad (void)
 import Control.Monad.Reader (ask, asks, liftIO)
-import Data.Foldable (for_)
+import Data.Foldable (for_, traverse_)
 import Data.Int (Int64)
 import Data.Maybe (isJust, maybeToList)
 import Data.Text qualified as Text
@@ -43,23 +44,26 @@ seedPaper user topicId paperId polarity = traced "seed_paper" $ do
     [] -> pure Nothing
     topic : _ -> do
       runDb (Topics.setSeed user topicId paperId polarity)
-      inBackground (enrichSeed paperId)
+      inBackground (prepareSeed paperId)
       pure (Just topic)
 
--- The lookup waits for Semantic Scholar's rate limit, which the hourly run can hold for
--- a while, so it runs after the response instead of delaying it.
+-- The lookup waits for Semantic Scholar's rate limit, which the background lookups can
+-- hold for a while, so it runs after the response instead of delaying it.
 inBackground :: App () -> App ()
 inBackground action = do
   env <- ask
   liftIO (void (forkIO (runApp env action)))
 
--- A seed is looked up on Semantic Scholar right away, so the topic can rank with it
--- without waiting for the next hourly run. That run also retries it, so a failed
--- lookup doesn't fail the seeding.
-enrichSeed :: Int64 -> App ()
-enrichSeed paperId = traced "enrich_seed" $ do
+-- A seed is embedded and looked up on Semantic Scholar right away, so the topic can rank
+-- with it without waiting for the background workers. They also retry both, so a
+-- failure doesn't fail the seeding.
+prepareSeed :: Int64 -> App ()
+prepareSeed paperId = traced "prepare_seed" $ do
+  attempt "Embedding" $ do
+    model <- asks envEmbedder >>= liftIO . Embedder.currentModel
+    runDb (Papers.unembeddedPaper model paperId) >>= traverse_ (embedBatch . pure)
   ref <- runDb (Papers.unenrichedRef paperId)
-  for_ ref $ \r ->
-    tryAny (enrichBatch [(paperId, r)]) >>= \case
-      Left err -> logError ("Enriching seed " <> r <> " failed: " <> Text.pack (displayException err))
-      Right _ -> pure ()
+  for_ ref $ \r -> attempt "Enriching" (void (enrichBatch [(paperId, r)]))
+  where
+    attempt what action =
+      tryAny action >>= either (\err -> logError (what <> " seed " <> Text.pack (show paperId) <> " failed: " <> Text.pack (displayException err))) pure

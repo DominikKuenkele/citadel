@@ -9,6 +9,10 @@ module Citadel.Db.Papers
     mergeDuplicates,
     findPaper,
     unenrichedRef,
+    countUnembedded,
+    unembedded,
+    unembeddedPaper,
+    saveEmbeddings,
     countDueForLookup,
     dueForLookup,
     markLookedUp,
@@ -47,17 +51,19 @@ data Stats = Stats
     fromVenuesOnly :: Int64,
     latestArxiv :: Maybe Day,
     latestAnthology :: Maybe Day,
+    -- Vectors of the embedder's current model; all vectors when it is unknown.
+    embedded :: Int64,
     enriched :: Int64,
     pendingEnrichment :: Int64,
     askedRecently :: Int64,
     citationsDue :: Int64
   }
 
-stats :: Session Stats
-stats = do
-  (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, askedRecently, citationsDue) <-
+stats :: Maybe Text -> Session Stats
+stats currentModel = do
+  (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, embedded, enriched, pendingEnrichment, askedRecently, citationsDue) <-
     Session.statement
-      ()
+      currentModel
       [singletonStatement|
         select count(*) :: int8,
                count(arxiv_id) :: int8,
@@ -65,13 +71,14 @@ stats = do
                count(*) filter (where arxiv_id is null and acl_id is null) :: int8,
                max(published_on) filter (where arxiv_id is not null) :: date?,
                max(published_on) filter (where acl_id is not null) :: date?,
+               count(*) filter (where embedding is not null and ($1 :: text? is null or embedding_model = $1 :: text?)) :: int8,
                count(enriched_at) :: int8,
                count(*) filter (where enriched_at is null) :: int8,
                count(*) filter (where enriched_at is null and looked_up_at > now() - interval '1 day') :: int8,
                count(*) filter (where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day') :: int8
         from papers
       |]
-  pure Stats {papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, askedRecently, citationsDue}
+  pure Stats {papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, embedded, enriched, pendingEnrichment, askedRecently, citationsDue}
 
 -- One statement per batch keeps a full backfill at a few hundred round trips.
 -- Author lists travel as one string per paper because arrays of arrays can't be unnested.
@@ -242,9 +249,48 @@ unenrichedRef paperId = do
       [maybeStatement| select arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers where id = $1 :: int8 and enriched_at is null |]
   pure (row >>= \(arxivId, aclId, corpusId) -> semanticScholarRef (paperIds arxivId aclId corpusId))
 
--- Paging by id instead of always taking the first pending papers keeps papers S2
--- doesn't know from blocking everything behind them.
--- Papers not enriched yet that weren't asked about within the last day.
+-- A paper whose vector came from another model than the given one counts as unembedded,
+-- so a model change re-embeds everything instead of mixing old and new vectors.
+countUnembedded :: Text -> Session Int64
+countUnembedded model =
+  Session.statement
+    model
+    [singletonStatement| select count(*) :: int8 from papers where embedding is null or embedding_model is distinct from $1 :: text |]
+
+-- Newest first, so new papers rank by topic before the backlog of older ones is done.
+unembedded :: Text -> Int32 -> Session [(Int64, Text, Text)]
+unembedded model limit =
+  toList
+    <$> Session.statement
+      (model, limit)
+      [vectorStatement|
+        select id :: int8, title :: text, abstract :: text from papers
+        where embedding is null or embedding_model is distinct from $1 :: text
+        order by published_on desc, id desc limit $2 :: int4
+      |]
+
+unembeddedPaper :: Text -> Int64 -> Session (Maybe (Int64, Text, Text))
+unembeddedPaper model paperId =
+  Session.statement
+    (model, paperId)
+    [maybeStatement|
+      select id :: int8, title :: text, abstract :: text from papers
+      where id = $2 :: int8 and (embedding is null or embedding_model is distinct from $1 :: text)
+    |]
+
+saveEmbeddings :: Text -> [(Int64, [Float])] -> Session ()
+saveEmbeddings model batch =
+  Session.statement
+    (model, Vector.fromList (map fst batch), Vector.fromList (map (vectorLiteral . snd) batch))
+    [resultlessStatement|
+      update papers set embedding = batch.embedding :: vector, embedding_model = $1 :: text
+      from unnest($2 :: int8[], $3 :: text[]) as batch (id, embedding)
+      where papers.id = batch.id
+    |]
+
+-- Papers not enriched yet that weren't asked about within the last day. Paging by id
+-- instead of always taking the first pending papers keeps papers S2 doesn't know from
+-- blocking everything behind them.
 countDueForLookup :: Session Int64
 countDueForLookup =
   Session.statement
@@ -273,7 +319,6 @@ markLookedUp ids =
     (Vector.fromList ids)
     [resultlessStatement| update papers set looked_up_at = now() where id = any ($1 :: int8[]) |]
 
--- Ranking needs the embedding, so a paper without one stays pending and is looked up again.
 -- An Anthology paper that Semantic Scholar names as this paper's ACL version gets its
 -- corpus id right away, so the merge folds it in without a lookup of its own.
 saveEnrichments :: [(Int64, Enrichment)] -> Session ()
@@ -283,15 +328,14 @@ saveEnrichments batch =
       Vector.fromList (map ((.corpusId) . snd) batch),
       Vector.fromList (map ((.venue) . snd) batch),
       Vector.fromList (map ((.citationCount) . snd) batch),
-      Vector.fromList (map (fmap vectorLiteral . (.embedding) . snd) batch),
       Vector.fromList (map (intArrayLiteral . (.authorHIndexes) . snd) batch),
       Vector.fromList (map (weightedHIndex . (.authorHIndexes) . snd) batch),
       Vector.fromList (map (fmap aclIdText . (.aclId) . snd) batch)
     )
     [resultlessStatement|
       with batch as (
-        select * from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: int4[], $5 :: text?[], $6 :: text[], $7 :: float8[], $8 :: text?[])
-          as batch (id, corpus_id, venue, citation_count, embedding, author_h_indexes, author_reputation, acl_id)
+        select * from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: int4[], $5 :: text[], $6 :: float8[], $7 :: text?[])
+          as batch (id, corpus_id, venue, citation_count, author_h_indexes, author_reputation, acl_id)
       ),
       linked as (
         update papers set s2_corpus_id = batch.corpus_id
@@ -304,10 +348,9 @@ saveEnrichments batch =
           venue = coalesce(papers.venue, batch.venue),
           s2_venue = batch.venue,
           citation_count = batch.citation_count,
-          embedding = batch.embedding :: vector,
           author_h_indexes = batch.author_h_indexes :: int4[],
           author_reputation = batch.author_reputation,
-          enriched_at = case when batch.embedding is null then null else now() end
+          enriched_at = now()
       from batch
       where papers.id = batch.id
     |]
@@ -363,7 +406,8 @@ saveCitations batch =
 -- and filtering, sorting and paging happen in Haskell; details are fetched for the
 -- visible page only. The topic's seeds are materialized once and compared per paper,
 -- because joining them per row looked each seed up again for every paper. A paper is
--- never compared with itself, so making it a seed doesn't inflate its own score.
+-- never compared with itself, so making it a seed doesn't inflate its own score, and only
+-- with seeds embedded by the same model, since vectors of different models don't compare.
 signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
 signals (UserId userId) topicId search = do
   rows <-
@@ -371,7 +415,7 @@ signals (UserId userId) topicId search = do
       (userId, topicId, search)
       [vectorStatement|
         with seeds as materialized (
-          select seed.id, s.polarity, seed.embedding
+          select seed.id, s.polarity, seed.embedding, seed.embedding_model
           from topic_seeds s
           join topics t on t.id = s.topic_id
           join papers seed on seed.id = s.paper_id
@@ -389,7 +433,7 @@ signals (UserId userId) topicId search = do
         left join lateral (
           select max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
                  max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
-          from seeds where seeds.id <> p.id
+          from seeds where seeds.id <> p.id and seeds.embedding_model is not distinct from p.embedding_model
         ) sims on true
       |]
   pure

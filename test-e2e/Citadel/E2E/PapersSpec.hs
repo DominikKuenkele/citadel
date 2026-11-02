@@ -44,6 +44,7 @@ spec = around withCitadel $ describe "the paper list" $ do
     seed <- insertPaper c (fixture "Seed paper" day) {arxivId = Just "2605.00001", embedding = Just (embeddingAlong [(0, 1)])}
     _ <- insertPaper c (fixture "Close paper" day) {embedding = Just (embeddingAlong [(0, 0.9), (1, 0.1)])}
     _ <- insertPaper c (fixture "Far paper" day) {embedding = Just (embeddingAlong [(1, 1)])}
+    _ <- insertPaper c (fixture "Other model paper" day) {embedding = Just (embeddingAlong [(0, 1)]), embeddingModel = Just "old-model"}
     _ <- post c alice "/topics" [("name", "Topic")]
     topicId <- queryText c "select id::text from topics"
     _ <- post c alice ("/topics/" <> topicId <> "/seeds") [("paper", "2605.00001")]
@@ -53,6 +54,8 @@ spec = around withCitadel $ describe "the paper list" $ do
     filtered <- get c alice ("/?days=&sort=topic&min=0.5&topic=" <> topicId)
     filtered `shouldSatisfy` has "Close paper"
     filtered `shouldNotSatisfy` has "Far paper"
+    -- Its vector matches the seed's exactly, but comes from another model, so it isn't compared.
+    filtered `shouldNotSatisfy` has "Other model paper"
 
   it "shows each paper's venue tier" $ \c -> do
     _ <- insertPaper c (fixture "Mainconf" day) {aclId = Just "2024.acl-long.1"}

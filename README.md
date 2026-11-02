@@ -28,23 +28,25 @@ Traces, logs and metrics: Grafana at http://localhost:3000.
 
 ## Papers
 
-Every hour the server:
+The server keeps its papers current with independent background workers. Each one finds its own
+work in the database, so none waits for another and one that fails holds up nothing. Workers that
+ask a source what changed run hourly, since the sources change at most daily; the others process
+whatever is due and run continuously:
 
-1. harvests the cs.CL set from arXiv's OAI-PMH interface (records changed in the last three days,
-   so new versions and comments like "Accepted at ACL" update stored papers),
-2. checks the ACL Anthology's full dump once a day and imports it when its ETag changed,
-3. harvests the venues included in Settings from Semantic Scholar's venue search, all years once
-   and then from last year on,
-4. enriches new papers via Semantic Scholar (embedding, citations, venue, author h-indexes) and
-   merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers
-   Semantic Scholar doesn't know yet are asked about again a day later,
-5. refreshes citation counts and venues of all papers once a day.
+| Worker | Rhythm | Does |
+|---|---|---|
+| arXiv harvest | hourly | harvests cs.CL from arXiv's OAI-PMH interface (records changed in the last three days, so new versions and comments like "Accepted at ACL" update stored papers) |
+| Anthology | hourly check, at most daily import | imports the ACL Anthology's full dump when its ETag changed |
+| Venue harvest | hourly, each venue daily | harvests the venues included in Settings from Semantic Scholar's venue search, all years once and then from last year on |
+| Embedding | continuously | embeds papers from title and abstract with SPECTER2 (`services/embedder`, at a pinned model revision), newest first, so new papers rank by topic as soon as they arrive |
+| Semantic Scholar lookup | continuously | fetches citations, venue and author h-indexes, and merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers it doesn't know yet are asked about again a day later |
+| Citation refresh | continuously, each paper daily | refreshes citation counts and venues |
 
-The steps run independently, so one that fails doesn't hold up the others. The Status page shows
-when each step last completed or failed, and how far enrichment has got.
+The Status page shows when each worker last completed or failed, and how far embedding and
+enrichment have got.
 
-The backfill runs alongside the server and only imports from arXiv; the server enriches the new
-papers in its next hourly run, so it stays the only client of the Semantic Scholar key:
+The backfill runs alongside the server and only imports from arXiv; the server's workers embed and
+enrich the new papers, so it stays the only client of the Semantic Scholar key:
 
 ```sh
 citadel backfill              # all of cs.CL (prod)
@@ -69,6 +71,7 @@ db:reset` drops and recreates it, after which `task up` imports a small set agai
 | `PORT`                        | `8080`                                              |
 | `DEV_USER`                    | unset (`task up` sets `dev`)                        |
 | `IMPORT_LIMIT`                | unset, i.e. no limit (`task up` sets `1000`)        |
+| `EMBEDDER_URL`                | `http://localhost:8000` (prod: `http://embedder:8000`) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` (prod: `http://alloy:4318`) |
 | `OTEL_SERVICE_NAME`           | `citadel`                                           |
 

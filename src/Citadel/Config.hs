@@ -12,7 +12,8 @@ data Config = Config
     -- Stands in for the auth proxy's user locally; never set behind the proxy.
     devUser :: Maybe Text,
     -- Keeps a local database small: each source imports at most this many papers per run.
-    importLimit :: Maybe Int
+    importLimit :: Maybe Int,
+    embedderUrl :: Text
   }
 
 loadConfig :: IO Config
@@ -22,7 +23,8 @@ loadConfig = do
   apiKey <- lookupEnv "S2_API_KEY" >>= maybe (fail "S2_API_KEY is required") (pure . Text.pack)
   devUser <- fmap Text.pack <$> lookupEnv "DEV_USER"
   importLimit <- lookupEnv "IMPORT_LIMIT" >>= traverse (\raw -> maybe (fail ("IMPORT_LIMIT is not a number: " <> raw)) pure (readMaybe raw))
-  pure (Config url port apiKey devUser importLimit)
+  embedderUrl <- maybe "http://localhost:8000" Text.pack <$> lookupEnv "EMBEDDER_URL"
+  pure (Config url port apiKey devUser importLimit embedderUrl)
   where
     parsePort raw = maybe (fail ("PORT is not a number: " <> raw)) pure (readMaybe raw)
 

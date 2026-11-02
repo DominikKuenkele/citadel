@@ -2,8 +2,8 @@ module Citadel.E2E.IngestSpec (spec) where
 
 import Citadel.App (Env (..), runApp)
 import Citadel.E2E.Harness
-import Citadel.E2E.Upstream (S2Paper (..), Upstream (..), embeddingAlong)
-import Citadel.Pipeline.Ingest (ingestOnce)
+import Citadel.E2E.Upstream (S2Paper (..), Upstream (..))
+import Citadel.Pipeline.Ingest (runStepsOnce)
 import Data.IORef (atomicModifyIORef', readIORef, writeIORef)
 import Data.Text (Text)
 import Test.Hspec
@@ -12,7 +12,7 @@ spec :: Spec
 spec = around withCitadel $ describe "the hourly run" $ do
   it "imports all sources, enriches papers despite S2 leaving one out, and merges the Anthology version into the preprint" $ \c -> do
     prepare c
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
 
     let paper arxivId column = queryText c ("select " <> column <> "::text from papers where arxiv_id = " <> lit arxivId)
     -- Imported: three arXiv records, the five Anthology papers (one merged away) and the venue's three papers.
@@ -32,53 +32,62 @@ spec = around withCitadel $ describe "the hourly run" $ do
     paper "2610.37068" "acl_id || ' | ' || venue || ' | ' || venue_key" `shouldReturn` "2026.trustnlp-main.4 | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) | trustnlp"
 
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
-      `shouldReturn` "anthology=ok arxiv=ok citations=ok enrichment=ok ingest=ok venues=ok"
+      `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok venues=ok"
+    -- Every paper gets our own vector, whether Semantic Scholar knows it or not.
+    queryText c "select count(*) || ' ' || string_agg(distinct embedding_model, ',') from papers where embedding is not null" `shouldReturn` "10 fake-embedder"
 
   it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
     prepare c
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
     writeIORef c.upstream.s2LeftOut []
     atomicModifyIORef' c.upstream.s2Papers (\ps -> ([p {citationCount = if p.corpusId == 1001 then 42 else p.citationCount} | p <- ps], ()))
 
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
     queryText c "select (enriched_at is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "false"
     queryText c "select citation_count::text from papers where arxiv_id = '2610.37068'" `shouldReturn` "5"
 
     exec c "update source_states set checked_at = now() - interval '2 days'; update papers set enriched_at = now() - interval '2 days' where enriched_at is not null; update papers set looked_up_at = now() - interval '2 days'"
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
 
     readIORef c.upstream.anthologyDownloads `shouldReturn` 1
     queryText c "select count(*)::text from papers" `shouldReturn` "10"
     queryText c "select (enriched_at is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "true"
     queryText c "select citation_count::text from papers where arxiv_id = '2610.37068'" `shouldReturn` "42"
 
-  it "runs every stage even when one fails, and records which failed" $ \c -> do
+  it "runs every step even when one fails, and records which failed" $ \c -> do
     prepare c
     writeIORef c.upstream.s2Down True
-    runApp' c ingestOnce
-    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations"
+    runApp' c runStepsOnce
+    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations embeddings"
     queryText c "select error from pipeline_runs where stage = 'venues'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
-    queryText c "select error from pipeline_runs where stage = 'ingest'" `shouldReturn` "venues, enrichment failed"
+    queryText c "select error from pipeline_runs where stage = 'enrichment'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select count(*)::text from papers" `shouldReturn` "8"
 
   it "keeps papers pending when S2 knows none of a batch, instead of failing the stage" $ \c -> do
     prepare c
     writeIORef c.upstream.s2Papers []
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
     queryText c "select coalesce(error, 'ok') from pipeline_runs where stage = 'enrichment'" `shouldReturn` "ok"
     queryText c "select count(*)::text from papers where enriched_at is null and looked_up_at is not null" `shouldReturn` "11"
 
+  it "embeds papers again whose vector came from another model" $ \c -> do
+    prepare c
+    runApp' c runStepsOnce
+    exec c "update papers set embedding_model = 'old-model' where arxiv_id = '2601.08892'"
+    runApp' c runStepsOnce
+    queryText c "select string_agg(distinct embedding_model, ',') from papers" `shouldReturn` "fake-embedder"
+
   it "imports at most the import limit from each source" $ \c -> do
     prepare c
-    runApp c.env {envImportLimit = Just 2} ingestOnce
+    runApp c.env {envImportLimit = Just 2} runStepsOnce
     queryText c "select string_agg(ref, ' ' order by ref) from (select coalesce(arxiv_id, acl_id, s2_corpus_id::text) as ref from papers) as refs"
       `shouldReturn` "2026.dnd-17.1 2026.wslp-1.1 2505.19437 2610.37068 281387130 cmp-lg/9710001"
 
   it "updates stored papers from re-harvested records and a changed Anthology dump" $ \c -> do
     prepare c
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
     exec c "update papers set title = 'Old title', comment = null where arxiv_id = 'cmp-lg/9710001'; update papers set title = 'Old title' where acl_id = '2024.stil-1.1'; update papers set venue = 'Old venue' where acl_id = '2026.trustnlp-main.4'; update source_states set etag = null, checked_at = now() - interval '2 days'"
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
     queryText c "select title || ' | ' || comment from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "Use of Weighted Finite State Transducers in Part of Speech Tagging | uses psfig, ipamacs"
     queryText c "select left(title, 18) from papers where acl_id = '2024.stil-1.1'" `shouldReturn` "A Linguagem em Foc"
     queryText c "select title || ' | ' || venue from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "Hierarchical Low-Rank Reparameterization for Parameter-Efficient Fine-Tuning | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026)"
@@ -87,7 +96,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
   it "carries the seeds and library marks of a merged paper over to the paper it merges into" $ \c -> do
     prepare c
     writeIORef c.upstream.s2Papers (knownPapers False)
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
     anthologyPaper <- queryText c "select id::text from papers where acl_id = '2026.trustnlp-main.4' and arxiv_id is null"
     _ <- post c alice "/topics" [("name", "Topic")]
     topicId <- queryText c "select id::text from topics"
@@ -98,7 +107,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
 
     writeIORef c.upstream.s2Papers (knownPapers True)
     exec c "update papers set looked_up_at = now() - interval '2 days'"
-    runApp' c ingestOnce
+    runApp' c runStepsOnce
 
     queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
     let markedPaper table = queryText c ("select string_agg(p.arxiv_id, ',') from " <> table <> " m join papers p on p.id = m.paper_id")
@@ -126,4 +135,4 @@ knownPapers linked =
   where
     s2 :: Int -> Maybe Text -> Maybe Text -> Int -> Text -> S2Paper
     s2 corpusId arxivId aclId citationCount venue =
-      S2Paper {corpusId, arxivId, aclId, citationCount, venue, embedding = embeddingAlong [(corpusId `mod` 768, 1)], hIndexes = [10, 3]}
+      S2Paper {corpusId, arxivId, aclId, citationCount, venue, hIndexes = [10, 3]}

@@ -53,7 +53,7 @@ batchLimit :: Int
 batchLimit = 500
 
 fetchEnrichments :: Client -> [Text] -> IO [Maybe Enrichment]
-fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,venue,citationCount,embedding.specter_v2,authors.hIndex" enrichment
+fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,venue,citationCount,authors.hIndex" enrichment
 
 fetchCitations :: Client -> [Text] -> IO [Maybe Citations]
 fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue,authors.hIndex" citations
@@ -195,9 +195,8 @@ enrichment = withObject "paper" $ \paper -> do
   aclId <- paper .: "externalIds" >>= fmap (>>= parseAclId) . (.:? "ACL")
   venue <- paper .:? "venue"
   citationCount <- paper .:? "citationCount" .!= 0
-  embedding <- paper .:? "embedding" >>= traverse (.: "vector")
   authorHIndexes <- hIndexes paper
-  pure Enrichment {corpusId, aclId, venue = venue >>= publishedVenue, citationCount, embedding, authorHIndexes}
+  pure Enrichment {corpusId, aclId, venue = venue >>= publishedVenue, citationCount, authorHIndexes}
 
 hIndexes :: Aeson.Object -> Parser [Maybe Int32]
 hIndexes paper = paper .:? "authors" .!= [] >>= traverse (withObject "author" (.:? "hIndex"))

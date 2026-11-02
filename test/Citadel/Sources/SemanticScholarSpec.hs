@@ -13,9 +13,9 @@ spec = do
   describe "parseEnrichments" $ do
     it "decodes known papers with their ACL version, keeps unknown ones as gaps and drops arXiv as venue" $ do
       results <- either (fail . show) pure . parseEnrichments ["ARXIV:2605.19220", "ARXIV:2605.19196", "ARXIV:2605.00001"] =<< batchFixture
-      map (fmap (\e -> (e.corpusId, aclIdText <$> e.aclId, e.venue, e.citationCount, length <$> e.embedding, e.authorHIndexes))) results
-        `shouldBe` [ Just (288656271, Nothing, Nothing, 2, Just 3, map Just [9, 11, 5, 9]),
-                     Just (288654441, Just "2026.acl-long.12", Nothing, 11, Just 3, map Just [4, 2, 7, 11, 3, 44, 17, 6]),
+      map (fmap (\e -> (e.corpusId, aclIdText <$> e.aclId, e.venue, e.citationCount, e.authorHIndexes))) results
+        `shouldBe` [ Just (288656271, Nothing, Nothing, 2, map Just [9, 11, 5, 9]),
+                     Just (288654441, Just "2026.acl-long.12", Nothing, 11, map Just [4, 2, 7, 11, 3, 44, 17, 6]),
                      Nothing
                    ]
 

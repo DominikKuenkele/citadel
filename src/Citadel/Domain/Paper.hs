@@ -104,7 +104,6 @@ data Enrichment = Enrichment
     aclId :: Maybe AclId,
     venue :: Maybe Text,
     citationCount :: Int32,
-    embedding :: Maybe [Float],
     authorHIndexes :: [Maybe Int32]
   }
   deriving stock (Eq, Show)

@@ -19,6 +19,7 @@ import Citadel.Domain.Venue (parseTier)
 import Citadel.Pipeline.Papers (listPapers)
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
+import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (setHttpRoute)
 import Citadel.Web.Api (Api, Routes (..), SeedForm (..), SeedTopicForm (..), TierForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (readingControl, seedControls, seededAs, starControl)
@@ -31,7 +32,7 @@ import Citadel.Web.Pages.Topics (topicsList, topicsPage)
 import Control.Applicative ((<|>))
 import Control.Monad (mfilter)
 import Control.Monad.Except (ExceptT (..))
-import Control.Monad.Reader (asks)
+import Control.Monad.Reader (asks, liftIO)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy (..))
@@ -42,7 +43,7 @@ import Network.Wai (Application)
 import Network.Wai.Application.Static (defaultWebAppSettings)
 import Servant (Handler (..), ServerError, err401, hoistServer, serve, serveDirectoryWith)
 import Servant.Server.Generic (AsServerT)
-import UnliftIO.Exception (throwIO, try)
+import UnliftIO.Exception (throwIO, try, tryAny)
 import WaiAppStatic.Types (MaxAge (..), StaticSettings (..))
 
 application :: Env -> Application
@@ -124,7 +125,9 @@ server subject username =
         setHttpRoute "/status"
         User _ viewer <- signedIn
         importLimit <- asks envImportLimit
-        statusPage viewer importLimit <$> runDb Papers.stats <*> runDb Runs.lastRuns <*> runDb Venues.overview,
+        -- Without the embedder, the page still shows, counting vectors of any model.
+        model <- asks envEmbedder >>= fmap (either (const Nothing) Just) . tryAny . liftIO . Embedder.currentModel
+        statusPage viewer importLimit model <$> runDb (Papers.stats model) <*> runDb Runs.lastRuns <*> runDb Venues.overview,
       settings = do
         setHttpRoute "/settings"
         User user viewer <- signedIn

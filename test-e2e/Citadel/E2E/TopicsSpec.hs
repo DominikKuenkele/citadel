@@ -1,7 +1,7 @@
 module Citadel.E2E.TopicsSpec (spec) where
 
 import Citadel.E2E.Harness
-import Citadel.E2E.Upstream (Upstream (..), embeddingAlong)
+import Citadel.E2E.Upstream (Upstream (..))
 import Citadel.E2E.Upstream qualified as Upstream
 import Data.IORef (writeIORef)
 import Data.Text (Text)
@@ -25,7 +25,7 @@ spec = around withCitadel $ describe "topics" $ do
     addSeed c topicId "attention is all you need" >>= (`shouldSatisfy` has "Not an arXiv or ACL Anthology id")
 
   it "imports an unknown arXiv seed and enriches it in the background" $ \c -> do
-    writeIORef c.upstream.s2Papers [Upstream.S2Paper {Upstream.corpusId = 7, Upstream.arxivId = Just "cmp-lg/9710001", Upstream.aclId = Nothing, Upstream.citationCount = 1, Upstream.venue = "arXiv.org", Upstream.embedding = embeddingAlong [(3, 1)], Upstream.hIndexes = []}]
+    writeIORef c.upstream.s2Papers [Upstream.S2Paper {Upstream.corpusId = 7, Upstream.arxivId = Just "cmp-lg/9710001", Upstream.aclId = Nothing, Upstream.citationCount = 1, Upstream.venue = "arXiv.org", Upstream.hIndexes = []}]
     topicId <- newTopic c
     addSeed c topicId "cmp-lg/9710001" >>= (`shouldSatisfy` has "Use of Weighted Finite State Transducers")
     eventually (("true" ==) <$> queryText c "select (embedding is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'")

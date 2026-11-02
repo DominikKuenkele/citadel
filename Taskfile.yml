@@ -25,10 +25,10 @@ tasks:
 
   deps:up:
     desc: >
-      Start Postgres (localhost:5432) and the observability stack (Grafana on
-      http://localhost:3000), then apply migrations
+      Start Postgres (localhost:5432), the embedder (localhost:8000) and the observability
+      stack (Grafana on http://localhost:3000), then apply migrations
     cmds:
-      - docker compose up -d --wait db otel
+      - docker compose up -d --wait db otel embedder
       - docker compose run --rm migrate
 
   deps:down:

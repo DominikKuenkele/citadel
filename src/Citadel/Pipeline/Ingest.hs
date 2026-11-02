@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (ingestHourly, ingestOnce, backfill, enrichBatch) where
+module Citadel.Pipeline.Ingest (runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
@@ -11,10 +11,12 @@ import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
 import Citadel.Sources.Arxiv (Page (..))
 import Citadel.Sources.Arxiv qualified as Arxiv
+import Citadel.Sources.Embedder (Embedded (..))
+import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logError, logInfo, traced)
 import Control.Concurrent (threadDelay)
-import Control.Monad (forever, unless)
+import Control.Monad (forever, unless, when)
 import Control.Monad.Reader (asks, liftIO)
 import Data.Foldable (for_)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
@@ -27,44 +29,55 @@ import Data.Time (Day, addDays, getCurrentTime, utctDay)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import GHC.Clock (getMonotonicTime)
 import Hasql.Session (Session)
+import UnliftIO.Async (mapConcurrently_)
 import UnliftIO.Exception (displayException, tryAny)
 
--- Harvesting the changes of the last few days each hour covers weekends and short
--- outages without keeping any state; longer gaps are closed by running the backfill.
--- A run that fails outright, e.g. while the database is down, must not end the loop.
-ingestHourly :: App ()
-ingestHourly = forever $ do
-  tryAny ingestOnce >>= either (\err -> logError ("Ingest failed: " <> Text.pack (displayException err))) pure
-  liftIO (threadDelay (60 * 60 * 1000000))
+-- Every step finds its own work in the database, so each runs in its own loop and none
+-- waits for another; one that keeps failing, like a source that is down, holds up nothing.
+runWorkers :: App ()
+runWorkers = mapConcurrently_ (\(name, pause, step) -> forever (runStep name step >> liftIO (threadDelay (pause * 1000000)))) steps
 
--- The stages don't depend on each other, so one that keeps failing, like a source that
--- is down, doesn't hold up the others.
-ingestOnce :: App ()
-ingestOnce = traced "ingest" $ do
-  today <- utctDay <$> liftIO getCurrentTime
-  failed <-
-    catMaybes
-      <$> sequence
-        [ stage "arxiv" (harvest (Just (addDays (-3) today))),
-          stage "anthology" syncAnthology,
-          stage "venues" harvestVenues,
-          stage "enrichment" enrichPending,
-          stage "citations" refreshCitations
-        ]
-  runDb (Runs.record "ingest" (if null failed then Nothing else Just (Text.intercalate ", " failed <> " failed")))
+-- For the tests: every step once, in the order a paper goes through them.
+runStepsOnce :: App ()
+runStepsOnce = for_ steps (\(name, _, step) -> runStep name step)
+
+-- Names, and seconds to wait after each pass. Workers that ask a source what changed run
+-- hourly, since the sources change at most daily; workers that process what the database
+-- marks as due run continuously, as an idle pass costs only a count.
+steps :: [(Text, Int, App ())]
+steps =
+  [ ("arxiv", hour, harvestRecent),
+    ("anthology", hour, syncAnthology),
+    ("venues", hour, harvestVenues),
+    ("embeddings", minute, embedPending),
+    ("enrichment", minute, enrichPending),
+    ("citations", minute, refreshCitations)
+  ]
   where
-    stage name action = do
-      failure <- either (Just . Text.pack . displayException) (const Nothing) <$> tryAny action
-      for_ failure $ \message -> logError ("Ingest stage " <> name <> " failed: " <> message)
-      runDb (Runs.record name failure)
-      pure (name <$ failure)
+    minute = 60
+    hour = 60 * minute
 
--- Only imports from arXiv: the running server enriches new papers in its hourly run,
+-- Recording the outcome is guarded too: a failure while the database is down must not end
+-- the worker's loop.
+runStep :: Text -> App () -> App ()
+runStep name step = do
+  failure <- either (Just . Text.pack . displayException) (const Nothing) <$> tryAny step
+  for_ failure $ \message -> logError ("Step " <> name <> " failed: " <> message)
+  tryAny (runDb (Runs.record name failure)) >>= either (\err -> logError ("Recording step " <> name <> " failed: " <> Text.pack (displayException err))) pure
+
+-- The last three days cover weekends and short outages without keeping any state; longer
+-- gaps are closed by running the backfill.
+harvestRecent :: App ()
+harvestRecent = do
+  today <- utctDay <$> liftIO getCurrentTime
+  harvest (Just (addDays (-3) today))
+
+-- Only imports from arXiv: the running server's workers embed and enrich the new papers,
 -- which keeps it the only client of the Semantic Scholar key and its rate limit.
 backfill :: Maybe Day -> App ()
 backfill modifiedSince = traced "backfill" $ do
   harvest modifiedSince
-  logInfo "Backfill done; the server enriches the new papers in its next hourly run."
+  logInfo "Backfill done; the server's workers embed and enrich the new papers."
 
 data HarvestProgress = HarvestProgress
   { pages :: Int,
@@ -144,6 +157,30 @@ importAnthology everything = do
             <> " elapsed"
         go rest seen' inserted' unreadable'
   go entries (0 :: Int) (0 :: Int64) (0 :: Int)
+
+-- Newest first and in small batches, so a paper imported while a long backlog is being
+-- embedded is picked up within a batch or two.
+embedPending :: App ()
+embedPending = traced "embed_pending" $ do
+  model <- asks envEmbedder >>= liftIO . Embedder.currentModel
+  total <- runDb (Papers.countUnembedded model)
+  started <- liftIO getMonotonicTime
+  let go done = do
+        batch <- runDb (Papers.unembedded model 16)
+        unless (null batch) $ do
+          embedBatch batch
+          let done' = done + length batch
+          elapsed <- liftIO (subtract started <$> getMonotonicTime)
+          when (done' `mod` 320 == 0 || length batch < 16) $
+            logInfo ("Embedding: " <> number done' <> " of " <> number total <> " papers without one, " <> duration elapsed <> " elapsed")
+          go done'
+  unless (total == 0) (go (0 :: Int))
+
+embedBatch :: [(Int64, Text, Text)] -> App ()
+embedBatch papers = do
+  embedder <- asks envEmbedder
+  embedded <- liftIO (Embedder.embed embedder [(title, abstract) | (_, title, abstract) <- papers])
+  runDb (Papers.saveEmbeddings embedded.model (zip [paperId | (paperId, _, _) <- papers] embedded.vectors))
 
 -- Papers S2 doesn't know yet stay pending and are asked about again a day later.
 enrichPending :: App ()

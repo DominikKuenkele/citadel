@@ -27,6 +27,16 @@ services:
       db:
         condition: service_healthy
 
+  embedder:
+    build: services/embedder
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   # Local stand-in for the server's Alloy/Tempo/Loki/Prometheus/Grafana stack.
   otel:
     image: grafana/otel-lgtm:0.39.0

@@ -30,7 +30,6 @@ data S2Paper = S2Paper
     aclId :: Maybe Text,
     citationCount :: Int,
     venue :: Text,
-    embedding :: [Float],
     hIndexes :: [Int]
   }
 
@@ -77,6 +76,13 @@ upstreamApp upstream request respond = case pathInfo request of
       if all (== Null) answers
         then Left "{\"error\":\"No valid paper ids given\"}\n"
         else Right (Aeson.encode answers)
+  ["health"] -> respond (responseLBS status200 [(hContentType, "application/json")] (Aeson.encode (object ["model" .= ("fake-embedder" :: Text)])))
+  -- One direction per title, so equal papers get equal vectors.
+  ["embed"] -> do
+    body <- strictRequestBody request
+    let titles = maybe [] (mapMaybe (\p -> lookupKey' "title" p >>= asText)) (Aeson.decode body >>= lookupKey "papers")
+    respond . responseLBS status200 [(hContentType, "application/json")] $
+      Aeson.encode (object ["model" .= ("fake-embedder" :: Text), "vectors" .= [embeddingAlong [(sum (map fromEnum (Text.unpack t)) `mod` 768, 1)] | t <- titles]])
   ["graph", "v1", "paper", "search", "bulk"]
     | param "venue" /= Just "Interspeech" -> s2 (pure (Right (Aeson.encode (object ["total" .= (0 :: Int), "data" .= ([] :: [Value])]))))
     | Just _ <- param "token" -> s2 (pure (Right (Aeson.encode (object ["total" .= (3 :: Int), "data" .= ([] :: [Value])]))))
@@ -97,6 +103,9 @@ upstreamApp upstream request respond = case pathInfo request of
           Array a -> Just (foldr (:) [] a)
           _ -> Nothing
       _ -> Nothing
+    lookupKey' k = \case
+      Object o -> KeyMap.lookup (Key.fromText k) o
+      _ -> Nothing
     asText = \case
       String t -> Just t
       _ -> Nothing
@@ -115,6 +124,5 @@ paperJson p =
       "externalIds" .= object (("CorpusId" .= p.corpusId) : ["ArXiv" .= a | Just a <- [p.arxivId]] <> ["ACL" .= a | Just a <- [p.aclId]]),
       "venue" .= p.venue,
       "citationCount" .= p.citationCount,
-      "embedding" .= object ["model" .= ("specter_v2" :: Text), "vector" .= p.embedding],
       "authors" .= [object ["hIndex" .= h] | h <- p.hIndexes]
     ]

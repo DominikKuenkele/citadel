@@ -10,6 +10,7 @@ data Env = Env
   { envPool :: Pool,
     envArxiv :: Endpoint,
     envAnthology :: Endpoint,
+    envEmbedder :: Endpoint,
     envSemanticScholar :: SemanticScholar.Client,
     envDevUser :: Maybe Text,
     envImportLimit :: Maybe Int

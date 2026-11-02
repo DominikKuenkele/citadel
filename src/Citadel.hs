@@ -3,7 +3,7 @@ module Citadel (run) where
 import Citadel.App (Env (..), runApp)
 import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
-import Citadel.Pipeline.Ingest (backfill, ingestHourly)
+import Citadel.Pipeline.Ingest (backfill, runWorkers)
 import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, withTelemetry)
@@ -32,7 +32,7 @@ run = do
 serve :: IO ()
 serve = withEnv $ \config env -> do
   tracing <- newOpenTelemetryWaiMiddleware
-  withAsync (runApp env ingestHourly) $ \_ -> do
+  withAsync (runApp env runWorkers) $ \_ -> do
     logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
     Warp.run config.httpPort (tracing (application env))
 
@@ -49,6 +49,7 @@ withEnv action = do
           { envPool = pool,
             envArxiv = Endpoint http "https://oaipmh.arxiv.org",
             envAnthology = Endpoint http "https://aclanthology.org",
+            envEmbedder = Endpoint http config.embedderUrl,
             envSemanticScholar = semanticScholar,
             envDevUser = config.devUser,
             envImportLimit = config.importLimit

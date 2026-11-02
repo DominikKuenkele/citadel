@@ -11,23 +11,17 @@ import Data.Text qualified as Text
 import Data.Time (Day, UTCTime, defaultTimeLocale, formatTime)
 import Lucid hiding (for_)
 
-statusPage :: Text -> Maybe Int -> Stats -> [Run] -> [VenueRow] -> Html ()
-statusPage viewer importLimit stats runs venues = layout viewer StatusTab "Status" $
+statusPage :: Text -> Maybe Int -> Maybe Text -> Stats -> [Run] -> [VenueRow] -> Html ()
+statusPage viewer importLimit model stats runs venues = layout viewer StatusTab "Status" $
   section_ [class_ "space-y-4"] $ do
-    pageHeader "Status" "What the hourly run last did, and how far Semantic Scholar has enriched the papers."
+    pageHeader "Status" "What the background work last did, and how far the papers are embedded and enriched."
     div_ [class_ cardClass] $ do
-      sectionLabel "Hourly run"
-      case lookup "ingest" byStage of
-        Nothing -> p_ [class_ ("mb-2 text-sm " <> mutedClass)] "No run has finished yet."
-        Just run -> case run.failure of
-          Nothing -> p_ [class_ "mb-2 text-sm text-emerald-600 dark:text-emerald-400"] (toHtml ("Last run finished " <> time run.finishedAt))
-          Just failure ->
-            p_ [class_ "mb-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200"] $
-              toHtml ("Last run failed " <> time run.finishedAt <> ": " <> failure)
+      sectionLabel "Background work"
+      p_ [class_ ("mb-2 text-xs " <> mutedClass)] "Each kind of work runs on its own, so one that fails doesn't hold up the others."
       table_ [class_ "w-full text-sm"] $
         tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $
-          for_ stages $
-            \(name, label) -> row label (maybe "never" stageState (lookup name byStage))
+          for_ workers $
+            \(name, label, rhythm) -> row label (maybe "never ran" stageState (lookup name byStage) <> " · " <> rhythm)
     div_ [class_ cardClass] $ do
       sectionLabel "Papers"
       for_ importLimit $ \n ->
@@ -39,12 +33,13 @@ statusPage viewer importLimit stats runs venues = layout viewer StatusTab "Statu
           row "Venues only" (count stats.fromVenuesOnly <> ", from Semantic Scholar's venue search")
           row "All" (count stats.papers <> ", a paper on arXiv and in the Anthology counts once")
     div_ [class_ cardClass] $ do
-      sectionLabel "Semantic Scholar"
+      sectionLabel "Enrichment"
       div_ [class_ "mb-2 h-2.5 overflow-hidden rounded bg-slate-200 dark:bg-slate-800"] $
-        div_ [class_ "h-full bg-blue-600", style_ ("width:" <> percent stats.enriched stats.papers)] ""
+        div_ [class_ "h-full bg-blue-600", style_ ("width:" <> percent stats.embedded stats.papers)] ""
       table_ [class_ "w-full text-sm"] $
         tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $ do
-          row "Enriched" (count stats.enriched <> " of " <> count stats.papers <> " (" <> percent stats.enriched stats.papers <> ")")
+          row "Embedded" (count stats.embedded <> " of " <> count stats.papers <> maybe ", embedder not reachable" (" with " <>) model)
+          row "Known to Semantic Scholar" (count stats.enriched <> " of " <> count stats.papers <> " (" <> percent stats.enriched stats.papers <> ")")
           row "Pending" (count stats.pendingEnrichment <> ", of which " <> count stats.askedRecently <> " Semantic Scholar didn't know when last asked; they are asked again a day later")
           row "Citations due" (count stats.citationsDue <> " papers not refreshed within a day")
     div_ [class_ cardClass] $ do
@@ -57,12 +52,13 @@ statusPage viewer importLimit stats runs venues = layout viewer StatusTab "Statu
               \v -> row v.name (count v.papers <> " papers, " <> maybe "waiting for the first harvest" (("harvested " <>) . time) v.harvestedAt)
   where
     byStage = [(r.stage, r) | r <- runs]
-    stages =
-      [ ("arxiv", "arXiv harvest"),
-        ("anthology", "Anthology check"),
-        ("venues", "Venue harvest"),
-        ("enrichment", "Enrichment"),
-        ("citations", "Citation refresh")
+    workers =
+      [ ("arxiv", "arXiv harvest", "hourly, the last three days"),
+        ("anthology", "Anthology", "checked hourly, imported when the dump changed, at most daily"),
+        ("venues", "Venue harvest", "hourly, each venue once a day"),
+        ("embeddings", "Embedding", "continuously, newest papers first"),
+        ("enrichment", "Semantic Scholar lookup", "continuously, unknown papers again a day later"),
+        ("citations", "Citation refresh", "continuously, each paper once a day")
       ]
     stageState run = maybe ("completed " <> time run.finishedAt) (\failure -> "failed " <> time run.finishedAt <> ": " <> failure) run.failure
     row :: Text -> Text -> Html ()

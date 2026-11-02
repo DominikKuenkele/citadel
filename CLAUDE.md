@@ -22,6 +22,7 @@ Citadel.Sources.*   external API clients (arXiv, ACL Anthology, Semantic Scholar
 Citadel.Db.*        hasql-th statements, one module per table/aggregate
 Citadel.Domain.*    pure types and rules, no IO
 Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO
+services/embedder   SPECTER2 sidecar (Python): title and abstract in, vector out
 ```
 
 Dependencies only point downwards; `Domain` imports nothing from the project.
