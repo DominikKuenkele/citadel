@@ -3,6 +3,9 @@ version: "3"
 # Not in git: S2_API_KEY=<Semantic Scholar API key>
 dotenv: [".env"]
 
+vars:
+  TAILWIND: v4.3.3
+
 tasks:
   up:
     desc: Start the dev containers, apply migrations and run the server (http://localhost:8080)
@@ -16,8 +19,8 @@ tasks:
   css:
     desc: "Build static/app.css with Tailwind (task css -- --watch while editing templates)"
     cmds:
-      - test -x .bin/tailwindcss || (mkdir -p .bin && curl -sSfL -o .bin/tailwindcss https://github.com/tailwindlabs/tailwindcss/releases/download/v4.2.2/tailwindcss-linux-x64 && chmod +x .bin/tailwindcss)
-      - .bin/tailwindcss -i assets/app.css -o static/app.css --minify {{.CLI_ARGS}}
+      - test -x .bin/tailwindcss-{{.TAILWIND}} || (mkdir -p .bin && curl -sSfL -o .bin/tailwindcss-{{.TAILWIND}} https://github.com/tailwindlabs/tailwindcss/releases/download/{{.TAILWIND}}/tailwindcss-linux-x64 && chmod +x .bin/tailwindcss-{{.TAILWIND}})
+      - .bin/tailwindcss-{{.TAILWIND}} -i assets/app.css -o static/app.css --minify {{.CLI_ARGS}}
 
   deps:up:
     desc: >
