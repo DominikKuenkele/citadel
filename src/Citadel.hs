@@ -50,5 +50,6 @@ withEnv action = do
             envArxiv = Endpoint http "https://oaipmh.arxiv.org",
             envAnthology = Endpoint http "https://aclanthology.org",
             envSemanticScholar = semanticScholar,
-            envDevUser = config.devUser
+            envDevUser = config.devUser,
+            envImportLimit = config.importLimit
           }

@@ -16,16 +16,17 @@ where
 import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
 import Citadel.Domain.Paper (Citations (..), DatePrecision (..), Enrichment (..), VenuePaper (..))
-import Citadel.Sources.Http (send)
+import Citadel.Sources.Http (HttpStatusError (..), send)
 import Citadel.Telemetry (traced)
 import Control.Applicative ((<|>))
 import Control.Concurrent (MVar, modifyMVar, newMVar, threadDelay)
-import Control.Exception (throwIO)
+import Control.Exception (throwIO, try)
 import Control.Monad (join, mfilter, when)
 import Data.Aeson (Value, object, withObject, (.!=), (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
+import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Int (Int32, Int64)
 import Data.Map.Strict qualified as Map
@@ -63,12 +64,13 @@ data VenuePage = VenuePage
     token :: Maybe Text
   }
 
--- One page (up to 1000 papers) of a venue's papers, optionally only from a year on;
--- pass the previous page's token to continue.
+-- One page (up to 1000 papers) of a venue's papers, newest first and optionally only
+-- from a year on; pass the previous page's token to continue. Newest first lets a
+-- limited import keep the most recent papers.
 searchVenue :: Client -> Text -> Maybe Integer -> Maybe Text -> IO VenuePage
 searchVenue client query sinceYear token = traced "semantic_scholar.venue_search" $ do
   let params =
-        [("venue", Just query), ("fields", Just "externalIds,title,abstract,authors,year,publicationDate,venue")]
+        [("venue", Just query), ("fields", Just "externalIds,title,abstract,authors,year,publicationDate,venue"), ("sort", Just "publicationDate:desc")]
           <> [("year", Just (Text.pack (show y) <> "-")) | Just y <- [sinceYear]]
           <> [("token", Just t) | Just t <- [token]]
   request <- parseRequest (Text.unpack (client.baseUrl <> "/graph/v1/paper/search/bulk"))
@@ -129,8 +131,8 @@ batch _ _ _ [] = pure []
 batch client fields decode refs = do
   request <- parseRequest (Text.unpack (client.baseUrl <> "/graph/v1/paper/batch?fields=externalIds," <> fields))
   let payload = object ["ids" .= refs]
-  body <-
-    throttled client $
+  answer <-
+    try . throttled client $
       send
         client.manager
         request
@@ -138,7 +140,11 @@ batch client fields decode refs = do
             requestHeaders = [("x-api-key", encodeUtf8 client.apiKey), ("Content-Type", "application/json")],
             requestBody = RequestBodyLBS (Aeson.encode payload)
           }
-  either (throwIO . userError . Text.unpack) pure (decodeBatch decode refs body)
+  case answer of
+    -- S2 answers a batch in which it knows none of the papers with this error instead of nulls.
+    Left (HttpStatusError 400 body) | "No valid paper ids given" `BS.isInfixOf` LBS.toStrict body -> pure (map (const Nothing) refs)
+    Left err -> throwIO err
+    Right body -> either (throwIO . userError . Text.unpack) pure (decodeBatch decode refs body)
 
 -- The API key allows one request per second across all endpoints. Holding the
 -- lock for the whole request also keeps concurrent callers from overlapping.

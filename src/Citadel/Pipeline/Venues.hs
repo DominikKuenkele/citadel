@@ -27,11 +27,12 @@ harvestVenues = traced "harvest_venues" $ do
   for_ venues $ \(name, query, backfilled) -> do
     let sinceYear = if backfilled then Just (thisYear - 1) else Nothing
     client <- asks envSemanticScholar
+    limit <- asks envImportLimit
     let go token seen inserted = do
           page <- liftIO (SemanticScholar.searchVenue client query sinceYear token)
-          let papers = catMaybes page.papers
+          let papers = maybe id (\n -> take (n - seen)) limit (catMaybes page.papers)
           new <- runDb (Papers.insertVenuePapers papers)
-          let seen' = seen + length page.papers
+          let seen' = seen + length papers
               inserted' = inserted + new
           logInfo $
             "Venue "
@@ -43,7 +44,7 @@ harvestVenues = traced "harvest_venues" $ do
               <> " papers ("
               <> showText inserted'
               <> " new)"
-          for_ page.token $ \t -> go (Just t) seen' inserted'
+          for_ (if maybe True (seen' <) limit then page.token else Nothing) $ \t -> go (Just t) seen' inserted'
     go Nothing (0 :: Int) 0
     runDb (Venues.markHarvested name)
 

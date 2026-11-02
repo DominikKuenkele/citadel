@@ -21,7 +21,7 @@ import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8)
-import Network.HTTP.Types (hContentType, status200, status304, status403, status404)
+import Network.HTTP.Types (hContentType, status200, status304, status400, status403, status404)
 import Network.Wai (Application, pathInfo, queryString, requestHeaders, responseLBS, strictRequestBody)
 
 data S2Paper = S2Paper
@@ -72,11 +72,16 @@ upstreamApp upstream request respond = case pathInfo request of
         answer ref = case [p | p <- papers, ref `elem` refsOf p] of
           p : _ -> Just (paperJson p)
           [] -> Just Null
-    pure (Aeson.encode [a | ref <- refs, ref `notElem` leftOut, Just a <- [answer ref]])
+    let answers = [a | ref <- refs, ref `notElem` leftOut, Just a <- [answer ref]]
+    -- Like S2, a batch it knows none of the papers of is an error rather than all nulls.
+    pure $
+      if all (== Null) answers
+        then Left "{\"error\":\"No valid paper ids given\"}\n"
+        else Right (Aeson.encode answers)
   ["graph", "v1", "paper", "search", "bulk"]
-    | param "venue" /= Just "Interspeech" -> s2 (pure (Aeson.encode (object ["total" .= (0 :: Int), "data" .= ([] :: [Value])])))
-    | Just _ <- param "token" -> s2 (pure (Aeson.encode (object ["total" .= (3 :: Int), "data" .= ([] :: [Value])])))
-    | otherwise -> s2 (LBS.readFile "test/fixtures/s2-bulk.json")
+    | param "venue" /= Just "Interspeech" -> s2 (pure (Right (Aeson.encode (object ["total" .= (0 :: Int), "data" .= ([] :: [Value])]))))
+    | Just _ <- param "token" -> s2 (pure (Right (Aeson.encode (object ["total" .= (3 :: Int), "data" .= ([] :: [Value])]))))
+    | otherwise -> s2 (Right <$> LBS.readFile "test/fixtures/s2-bulk.json")
   _ -> respond (responseLBS status404 [] "")
   where
     etag = "\"v1\""
@@ -86,7 +91,7 @@ upstreamApp upstream request respond = case pathInfo request of
       down <- readIORef upstream.s2Down
       if down
         then respond (responseLBS status403 [] "{\"message\":\"Forbidden\"}")
-        else answer >>= respond . responseLBS status200 [(hContentType, "application/json")]
+        else answer >>= respond . either (responseLBS status400 []) (responseLBS status200 [(hContentType, "application/json")])
     lookupKey k = \case
       Object o ->
         KeyMap.lookup (Key.fromText k) o >>= \case

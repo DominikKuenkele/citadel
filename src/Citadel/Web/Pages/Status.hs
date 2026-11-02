@@ -11,8 +11,8 @@ import Data.Text qualified as Text
 import Data.Time (Day, UTCTime, defaultTimeLocale, formatTime)
 import Lucid hiding (for_)
 
-statusPage :: Text -> Stats -> [Run] -> [VenueRow] -> Html ()
-statusPage viewer stats runs venues = layout viewer StatusTab "Status" $
+statusPage :: Text -> Maybe Int -> Stats -> [Run] -> [VenueRow] -> Html ()
+statusPage viewer importLimit stats runs venues = layout viewer StatusTab "Status" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Status" "What the hourly run last did, and how far Semantic Scholar has enriched the papers."
     div_ [class_ cardClass] $ do
@@ -30,6 +30,8 @@ statusPage viewer stats runs venues = layout viewer StatusTab "Status" $
             \(name, label) -> row label (maybe "never" stageState (lookup name byStage))
     div_ [class_ cardClass] $ do
       sectionLabel "Papers"
+      for_ importLimit $ \n ->
+        p_ [class_ "mb-2 text-sm text-amber-600 dark:text-amber-400"] (toHtml ("Imports are limited to the newest " <> count (fromIntegral n) <> " papers per source and run (IMPORT_LIMIT)."))
       table_ [class_ "w-full text-sm"] $
         tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $ do
           row "arXiv cs.CL" (count stats.fromArxiv <> latest stats.latestArxiv)

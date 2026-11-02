@@ -10,7 +10,9 @@ data Config = Config
     httpPort :: Int,
     s2ApiKey :: Text,
     -- Stands in for the auth proxy's user locally; never set behind the proxy.
-    devUser :: Maybe Text
+    devUser :: Maybe Text,
+    -- Keeps a local database small: each source imports at most this many papers per run.
+    importLimit :: Maybe Int
   }
 
 loadConfig :: IO Config
@@ -19,7 +21,8 @@ loadConfig = do
   port <- lookupEnv "PORT" >>= maybe (pure 8080) parsePort
   apiKey <- lookupEnv "S2_API_KEY" >>= maybe (fail "S2_API_KEY is required") (pure . Text.pack)
   devUser <- fmap Text.pack <$> lookupEnv "DEV_USER"
-  pure (Config url port apiKey devUser)
+  importLimit <- lookupEnv "IMPORT_LIMIT" >>= traverse (\raw -> maybe (fail ("IMPORT_LIMIT is not a number: " <> raw)) pure (readMaybe raw))
+  pure (Config url port apiKey devUser importLimit)
   where
     parsePort raw = maybe (fail ("PORT is not a number: " <> raw)) pure (readMaybe raw)
 

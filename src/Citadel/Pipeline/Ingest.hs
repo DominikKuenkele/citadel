@@ -17,9 +17,9 @@ import Control.Concurrent (threadDelay)
 import Control.Monad (forever, unless)
 import Control.Monad.Reader (asks, liftIO)
 import Data.Foldable (for_)
-import Data.IORef (atomicModifyIORef', newIORef)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.Int (Int32, Int64)
-import Data.Maybe (catMaybes)
+import Data.Maybe (catMaybes, isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -76,12 +76,15 @@ data HarvestProgress = HarvestProgress
 harvest :: Maybe Day -> App ()
 harvest modifiedSince = traced "harvest" $ do
   arxiv <- asks envArxiv
+  limit <- asks envImportLimit
   started <- liftIO getMonotonicTime
   progress <- liftIO (newIORef (HarvestProgress 0 0 0 0))
   Arxiv.harvest arxiv modifiedSince $ \page -> do
-    inserted <- runDb (Papers.insertPapers page.papers)
+    sofar <- liftIO (readIORef progress)
+    let papers = maybe id (\n -> take (n - sofar.records)) limit page.papers
+    inserted <- runDb (Papers.insertPapers papers)
     p <- liftIO . atomicModifyIORef' progress $ \p ->
-      let next = HarvestProgress (p.pages + 1) (p.records + length page.papers) (p.inserted + inserted) (p.unreadable + page.unreadable)
+      let next = HarvestProgress (p.pages + 1) (p.records + length papers) (p.inserted + inserted) (p.unreadable + page.unreadable)
        in (next, next)
     elapsed <- liftIO (subtract started <$> getMonotonicTime)
     logInfo $
@@ -98,6 +101,7 @@ harvest modifiedSince = traced "harvest" $ do
         <> ", "
         <> duration elapsed
         <> " elapsed"
+    pure (maybe True (p.records <) limit)
 
 -- The dump always holds the whole Anthology, so the first import is also its backfill;
 -- afterwards a daily conditional request only downloads it when it changed.
@@ -113,8 +117,11 @@ syncAnthology = traced "sync_anthology" $ do
         Just snapshot -> importAnthology snapshot.papers >> pure snapshot.etag
     runDb (SourceStates.saveCheck "anthology" (decodeUtf8 <$> etag))
 
+-- The dump lists the newest volumes first, so a limited import keeps the newest papers.
 importAnthology :: [Maybe AnthologyPaper] -> App ()
-importAnthology entries = do
+importAnthology everything = do
+  limit <- asks envImportLimit
+  let entries = maybe everything (\n -> take n (filter isJust everything)) limit
   started <- liftIO getMonotonicTime
   let go [] _ _ _ = pure ()
       go remaining seen inserted unreadable = do

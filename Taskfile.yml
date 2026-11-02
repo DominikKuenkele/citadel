@@ -15,6 +15,7 @@ tasks:
       - cabal run citadel
     env:
       DEV_USER: dev
+      IMPORT_LIMIT: "1000"
 
   css:
     desc: "Build static/app.css with Tailwind (task css -- --watch while editing templates)"
@@ -37,11 +38,13 @@ tasks:
 
   backfill:
     desc: >
-      Import cs.CL papers from arXiv: everything (task backfill), or only records changed
-      since a date for a smaller local set (task backfill -- 2026-10-01); the running server
-      enriches them
+      Import cs.CL papers from arXiv, at most IMPORT_LIMIT of them locally, optionally only
+      records changed since a date (task backfill -- 2026-10-01); the running server enriches
+      them
     cmds:
       - cabal run citadel -- backfill {{.CLI_ARGS}}
+    env:
+      IMPORT_LIMIT: "1000"
 
   test:
     desc: Run the unit tests
@@ -57,6 +60,14 @@ tasks:
       - docker compose exec -T db psql -q -U citadel -d citadel -c "drop database if exists citadel_test" -c "create database citadel_test"
       - docker compose run --rm -e DATABASE_URL=postgres://citadel:citadel@db:5432/citadel_test?sslmode=disable migrate
       - cabal test citadel-e2e
+
+  db:reset:
+    desc: Drop and recreate the local database, then migrate; the next `task up` imports a small set again
+    prompt: This deletes all local papers, topics and library entries. Continue?
+    cmds:
+      - docker compose up -d --wait db
+      - docker compose exec -T db psql -q -U citadel -d postgres -c "drop database if exists citadel with (force)" -c "create database citadel"
+      - docker compose run --rm migrate
 
   db:new:
     desc: "Create a new migration: task db:new -- <name>"

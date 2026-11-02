@@ -123,7 +123,8 @@ server subject username =
       status = do
         setHttpRoute "/status"
         User _ viewer <- signedIn
-        statusPage viewer <$> runDb Papers.stats <*> runDb Runs.lastRuns <*> runDb Venues.overview,
+        importLimit <- asks envImportLimit
+        statusPage viewer importLimit <$> runDb Papers.stats <*> runDb Runs.lastRuns <*> runDb Venues.overview,
       settings = do
         setHttpRoute "/settings"
         User user viewer <- signedIn

@@ -69,7 +69,7 @@ withCitadel test = do
     Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
       let base = "http://localhost:" <> Text.pack (show upstreamPort)
       semanticScholar <- SemanticScholar.newClient manager base "test-key"
-      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envSemanticScholar = semanticScholar, envDevUser = Nothing}
+      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envSemanticScholar = semanticScholar, envDevUser = Nothing, envImportLimit = Nothing}
       Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
 
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.

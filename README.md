@@ -47,11 +47,16 @@ The backfill runs alongside the server and only imports from arXiv; the server e
 papers in its next hourly run, so it stays the only client of the Semantic Scholar key:
 
 ```sh
-task backfill                 # all of cs.CL (prod)
-task backfill -- 2026-10-01   # only records changed since then (local test set)
+citadel backfill              # all of cs.CL (prod)
+task backfill -- 2026-10-01   # locally: records changed since then, at most IMPORT_LIMIT
 ```
 
 Re-running it is safe and also closes gaps after downtime longer than three days.
+
+Locally, `task up` and `task backfill` set `IMPORT_LIMIT=1000`: each source imports at most that
+many papers per run, the newest ones (the Anthology dump lists its newest volumes first, and venue
+searches are sorted newest first). That keeps the local database at a few thousand papers. `task
+db:reset` drops and recreates it, after which `task up` imports a small set again.
 
 ## Configuration
 
@@ -63,6 +68,7 @@ Re-running it is safe and also closes gaps after downtime longer than three days
 | `DATABASE_URL`                | `postgres://citadel:citadel@localhost:5432/citadel` |
 | `PORT`                        | `8080`                                              |
 | `DEV_USER`                    | unset (`task up` sets `dev`)                        |
+| `IMPORT_LIMIT`                | unset, i.e. no limit (`task up` sets `1000`)        |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` (prod: `http://alloy:4318`) |
 | `OTEL_SERVICE_NAME`           | `citadel`                                           |
 

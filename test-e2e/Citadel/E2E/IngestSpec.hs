@@ -1,5 +1,6 @@
 module Citadel.E2E.IngestSpec (spec) where
 
+import Citadel.App (Env (..), runApp)
 import Citadel.E2E.Harness
 import Citadel.E2E.Upstream (S2Paper (..), Upstream (..), embeddingAlong)
 import Citadel.Pipeline.Ingest (ingestOnce)
@@ -59,6 +60,19 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select error from pipeline_runs where stage = 'venues'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select error from pipeline_runs where stage = 'ingest'" `shouldReturn` "venues, enrichment failed"
     queryText c "select count(*)::text from papers" `shouldReturn` "8"
+
+  it "keeps papers pending when S2 knows none of a batch, instead of failing the stage" $ \c -> do
+    prepare c
+    writeIORef c.upstream.s2Papers []
+    runApp' c ingestOnce
+    queryText c "select coalesce(error, 'ok') from pipeline_runs where stage = 'enrichment'" `shouldReturn` "ok"
+    queryText c "select count(*)::text from papers where enriched_at is null and looked_up_at is not null" `shouldReturn` "11"
+
+  it "imports at most the import limit from each source" $ \c -> do
+    prepare c
+    runApp c.env {envImportLimit = Just 2} ingestOnce
+    queryText c "select string_agg(ref, ' ' order by ref) from (select coalesce(arxiv_id, acl_id, s2_corpus_id::text) as ref from papers) as refs"
+      `shouldReturn` "2026.dnd-17.1 2026.wslp-1.1 2505.19437 2610.37068 281387130 cmp-lg/9710001"
 
   it "updates stored papers from re-harvested records and a changed Anthology dump" $ \c -> do
     prepare c

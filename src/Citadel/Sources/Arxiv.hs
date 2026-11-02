@@ -42,13 +42,14 @@ data Page = Page
 
 -- OAI-PMH `from` filters on the last modification, not on submission: without it
 -- the whole cs.CL set is harvested, with it everything changed since that day.
-harvest :: (MonadUnliftIO m) => Endpoint -> Maybe Day -> (Page -> m ()) -> m ()
+-- The handler returns whether to go on with the next page.
+harvest :: (MonadUnliftIO m) => Endpoint -> Maybe Day -> (Page -> m Bool) -> m ()
 harvest endpoint from handle = go ("verb=ListRecords&set=cs:cs:CL&metadataPrefix=arXiv" <> foldMap (("&from=" <>) . Text.pack . iso8601Show) from)
   where
     go query = do
       page <- liftIO (traced "arxiv.list_records" (request endpoint query))
-      handle page
-      for_ page.resumptionToken $ \token -> do
+      more <- handle page
+      for_ (if more then page.resumptionToken else Nothing) $ \token -> do
         -- arXiv's terms of use ask for at most one request every three seconds.
         liftIO (threadDelay 3000000)
         go ("verb=ListRecords&resumptionToken=" <> decodeUtf8 (urlEncode True (encodeUtf8 token)))

@@ -11,7 +11,8 @@ data Env = Env
     envArxiv :: Endpoint,
     envAnthology :: Endpoint,
     envSemanticScholar :: SemanticScholar.Client,
-    envDevUser :: Maybe Text
+    envDevUser :: Maybe Text,
+    envImportLimit :: Maybe Int
   }
 
 type App = ReaderT Env IO
