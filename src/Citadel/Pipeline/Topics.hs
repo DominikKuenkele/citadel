@@ -1,6 +1,6 @@
 module Citadel.Pipeline.Topics (addSeed, seedPaper) where
 
-import Citadel.App (App, Env (..))
+import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Topics qualified as Topics
@@ -10,7 +10,9 @@ import Citadel.Domain.User (UserId)
 import Citadel.Pipeline.Ingest (enrichBatch)
 import Citadel.Sources.Arxiv qualified as Arxiv
 import Citadel.Telemetry (logError, traced)
-import Control.Monad.Reader (asks, liftIO)
+import Control.Concurrent (forkIO)
+import Control.Monad (void)
+import Control.Monad.Reader (ask, asks, liftIO)
 import Data.Foldable (for_)
 import Data.Int (Int64)
 import Data.Maybe (isJust, maybeToList)
@@ -41,8 +43,15 @@ seedPaper user topicId paperId polarity = traced "seed_paper" $ do
     [] -> pure Nothing
     topic : _ -> do
       runDb (Topics.setSeed user topicId paperId polarity)
-      enrichSeed paperId
+      inBackground (enrichSeed paperId)
       pure (Just topic)
+
+-- The lookup waits for Semantic Scholar's rate limit, which the hourly run can hold for
+-- a while, so it runs after the response instead of delaying it.
+inBackground :: App () -> App ()
+inBackground action = do
+  env <- ask
+  liftIO (void (forkIO (runApp env action)))
 
 -- A seed is looked up on Semantic Scholar right away, so the topic can rank with it
 -- without waiting for the next hourly run. That run also retries it, so a failed

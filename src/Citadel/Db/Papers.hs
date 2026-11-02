@@ -9,8 +9,9 @@ module Citadel.Db.Papers
     mergeDuplicates,
     findPaper,
     unenrichedRef,
-    countUnenriched,
-    unenrichedAfter,
+    countDueForLookup,
+    dueForLookup,
+    markLookedUp,
     saveEnrichments,
     countDueForRefresh,
     dueForRefresh,
@@ -48,12 +49,13 @@ data Stats = Stats
     latestAnthology :: Maybe Day,
     enriched :: Int64,
     pendingEnrichment :: Int64,
+    askedRecently :: Int64,
     citationsDue :: Int64
   }
 
 stats :: Session Stats
 stats = do
-  (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, citationsDue) <-
+  (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, askedRecently, citationsDue) <-
     Session.statement
       ()
       [singletonStatement|
@@ -65,13 +67,16 @@ stats = do
                max(published_on) filter (where acl_id is not null) :: date?,
                count(enriched_at) :: int8,
                count(*) filter (where enriched_at is null) :: int8,
+               count(*) filter (where enriched_at is null and looked_up_at > now() - interval '1 day') :: int8,
                count(*) filter (where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day') :: int8
         from papers
       |]
-  pure Stats {papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, citationsDue}
+  pure Stats {papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, enriched, pendingEnrichment, askedRecently, citationsDue}
 
 -- One statement per batch keeps a full backfill at a few hundred round trips.
 -- Author lists travel as one string per paper because arrays of arrays can't be unnested.
+-- Re-harvested records update the stored paper, e.g. a new version's title or a comment
+-- like "Accepted at ACL"; the count is of new papers only.
 insertPapers :: [ArxivPaper] -> Session Int64
 insertPapers batch =
   Session.statement
@@ -82,17 +87,26 @@ insertPapers batch =
       Vector.fromList (map (.comment) batch),
       Vector.fromList (map (.publishedOn) batch)
     )
-    [rowsAffectedStatement|
-      insert into papers (arxiv_id, title, abstract, authors, comment, published_on)
-      select arxiv_id, title, abstract, string_to_array(authors, chr(31)), comment, published_on
-      from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[])
-        as batch (arxiv_id, title, abstract, authors, comment, published_on)
-      on conflict (arxiv_id) do nothing
+    [singletonStatement|
+      with upserted as (
+        insert into papers (arxiv_id, title, abstract, authors, comment, published_on)
+        select distinct on (arxiv_id) arxiv_id, title, abstract, string_to_array(authors, chr(31)), comment, published_on
+        from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[])
+          as batch (arxiv_id, title, abstract, authors, comment, published_on)
+        on conflict (arxiv_id) do update
+          set title = excluded.title, abstract = excluded.abstract, authors = excluded.authors, comment = excluded.comment
+          where (papers.title, papers.abstract, papers.authors, papers.comment)
+            is distinct from (excluded.title, excluded.abstract, excluded.authors, excluded.comment)
+        returning xmax = 0 as inserted
+      )
+      select count(*) filter (where inserted) :: int8 from upserted
     |]
 
 authorSeparator :: Text
 authorSeparator = Text.singleton '\x1f'
 
+-- Corrections in the dump update the stored paper. One merged into its arXiv version
+-- only takes the Anthology venue, keeping the preprint's title, abstract and date.
 insertAnthologyPapers :: [AnthologyPaper] -> Session Int64
 insertAnthologyPapers batch =
   Session.statement
@@ -104,12 +118,31 @@ insertAnthologyPapers batch =
       Vector.fromList (map (.publishedOn) batch),
       Vector.fromList (map (precisionText . (.precision)) batch)
     )
-    [rowsAffectedStatement|
-      insert into papers (acl_id, title, abstract, authors, venue, published_on, date_precision)
-      select acl_id, title, abstract, string_to_array(authors, chr(31)), venue, published_on, date_precision
-      from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[], $7 :: text[])
-        as batch (acl_id, title, abstract, authors, venue, published_on, date_precision)
-      on conflict (acl_id) do nothing
+    [singletonStatement|
+      with upserted as (
+        insert into papers (acl_id, title, abstract, authors, venue, published_on, date_precision)
+        select distinct on (acl_id) acl_id, title, abstract, string_to_array(authors, chr(31)), venue, published_on, date_precision
+        from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[], $7 :: text[])
+          as batch (acl_id, title, abstract, authors, venue, published_on, date_precision)
+        on conflict (acl_id) do update
+          set title = case when papers.arxiv_id is null then excluded.title else papers.title end,
+              abstract = case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
+              authors = case when papers.arxiv_id is null then excluded.authors else papers.authors end,
+              published_on = case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
+              date_precision = case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end,
+              venue = excluded.venue
+          where (papers.venue, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
+            is distinct from (
+              excluded.venue,
+              case when papers.arxiv_id is null then excluded.title else papers.title end,
+              case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
+              case when papers.arxiv_id is null then excluded.authors else papers.authors end,
+              case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
+              case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end
+            )
+        returning xmax = 0 as inserted
+      )
+      select count(*) filter (where inserted) :: int8 from upserted
     |]
 
 -- Matched against everything stored: a paper is new only if neither its corpus id nor
@@ -211,21 +244,34 @@ unenrichedRef paperId = do
 
 -- Paging by id instead of always taking the first pending papers keeps papers S2
 -- doesn't know from blocking everything behind them.
-countUnenriched :: Session Int64
-countUnenriched =
-  Session.statement () [singletonStatement| select count(*) :: int8 from papers where enriched_at is null |]
+-- Papers not enriched yet that weren't asked about within the last day.
+countDueForLookup :: Session Int64
+countDueForLookup =
+  Session.statement
+    ()
+    [singletonStatement|
+      select count(*) :: int8 from papers
+      where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
+    |]
 
-unenrichedAfter :: Int64 -> Int32 -> Session [(Int64, PaperIds)]
-unenrichedAfter after limit = do
+dueForLookup :: Int64 -> Int32 -> Session [(Int64, PaperIds)]
+dueForLookup after limit = do
   rows <-
     Session.statement
       (after, limit)
       [vectorStatement|
         select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers
-        where enriched_at is null and id > $1 :: int8
+        where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
+          and id > $1 :: int8
         order by id limit $2 :: int4
       |]
   pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
+
+markLookedUp :: [Int64] -> Session ()
+markLookedUp ids =
+  Session.statement
+    (Vector.fromList ids)
+    [resultlessStatement| update papers set looked_up_at = now() where id = any ($1 :: int8[]) |]
 
 -- Ranking needs the embedding, so a paper without one stays pending and is looked up again.
 -- An Anthology paper that Semantic Scholar names as this paper's ACL version gets its

@@ -27,7 +27,7 @@ statusPage viewer stats runs venues = layout viewer StatusTab "Status" $
       table_ [class_ "w-full text-sm"] $
         tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $
           for_ stages $
-            \(name, label) -> row label (maybe "never" (("completed " <>) . time . (.finishedAt)) (lookup name byStage))
+            \(name, label) -> row label (maybe "never" stageState (lookup name byStage))
     div_ [class_ cardClass] $ do
       sectionLabel "Papers"
       table_ [class_ "w-full text-sm"] $
@@ -43,7 +43,7 @@ statusPage viewer stats runs venues = layout viewer StatusTab "Status" $
       table_ [class_ "w-full text-sm"] $
         tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $ do
           row "Enriched" (count stats.enriched <> " of " <> count stats.papers <> " (" <> percent stats.enriched stats.papers <> ")")
-          row "Pending" (count stats.pendingEnrichment <> ", including papers Semantic Scholar doesn't know yet")
+          row "Pending" (count stats.pendingEnrichment <> ", of which " <> count stats.askedRecently <> " Semantic Scholar didn't know when last asked; they are asked again a day later")
           row "Citations due" (count stats.citationsDue <> " papers not refreshed within a day")
     div_ [class_ cardClass] $ do
       sectionLabel "Included venues"
@@ -62,6 +62,7 @@ statusPage viewer stats runs venues = layout viewer StatusTab "Status" $
         ("enrichment", "Enrichment"),
         ("citations", "Citation refresh")
       ]
+    stageState run = maybe ("completed " <> time run.finishedAt) (\failure -> "failed " <> time run.finishedAt <> ": " <> failure) run.failure
     row :: Text -> Text -> Html ()
     row label value = tr_ $ do
       td_ [class_ "py-1.5 pr-3 align-top font-medium"] (toHtml label)

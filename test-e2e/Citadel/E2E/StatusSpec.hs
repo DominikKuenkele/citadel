@@ -16,6 +16,6 @@ spec = around withCitadel $
       page <- get c (Just "alice") "/status"
       page `shouldSatisfy` has "Last run failed"
       page `shouldSatisfy` has "arXiv harvest</td><td class=\"py-1.5 text-slate-500 dark:text-slate-400\">completed"
-      page `shouldSatisfy` has "Enrichment</td><td class=\"py-1.5 text-slate-500 dark:text-slate-400\">never"
+      page `shouldSatisfy` has "Enrichment</td><td class=\"py-1.5 text-slate-500 dark:text-slate-400\">failed"
       page `shouldSatisfy` has "Enriched</td><td class=\"py-1.5 text-slate-500 dark:text-slate-400\">0 of 8 (0%)"
       page `shouldSatisfy` has "Interspeech</td><td class=\"py-1.5 text-slate-500 dark:text-slate-400\">0 papers, waiting for the first harvest"

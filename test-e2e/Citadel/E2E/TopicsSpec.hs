@@ -24,12 +24,12 @@ spec = around withCitadel $ describe "topics" $ do
     addSeed c topicId "2099.acl-long.9999" >>= (`shouldSatisfy` has "Not in the ACL Anthology: 2099.acl-long.9999")
     addSeed c topicId "attention is all you need" >>= (`shouldSatisfy` has "Not an arXiv or ACL Anthology id")
 
-  it "imports an unknown arXiv seed and enriches it right away" $ \c -> do
+  it "imports an unknown arXiv seed and enriches it in the background" $ \c -> do
     writeIORef c.upstream.s2Papers [Upstream.S2Paper {Upstream.corpusId = 7, Upstream.arxivId = Just "cmp-lg/9710001", Upstream.aclId = Nothing, Upstream.citationCount = 1, Upstream.venue = "arXiv.org", Upstream.tldr = "", Upstream.embedding = embeddingAlong [(3, 1)], Upstream.hIndexes = []}]
     topicId <- newTopic c
-    page <- addSeed c topicId "cmp-lg/9710001"
-    page `shouldSatisfy` has "Use of Weighted Finite State Transducers"
-    page `shouldSatisfy` has "embedded"
+    addSeed c topicId "cmp-lg/9710001" >>= (`shouldSatisfy` has "Use of Weighted Finite State Transducers")
+    eventually (("true" ==) <$> queryText c "select (embedding is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'")
+    get c alice "/topics" >>= (`shouldSatisfy` has "embedded")
 
   it "lets paper cards add, switch, clear and pick seeds" $ \c -> do
     paperId <- insertPaper c (fixture "Card paper" day)

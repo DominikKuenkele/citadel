@@ -33,13 +33,17 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
       `shouldReturn` "anthology=ok arxiv=ok citations=ok enrichment=ok ingest=ok venues=ok"
 
-  it "skips an unchanged Anthology, retries pending papers and refreshes citations a day later" $ \c -> do
+  it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
     prepare c
     runApp' c ingestOnce
     writeIORef c.upstream.s2LeftOut []
     atomicModifyIORef' c.upstream.s2Papers (\ps -> ([p {citationCount = if p.corpusId == 1001 then 42 else p.citationCount} | p <- ps], ()))
-    exec c "update source_states set checked_at = now() - interval '2 days'; update papers set enriched_at = now() - interval '2 days' where enriched_at is not null"
 
+    runApp' c ingestOnce
+    queryText c "select (enriched_at is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "false"
+    queryText c "select citation_count::text from papers where arxiv_id = '2610.37068'" `shouldReturn` "5"
+
+    exec c "update source_states set checked_at = now() - interval '2 days'; update papers set enriched_at = now() - interval '2 days' where enriched_at is not null; update papers set looked_up_at = now() - interval '2 days'"
     runApp' c ingestOnce
 
     readIORef c.upstream.anthologyDownloads `shouldReturn` 1
@@ -47,12 +51,24 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select (enriched_at is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "true"
     queryText c "select citation_count::text from papers where arxiv_id = '2610.37068'" `shouldReturn` "42"
 
-  it "records a failed run with the stages that completed before it" $ \c -> do
+  it "runs every stage even when one fails, and records which failed" $ \c -> do
     prepare c
     writeIORef c.upstream.s2Down True
     runApp' c ingestOnce
-    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv"
-    queryText c "select error from pipeline_runs where stage = 'ingest'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
+    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations"
+    queryText c "select error from pipeline_runs where stage = 'venues'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
+    queryText c "select error from pipeline_runs where stage = 'ingest'" `shouldReturn` "venues, enrichment failed"
+    queryText c "select count(*)::text from papers" `shouldReturn` "8"
+
+  it "updates stored papers from re-harvested records and a changed Anthology dump" $ \c -> do
+    prepare c
+    runApp' c ingestOnce
+    exec c "update papers set title = 'Old title', comment = null where arxiv_id = 'cmp-lg/9710001'; update papers set title = 'Old title' where acl_id = '2024.stil-1.1'; update papers set venue = 'Old venue' where acl_id = '2026.trustnlp-main.4'; update source_states set etag = null, checked_at = now() - interval '2 days'"
+    runApp' c ingestOnce
+    queryText c "select title || ' | ' || comment from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "Use of Weighted Finite State Transducers in Part of Speech Tagging | uses psfig, ipamacs"
+    queryText c "select left(title, 18) from papers where acl_id = '2024.stil-1.1'" `shouldReturn` "A Linguagem em Foc"
+    queryText c "select title || ' | ' || venue from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "Hierarchical Low-Rank Reparameterization for Parameter-Efficient Fine-Tuning | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026)"
+    queryText c "select count(*)::text from papers" `shouldReturn` "10"
 
   it "carries the seeds and library marks of a merged paper over to the paper it merges into" $ \c -> do
     prepare c
@@ -64,8 +80,10 @@ spec = around withCitadel $ describe "the hourly run" $ do
     _ <- post c alice ("/topics/" <> topicId <> "/seeds") [("paper", "2026.trustnlp-main.4")]
     _ <- post c alice ("/library/to-read/" <> anthologyPaper) []
     _ <- post c alice ("/library/starred/" <> anthologyPaper) []
+    eventually (("" /=) <$> queryText c ("select looked_up_at::text from papers where id = " <> anthologyPaper))
 
     writeIORef c.upstream.s2Papers (knownPapers True)
+    exec c "update papers set looked_up_at = now() - interval '2 days'"
     runApp' c ingestOnce
 
     queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"

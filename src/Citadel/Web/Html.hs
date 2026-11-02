@@ -45,7 +45,8 @@ layout viewer active title content = doctypehtml_ $ do
     -- Runs before the stylesheet applies, so a saved dark choice never flashes light first.
     script_ [] themeScript
     link_ [rel_ "stylesheet", href_ "/static/app.css"]
-    script_ [src_ "https://unpkg.com/htmx.org@2.0.4", defer_ "defer"] ("" :: Text)
+    -- htmx 2.0.4, served from here rather than a CDN.
+    script_ [src_ "/static/htmx.min.js", defer_ "defer"] ("" :: Text)
   body_ [class_ "min-h-screen bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100"] $ do
     header_ [class_ "border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3 dark:border-slate-800 dark:bg-slate-900"] $
       div_ [class_ "mx-auto flex max-w-4xl items-center gap-x-2 px-6"] $ do

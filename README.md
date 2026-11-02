@@ -30,15 +30,18 @@ Traces, logs and metrics: Grafana at http://localhost:3000.
 
 Every hour the server:
 
-1. harvests the cs.CL set from arXiv's OAI-PMH interface (records changed in the last three days),
+1. harvests the cs.CL set from arXiv's OAI-PMH interface (records changed in the last three days,
+   so new versions and comments like "Accepted at ACL" update stored papers),
 2. checks the ACL Anthology's full dump once a day and imports it when its ETag changed,
 3. harvests the venues included in Settings from Semantic Scholar's venue search, all years once
    and then from last year on,
 4. enriches new papers via Semantic Scholar (embedding, TL;DR, citations, author h-indexes) and
-   merges an Anthology or venue paper into its arXiv version once both share a corpus id,
+   merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers
+   Semantic Scholar doesn't know yet are asked about again a day later,
 5. refreshes citation counts and venues of all papers once a day.
 
-The Status page shows when each step last completed and how far enrichment has got.
+The steps run independently, so one that fails doesn't hold up the others. The Status page shows
+when each step last completed or failed, and how far enrichment has got.
 
 The backfill runs alongside the server and only imports from arXiv; the server enriches the new
 papers in its next hourly run, so it stays the only client of the Semantic Scholar key:

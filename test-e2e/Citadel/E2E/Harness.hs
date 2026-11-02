@@ -12,6 +12,7 @@ module Citadel.E2E.Harness
     appearsBefore,
     cards,
     showText,
+    eventually,
     runApp',
     exec,
     queryText,
@@ -28,6 +29,7 @@ import Citadel.E2E.Upstream (Upstream, newUpstream, upstreamApp)
 import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Web.Server (application)
+import Control.Concurrent (threadDelay)
 import Control.Exception (bracket, throwIO)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Int (Int64)
@@ -48,6 +50,7 @@ import Network.HTTP.Types (statusCode)
 import Network.HTTP.Types.URI (renderSimpleQuery)
 import Network.Wai.Handler.Warp qualified as Warp
 import System.Environment (lookupEnv)
+import Test.Hspec (expectationFailure)
 
 data Citadel = Citadel
   { port :: Int,
@@ -122,6 +125,13 @@ cards response = Text.count "<article" response.body
 
 showText :: (Show a) => a -> Text
 showText = Text.pack . show
+
+-- Waits up to ten seconds for work the app does after responding, like a seed's lookup.
+eventually :: IO Bool -> IO ()
+eventually check = go (100 :: Int)
+  where
+    go 0 = expectationFailure "timed out waiting for the condition"
+    go n = check >>= \done -> if done then pure () else threadDelay 100000 >> go (n - 1)
 
 runApp' :: Citadel -> App a -> IO a
 runApp' c = runApp c.env

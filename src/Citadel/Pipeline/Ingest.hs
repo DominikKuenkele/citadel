@@ -16,6 +16,7 @@ import Citadel.Telemetry (logError, logInfo, traced)
 import Control.Concurrent (threadDelay)
 import Control.Monad (forever, unless)
 import Control.Monad.Reader (asks, liftIO)
+import Data.Foldable (for_)
 import Data.IORef (atomicModifyIORef', newIORef)
 import Data.Int (Int32, Int64)
 import Data.Maybe (catMaybes)
@@ -30,29 +31,33 @@ import UnliftIO.Exception (displayException, tryAny)
 
 -- Harvesting the changes of the last few days each hour covers weekends and short
 -- outages without keeping any state; longer gaps are closed by running the backfill.
+-- A run that fails outright, e.g. while the database is down, must not end the loop.
 ingestHourly :: App ()
 ingestHourly = forever $ do
-  ingestOnce
+  tryAny ingestOnce >>= either (\err -> logError ("Ingest failed: " <> Text.pack (displayException err))) pure
   liftIO (threadDelay (60 * 60 * 1000000))
 
+-- The stages don't depend on each other, so one that keeps failing, like a source that
+-- is down, doesn't hold up the others.
 ingestOnce :: App ()
-ingestOnce = do
-  result <- tryAny $ traced "ingest" $ do
-    today <- utctDay <$> liftIO getCurrentTime
-    stage "arxiv" (harvest (Just (addDays (-3) today)))
-    stage "anthology" syncAnthology
-    stage "venues" harvestVenues
-    stage "enrichment" enrichPending
-    stage "citations" refreshCitations
-  failure <- case result of
-    Left err -> do
-      let message = Text.pack (displayException err)
-      logError ("Ingest failed: " <> message)
-      pure (Just message)
-    Right () -> pure Nothing
-  runDb (Runs.record "ingest" failure)
+ingestOnce = traced "ingest" $ do
+  today <- utctDay <$> liftIO getCurrentTime
+  failed <-
+    catMaybes
+      <$> sequence
+        [ stage "arxiv" (harvest (Just (addDays (-3) today))),
+          stage "anthology" syncAnthology,
+          stage "venues" harvestVenues,
+          stage "enrichment" enrichPending,
+          stage "citations" refreshCitations
+        ]
+  runDb (Runs.record "ingest" (if null failed then Nothing else Just (Text.intercalate ", " failed <> " failed")))
   where
-    stage name action = action >> runDb (Runs.record name Nothing)
+    stage name action = do
+      failure <- either (Just . Text.pack . displayException) (const Nothing) <$> tryAny action
+      for_ failure $ \message -> logError ("Ingest stage " <> name <> " failed: " <> message)
+      runDb (Runs.record name failure)
+      pure (name <$ failure)
 
 -- Only imports from arXiv: the running server enriches new papers in its hourly run,
 -- which keeps it the only client of the Semantic Scholar key and its rate limit.
@@ -133,17 +138,18 @@ importAnthology entries = do
         go rest seen' inserted' unreadable'
   go entries (0 :: Int) (0 :: Int64) (0 :: Int)
 
--- Papers S2 doesn't know yet stay pending and are retried on the next run.
+-- Papers S2 doesn't know yet stay pending and are asked about again a day later.
 enrichPending :: App ()
 enrichPending =
   traced "enrich_pending" $
-    inBatches "Enrichment" Papers.countUnenriched Papers.unenrichedAfter enrichBatch
+    inBatches "Enrichment" Papers.countDueForLookup Papers.dueForLookup enrichBatch
 
 -- Returns how many of the papers Semantic Scholar knew.
 enrichBatch :: [(Int64, Text)] -> App Int
 enrichBatch papers = do
   semanticScholar <- asks envSemanticScholar
   results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd papers))
+  runDb (Papers.markLookedUp (map fst papers))
   let found = [(paperId, enrichment) | (paperId, Just enrichment) <- zip (map fst papers) results]
   runDb (Papers.saveEnrichments found)
   merged <- runDb Papers.mergeDuplicates

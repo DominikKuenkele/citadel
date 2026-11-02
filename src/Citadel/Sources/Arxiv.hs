@@ -7,6 +7,7 @@ module Citadel.Sources.Arxiv
 where
 
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
+import Citadel.Domain.Latex (fromLatex)
 import Citadel.Domain.Paper (ArxivPaper (..))
 import Citadel.Sources.Http (Endpoint (..), send)
 import Citadel.Telemetry (traced)
@@ -89,7 +90,8 @@ paper :: Cursor -> Maybe ArxivPaper
 paper record = do
   metadata <- listToMaybe (record $// element (meta "arXiv"))
   arxivId <- parseArxivId =<< text metadata "id"
-  title <- normalize <$> text metadata "title"
+  -- arXiv titles carry LaTeX math like FAC$^2$E; abstracts keep it, as it is mostly real math.
+  title <- fromLatex <$> text metadata "title"
   abstract <- normalize <$> text metadata "abstract"
   publishedOn <- iso8601ParseM . Text.unpack =<< text metadata "created"
   pure
