@@ -5,11 +5,8 @@ import Test.Hspec
 
 spec :: Spec
 spec = describe "parseArxivId" $ do
-  it "accepts five-digit identifiers" $
-    arxivIdText <$> parseArxivId "2610.40563" `shouldBe` Just "2610.40563"
-
-  it "accepts four-digit identifiers" $
-    arxivIdText <$> parseArxivId "1706.03762" `shouldBe` Just "1706.03762"
+  it "accepts identifiers with four- and five-digit numbers" $
+    map (fmap arxivIdText . parseArxivId) ["2610.40563", "1706.03762"] `shouldBe` [Just "2610.40563", Just "1706.03762"]
 
   it "accepts pre-2007 identifiers with and without subject class" $
     map (fmap arxivIdText . parseArxivId) ["cmp-lg/9710001", "math.GT/0309136"]

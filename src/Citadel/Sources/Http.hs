@@ -1,11 +1,18 @@
-module Citadel.Sources.Http (HttpStatusError (..), send, sendConditional) where
+module Citadel.Sources.Http (Endpoint (..), HttpStatusError (..), send, sendConditional) where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (Exception, throwIO)
 import Data.ByteString (ByteString)
 import Data.ByteString.Lazy qualified as LBS
+import Data.Text (Text)
 import Network.HTTP.Client (Manager, Request, Response, httpLbs, requestHeaders, responseBody, responseHeaders, responseStatus)
 import Network.HTTP.Types (Status (..))
+
+-- Where a source is reached; the end-to-end tests point it at a local fake.
+data Endpoint = Endpoint
+  { manager :: Manager,
+    baseUrl :: Text
+  }
 
 data HttpStatusError = HttpStatusError Int LBS.ByteString
   deriving stock (Show)

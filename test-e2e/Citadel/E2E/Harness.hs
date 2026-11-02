@@ -1,0 +1,194 @@
+-- Runs the real application against the citadel_test database (see `task test:e2e`)
+-- and a fake of its upstream sources, and talks to it over HTTP like a browser behind
+-- the auth proxy would.
+module Citadel.E2E.Harness
+  ( Citadel (..),
+    withCitadel,
+    Response (..),
+    get,
+    post,
+    delete,
+    has,
+    appearsBefore,
+    cards,
+    showText,
+    runApp',
+    exec,
+    queryText,
+    Fixture (..),
+    fixture,
+    insertPaper,
+    lit,
+  )
+where
+
+import Citadel.App (App, Env (..), runApp)
+import Citadel.Db (acquirePool)
+import Citadel.E2E.Upstream (Upstream, newUpstream, upstreamApp)
+import Citadel.Sources.Http (Endpoint (..))
+import Citadel.Sources.SemanticScholar qualified as SemanticScholar
+import Citadel.Web.Server (application)
+import Control.Exception (bracket, throwIO)
+import Data.ByteString.Lazy qualified as LBS
+import Data.Int (Int64)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Data.Text.Encoding (decodeUtf8Lenient, encodeUtf8)
+import Data.Time (Day)
+import Data.Time.Format.ISO8601 (iso8601Show)
+import Hasql.Decoders qualified as Decoders
+import Hasql.Encoders qualified as Encoders
+import Hasql.Pool (Pool)
+import Hasql.Pool qualified as Pool
+import Hasql.Session qualified as Session
+import Hasql.Statement qualified as Statement
+import Network.HTTP.Client (Manager, RequestBody (..), defaultManagerSettings, httpLbs, method, newManager, parseRequest, requestBody, requestHeaders, responseBody, responseStatus)
+import Network.HTTP.Types (statusCode)
+import Network.HTTP.Types.URI (renderSimpleQuery)
+import Network.Wai.Handler.Warp qualified as Warp
+import System.Environment (lookupEnv)
+
+data Citadel = Citadel
+  { port :: Int,
+    env :: Env,
+    upstream :: Upstream,
+    manager :: Manager
+  }
+
+withCitadel :: (Citadel -> IO ()) -> IO ()
+withCitadel test = do
+  url <- maybe "postgres://citadel:citadel@localhost:5432/citadel_test" Text.pack <$> lookupEnv "TEST_DATABASE_URL"
+  bracket (acquirePool url) Pool.release $ \pool -> do
+    use pool (Session.script reset)
+    upstream <- newUpstream
+    manager <- newManager defaultManagerSettings
+    Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
+      let base = "http://localhost:" <> Text.pack (show upstreamPort)
+      semanticScholar <- SemanticScholar.newClient manager base "test-key"
+      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envSemanticScholar = semanticScholar, envDevUser = Nothing}
+      Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
+
+-- The venue tiers keep the defaults from their migration; tests rate other venues only.
+reset :: Text
+reset =
+  "truncate papers, users, topics, topic_seeds, reading_list, stars, paper_actions, score_weights, source_states, venues, pipeline_runs restart identity cascade;\
+  \ delete from venue_tiers where venue not in ('acl', 'emnlp', 'naacl', 'tacl', 'cl', 'eacl', 'aacl', 'coling', 'findings', 'conll');"
+
+data Response = Response
+  { status :: Int,
+    body :: Text
+  }
+  deriving stock (Show)
+
+-- `user` is who the auth proxy says is signed in; Nothing sends no identity at all.
+get :: Citadel -> Maybe Text -> Text -> IO Response
+get c user path = send c user "GET" path []
+
+post :: Citadel -> Maybe Text -> Text -> [(Text, Text)] -> IO Response
+post c user = send c user "POST"
+
+delete :: Citadel -> Maybe Text -> Text -> IO Response
+delete c user path = send c user "DELETE" path []
+
+send :: Citadel -> Maybe Text -> Text -> Text -> [(Text, Text)] -> IO Response
+send c user verb path form = do
+  base <- parseRequest ("http://localhost:" <> show c.port <> Text.unpack path)
+  let request =
+        base
+          { method = encodeUtf8 verb,
+            requestHeaders =
+              [("X-authentik-uid", encodeUtf8 u) | Just u <- [user]]
+                <> [("Content-Type", "application/x-www-form-urlencoded") | not (null form)],
+            requestBody = RequestBodyBS (renderSimpleQuery False [(encodeUtf8 k, encodeUtf8 v) | (k, v) <- form])
+          }
+  response <- httpLbs request c.manager
+  pure Response {status = statusCode (responseStatus response), body = decodeUtf8Lenient (LBS.toStrict (responseBody response))}
+
+has :: Text -> Response -> Bool
+has needle response = needle `Text.isInfixOf` response.body
+
+-- Whether the first text shows up earlier on the page than the second.
+appearsBefore :: Text -> Text -> Response -> Bool
+appearsBefore first second response = case (offset first, offset second) of
+  (Just a, Just b) -> a < b
+  _ -> False
+  where
+    offset needle = let (prefix, rest) = Text.breakOn needle response.body in if Text.null rest then Nothing else Just (Text.length prefix)
+
+-- How many paper cards the page shows.
+cards :: Response -> Int
+cards response = Text.count "<article" response.body
+
+showText :: (Show a) => a -> Text
+showText = Text.pack . show
+
+runApp' :: Citadel -> App a -> IO a
+runApp' c = runApp c.env
+
+exec :: Citadel -> Text -> IO ()
+exec c sql = use c.env.envPool (Session.script sql)
+
+-- The first column of the first row as text, or "" for NULL.
+queryText :: Citadel -> Text -> IO Text
+queryText c sql =
+  fromMaybe ""
+    <$> use
+      c.env.envPool
+      (Session.statement () (Statement.preparable sql Encoders.noParams (Decoders.singleRow (Decoders.column (Decoders.nullable Decoders.text)))))
+
+use :: Pool -> Session.Session a -> IO a
+use pool session = Pool.use pool session >>= either throwIO pure
+
+-- A stored paper as the pipeline would leave it once enriched.
+data Fixture = Fixture
+  { arxivId :: Maybe Text,
+    aclId :: Maybe Text,
+    title :: Text,
+    authors :: [Text],
+    publishedOn :: Day,
+    embedding :: Maybe [Float],
+    citations :: Int,
+    s2Venue :: Maybe Text,
+    venue :: Maybe Text
+  }
+
+fixture :: Text -> Day -> Fixture
+fixture title publishedOn =
+  Fixture
+    { arxivId = Nothing,
+      aclId = Nothing,
+      title,
+      authors = ["Ada Lovelace"],
+      publishedOn,
+      embedding = Nothing,
+      citations = 0,
+      s2Venue = Nothing,
+      venue = Nothing
+    }
+
+insertPaper :: Citadel -> Fixture -> IO Int64
+insertPaper c f = do
+  id' <-
+    queryText c $
+      "insert into papers (arxiv_id, acl_id, s2_corpus_id, title, abstract, authors, published_on, embedding, citation_count, s2_venue, venue, enriched_at) values ("
+        <> Text.intercalate
+          ", "
+          [ maybe "null" lit f.arxivId,
+            maybe "null" lit f.aclId,
+            "(select coalesce(max(s2_corpus_id), 0) + 1 from papers)",
+            lit f.title,
+            lit ("Abstract of " <> f.title),
+            "array[" <> Text.intercalate ", " (map lit f.authors) <> "]::text[]",
+            lit (Text.pack (iso8601Show f.publishedOn)) <> "::date",
+            maybe "null" (\e -> lit ("[" <> Text.intercalate "," (map (Text.pack . show) e) <> "]") <> "::vector") f.embedding,
+            Text.pack (show f.citations),
+            maybe "null" lit f.s2Venue,
+            maybe "null" lit f.venue,
+            "now()"
+          ]
+        <> ") returning id::text"
+  pure (read (Text.unpack id'))
+
+lit :: Text -> Text
+lit t = "'" <> Text.replace "'" "''" t <> "'"

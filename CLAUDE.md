@@ -8,7 +8,9 @@ topics. Haskell, PostgreSQL + pgvector, server-rendered HTML with htmx. Commands
 - Lean: build only what the main path needs. No fallbacks, extra sources or heavier tech until a
   real need shows up.
 - Comments only where necessary, explaining a non-obvious why.
-- Tests only for real logic (parsing, ranking, rules). Don't test trivial code, wiring or libraries.
+- Unit tests for real logic (parsing, ranking, rules); one end-to-end test per feature on its
+  main path (`test-e2e/`, against fakes of the upstream sources). Don't test trivial code or
+  libraries.
 
 ## Architecture
 

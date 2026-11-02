@@ -1,0 +1,117 @@
+-- Stands in for arXiv, the ACL Anthology and Semantic Scholar, serving the same
+-- fixtures as the parser tests. Tests change its state to shape the answers.
+module Citadel.E2E.Upstream
+  ( Upstream (..),
+    S2Paper (..),
+    newUpstream,
+    upstreamApp,
+    embeddingAlong,
+  )
+where
+
+import Codec.Compression.GZip qualified as GZip
+import Control.Monad (join)
+import Data.Aeson (Value (..), object, (.=))
+import Data.Aeson qualified as Aeson
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.ByteString.Lazy qualified as LBS
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.Maybe (mapMaybe)
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Data.Text.Encoding (decodeUtf8)
+import Network.HTTP.Types (hContentType, status200, status304, status403, status404)
+import Network.Wai (Application, pathInfo, queryString, requestHeaders, responseLBS, strictRequestBody)
+
+data S2Paper = S2Paper
+  { corpusId :: Int,
+    arxivId :: Maybe Text,
+    aclId :: Maybe Text,
+    citationCount :: Int,
+    venue :: Text,
+    tldr :: Text,
+    embedding :: [Float],
+    hIndexes :: [Int]
+  }
+
+data Upstream = Upstream
+  { s2Papers :: IORef [S2Paper],
+    -- Refs S2 leaves out of a batch answer altogether instead of answering null.
+    s2LeftOut :: IORef [Text],
+    s2Down :: IORef Bool,
+    anthologyDownloads :: IORef Int
+  }
+
+newUpstream :: IO Upstream
+newUpstream = Upstream <$> newIORef [] <*> newIORef [] <*> newIORef False <*> newIORef 0
+
+-- A unit vector along one of the 768 dimensions, so tests control cosine similarities.
+embeddingAlong :: [(Int, Float)] -> [Float]
+embeddingAlong weights = [sum [w | (i, w) <- weights, i == d] / norm | d <- [0 .. 767]]
+  where
+    norm = sqrt (sum [w * w | (_, w) <- weights])
+
+upstreamApp :: Upstream -> Application
+upstreamApp upstream request respond = case pathInfo request of
+  ["oai"]
+    | Just _ <- param "resumptionToken" -> xml "test/fixtures/oai-empty.xml"
+    | param "verb" == Just "GetRecord", param "identifier" /= Just "oai:arXiv.org:cmp-lg/9710001" -> xml "test/fixtures/oai-empty.xml"
+    | otherwise -> xml "test/fixtures/oai-page.xml"
+  ["anthology+abstracts.bib.gz"]
+    | lookup "If-None-Match" (requestHeaders request) == Just etag -> respond (responseLBS status304 [] "")
+    | otherwise -> do
+        atomicModifyIORef' upstream.anthologyDownloads (\n -> (n + 1, ()))
+        bib <- LBS.readFile "test/fixtures/anthology.bib"
+        respond (responseLBS status200 [("ETag", etag)] (GZip.compress bib))
+  ["graph", "v1", "paper", "batch"] -> s2 $ do
+    body <- strictRequestBody request
+    papers <- readIORef upstream.s2Papers
+    leftOut <- readIORef upstream.s2LeftOut
+    let refs = maybe [] (mapMaybe asText) (Aeson.decode body >>= lookupKey "ids")
+        answer ref = case [p | p <- papers, ref `elem` refsOf p] of
+          p : _ -> Just (paperJson p)
+          [] -> Just Null
+    pure (Aeson.encode [a | ref <- refs, ref `notElem` leftOut, Just a <- [answer ref]])
+  ["graph", "v1", "paper", "search", "bulk"]
+    | param "venue" /= Just "Interspeech" -> s2 (pure (Aeson.encode (object ["total" .= (0 :: Int), "data" .= ([] :: [Value])])))
+    | Just _ <- param "token" -> s2 (pure (Aeson.encode (object ["total" .= (3 :: Int), "data" .= ([] :: [Value])])))
+    | otherwise -> s2 (LBS.readFile "test/fixtures/s2-bulk.json")
+  _ -> respond (responseLBS status404 [] "")
+  where
+    etag = "\"v1\""
+    param key = decodeUtf8 <$> join (lookup key (queryString request))
+    xml path = LBS.readFile path >>= respond . responseLBS status200 [(hContentType, "application/xml")]
+    s2 answer = do
+      down <- readIORef upstream.s2Down
+      if down
+        then respond (responseLBS status403 [] "{\"message\":\"Forbidden\"}")
+        else answer >>= respond . responseLBS status200 [(hContentType, "application/json")]
+    lookupKey k = \case
+      Object o ->
+        KeyMap.lookup (Key.fromText k) o >>= \case
+          Array a -> Just (foldr (:) [] a)
+          _ -> Nothing
+      _ -> Nothing
+    asText = \case
+      String t -> Just t
+      _ -> Nothing
+
+refsOf :: S2Paper -> [Text]
+refsOf p =
+  ("CorpusId:" <> Text.pack (show p.corpusId))
+    : ["ARXIV:" <> a | Just a <- [p.arxivId]]
+      <> ["ACL:" <> a | Just a <- [p.aclId]]
+
+paperJson :: S2Paper -> Value
+paperJson p =
+  object
+    [ "paperId" .= ("s2-" <> show p.corpusId),
+      "corpusId" .= p.corpusId,
+      "externalIds" .= object (("CorpusId" .= p.corpusId) : ["ArXiv" .= a | Just a <- [p.arxivId]] <> ["ACL" .= a | Just a <- [p.aclId]]),
+      "venue" .= p.venue,
+      "citationCount" .= p.citationCount,
+      "tldr" .= object ["model" .= ("tldr@v2.0.0" :: Text), "text" .= p.tldr],
+      "embedding" .= object ["model" .= ("specter_v2" :: Text), "vector" .= p.embedding],
+      "authors" .= [object ["hIndex" .= h] | h <- p.hIndexes]
+    ]

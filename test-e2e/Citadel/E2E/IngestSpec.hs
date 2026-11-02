@@ -1,0 +1,97 @@
+module Citadel.E2E.IngestSpec (spec) where
+
+import Citadel.E2E.Harness
+import Citadel.E2E.Upstream (S2Paper (..), Upstream (..), embeddingAlong)
+import Citadel.Pipeline.Ingest (ingestOnce)
+import Data.IORef (atomicModifyIORef', readIORef, writeIORef)
+import Data.Text (Text)
+import Test.Hspec
+
+spec :: Spec
+spec = around withCitadel $ describe "the hourly run" $ do
+  it "imports all sources, enriches papers despite S2 leaving one out, and merges the Anthology version into the preprint" $ \c -> do
+    prepare c
+    runApp' c ingestOnce
+
+    let paper arxivId column = queryText c ("select " <> column <> "::text from papers where arxiv_id = " <> lit arxivId)
+    -- Imported: three arXiv records, the five Anthology papers (one merged away) and the venue's three papers.
+    queryText c "select count(*)::text from papers" `shouldReturn` "10"
+    queryText c "select count(*)::text from papers where s2_venue = 'Interspeech'" `shouldReturn` "3"
+
+    -- cmp-lg/9710001 comes first in the batch and gets no answer; the papers after it
+    -- still get their own data instead of their neighbour's.
+    paper "cmp-lg/9710001" "enriched_at" `shouldReturn` ""
+    paper "2601.08892" "s2_corpus_id || ' ' || citation_count" `shouldReturn` "1002 7"
+    paper "2610.37068" "s2_corpus_id || ' ' || citation_count || ' ' || tldr" `shouldReturn` "1001 5 Merged with its Anthology version"
+    queryText c "select s2_corpus_id::text from papers where acl_id = '2026.wslp-1.1'" `shouldReturn` "1003"
+    queryText c "select count(*)::text from papers where acl_id = '2024.stil-1.1' and enriched_at is null" `shouldReturn` "1"
+
+    -- One row for the preprint and its Anthology version, rated by the Anthology venue.
+    queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
+    paper "2610.37068" "acl_id || ' | ' || venue || ' | ' || venue_key" `shouldReturn` "2026.trustnlp-main.4 | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) | trustnlp"
+
+    queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
+      `shouldReturn` "anthology=ok arxiv=ok citations=ok enrichment=ok ingest=ok venues=ok"
+
+  it "skips an unchanged Anthology, retries pending papers and refreshes citations a day later" $ \c -> do
+    prepare c
+    runApp' c ingestOnce
+    writeIORef c.upstream.s2LeftOut []
+    atomicModifyIORef' c.upstream.s2Papers (\ps -> ([p {citationCount = if p.corpusId == 1001 then 42 else p.citationCount} | p <- ps], ()))
+    exec c "update source_states set checked_at = now() - interval '2 days'; update papers set enriched_at = now() - interval '2 days' where enriched_at is not null"
+
+    runApp' c ingestOnce
+
+    readIORef c.upstream.anthologyDownloads `shouldReturn` 1
+    queryText c "select count(*)::text from papers" `shouldReturn` "10"
+    queryText c "select (enriched_at is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "true"
+    queryText c "select citation_count::text from papers where arxiv_id = '2610.37068'" `shouldReturn` "42"
+
+  it "records a failed run with the stages that completed before it" $ \c -> do
+    prepare c
+    writeIORef c.upstream.s2Down True
+    runApp' c ingestOnce
+    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv"
+    queryText c "select error from pipeline_runs where stage = 'ingest'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
+
+  it "carries the seeds and library marks of a merged paper over to the paper it merges into" $ \c -> do
+    prepare c
+    writeIORef c.upstream.s2Papers (knownPapers False)
+    runApp' c ingestOnce
+    anthologyPaper <- queryText c "select id::text from papers where acl_id = '2026.trustnlp-main.4' and arxiv_id is null"
+    _ <- post c alice "/topics" [("name", "Topic")]
+    topicId <- queryText c "select id::text from topics"
+    _ <- post c alice ("/topics/" <> topicId <> "/seeds") [("paper", "2026.trustnlp-main.4")]
+    _ <- post c alice ("/library/to-read/" <> anthologyPaper) []
+    _ <- post c alice ("/library/starred/" <> anthologyPaper) []
+
+    writeIORef c.upstream.s2Papers (knownPapers True)
+    runApp' c ingestOnce
+
+    queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
+    let markedPaper table = queryText c ("select string_agg(p.arxiv_id, ',') from " <> table <> " m join papers p on p.id = m.paper_id")
+    markedPaper "topic_seeds" `shouldReturn` "2610.37068"
+    markedPaper "reading_list" `shouldReturn` "2610.37068"
+    markedPaper "stars" `shouldReturn` "2610.37068"
+  where
+    alice = Just "alice"
+
+prepare :: Citadel -> IO ()
+prepare c = do
+  exec c "insert into venues (name, query) values ('Interspeech', 'Interspeech')"
+  writeIORef c.upstream.s2LeftOut ["ARXIV:cmp-lg/9710001"]
+  writeIORef c.upstream.s2Papers (knownPapers True)
+
+-- Whether S2 already knows the TrustNLP paper as the Anthology version of 2610.37068.
+knownPapers :: Bool -> [S2Paper]
+knownPapers linked =
+  [ s2 1001 (Just "2610.37068") (if linked then Just "2026.trustnlp-main.4" else Nothing) 5 "TrustNLP" "Merged with its Anthology version",
+    s2 1002 (Just "2601.08892") Nothing 7 "arXiv.org" "Counselor role consistency",
+    s2 1003 Nothing (Just "2026.wslp-1.1") 2 "WSLP" "Sign language workshop",
+    s2 1004 (Just "cmp-lg/9710001") Nothing 30 "arXiv.org" "Weighted transducers",
+    s2 278905343 (Just "2505.19437") Nothing 3 "Interspeech" "Emotional speech"
+  ]
+  where
+    s2 :: Int -> Maybe Text -> Maybe Text -> Int -> Text -> Text -> S2Paper
+    s2 corpusId arxivId aclId citationCount venue tldr =
+      S2Paper {corpusId, arxivId, aclId, citationCount, venue, tldr, embedding = embeddingAlong [(corpusId `mod` 768, 1)], hIndexes = [10, 3]}

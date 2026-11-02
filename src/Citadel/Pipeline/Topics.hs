@@ -30,8 +30,8 @@ addSeed user topicId ref = traced "add_seed" $ do
     importPaper = \case
       ByAcl _ -> pure Nothing
       ByArxiv arxivId -> do
-        http <- asks envHttp
-        paper <- liftIO (Arxiv.fetchPaper http arxivId)
+        arxiv <- asks envArxiv
+        paper <- liftIO (Arxiv.fetchPaper arxiv arxivId)
         _ <- runDb (Papers.insertPapers (maybeToList paper))
         runDb (Papers.findPaper ref)
 

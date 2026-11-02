@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (ingestHourly, backfill, enrichBatch) where
+module Citadel.Pipeline.Ingest (ingestHourly, ingestOnce, backfill, enrichBatch) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
@@ -31,6 +31,11 @@ import UnliftIO.Exception (displayException, tryAny)
 -- outages without keeping any state; longer gaps are closed by running the backfill.
 ingestHourly :: App ()
 ingestHourly = forever $ do
+  ingestOnce
+  liftIO (threadDelay (60 * 60 * 1000000))
+
+ingestOnce :: App ()
+ingestOnce = do
   result <- tryAny $ traced "ingest" $ do
     today <- utctDay <$> liftIO getCurrentTime
     stage "arxiv" (harvest (Just (addDays (-3) today)))
@@ -45,7 +50,6 @@ ingestHourly = forever $ do
       pure (Just message)
     Right () -> pure Nothing
   runDb (Runs.record "ingest" failure)
-  liftIO (threadDelay (60 * 60 * 1000000))
   where
     stage name action = action >> runDb (Runs.record name Nothing)
 
@@ -65,10 +69,10 @@ data HarvestProgress = HarvestProgress
 
 harvest :: Maybe Day -> App ()
 harvest modifiedSince = traced "harvest" $ do
-  http <- asks envHttp
+  arxiv <- asks envArxiv
   started <- liftIO getMonotonicTime
   progress <- liftIO (newIORef (HarvestProgress 0 0 0 0))
-  Arxiv.harvest http modifiedSince $ \page -> do
+  Arxiv.harvest arxiv modifiedSince $ \page -> do
     inserted <- runDb (Papers.insertPapers page.papers)
     p <- liftIO . atomicModifyIORef' progress $ \p ->
       let next = HarvestProgress (p.pages + 1) (p.records + length page.papers) (p.inserted + inserted) (p.unreadable + page.unreadable)
@@ -95,10 +99,10 @@ syncAnthology :: App ()
 syncAnthology = traced "sync_anthology" $ do
   previous <- runDb (Papers.sourceCheck "anthology")
   unless (maybe False snd previous) $ do
-    http <- asks envHttp
+    anthology <- asks envAnthology
     let lastEtag = encodeUtf8 <$> (previous >>= fst)
     etag <-
-      liftIO (Anthology.fetchIfChanged http lastEtag) >>= \case
+      liftIO (Anthology.fetchIfChanged anthology lastEtag) >>= \case
         Nothing -> logInfo "Anthology unchanged since the last check" >> pure lastEtag
         Just snapshot -> importAnthology snapshot.papers >> pure snapshot.etag
     runDb (Papers.saveSourceCheck "anthology" (decodeUtf8 <$> etag))

@@ -4,6 +4,7 @@ import Citadel.App (Env (..), runApp)
 import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
 import Citadel.Pipeline.Ingest (backfill, ingestHourly)
+import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, withTelemetry)
 import Citadel.Web.Server (application)
@@ -41,5 +42,13 @@ withEnv action = do
   withTelemetry $
     bracket (acquirePool config.databaseUrl) Pool.release $ \pool -> do
       http <- newTlsManager
-      semanticScholar <- SemanticScholar.newClient http config.s2ApiKey
-      action config Env {envPool = pool, envHttp = http, envSemanticScholar = semanticScholar, envDevUser = config.devUser}
+      semanticScholar <- SemanticScholar.newClient http "https://api.semanticscholar.org" config.s2ApiKey
+      action
+        config
+        Env
+          { envPool = pool,
+            envArxiv = Endpoint http "https://oaipmh.arxiv.org",
+            envAnthology = Endpoint http "https://aclanthology.org",
+            envSemanticScholar = semanticScholar,
+            envDevUser = config.devUser
+          }

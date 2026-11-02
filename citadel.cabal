@@ -130,3 +130,37 @@ test-suite citadel-test
     , http-types
     , text
     , time
+
+-- Needs the citadel_test database; `task test:e2e` creates and migrates it.
+test-suite citadel-e2e
+  import:             shared
+  type:               exitcode-stdio-1.0
+  hs-source-dirs:     test-e2e
+  main-is:            Main.hs
+  ghc-options:        -threaded
+  other-modules:
+    Citadel.E2E.Harness
+    Citadel.E2E.IngestSpec
+    Citadel.E2E.LibrarySpec
+    Citadel.E2E.PapersSpec
+    Citadel.E2E.SettingsSpec
+    Citadel.E2E.StatusSpec
+    Citadel.E2E.TopicsSpec
+    Citadel.E2E.Upstream
+    Citadel.E2E.UsersSpec
+
+  build-tool-depends: hspec-discover:hspec-discover
+  build-depends:
+    , aeson
+    , bytestring
+    , citadel
+    , hasql
+    , hasql-pool
+    , hspec
+    , http-client
+    , http-types
+    , text
+    , time
+    , wai
+    , warp
+    , zlib

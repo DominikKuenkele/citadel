@@ -40,12 +40,13 @@ import Network.HTTP.Client (Manager, RequestBody (..), method, parseRequest, req
 
 data Client = Client
   { manager :: Manager,
+    baseUrl :: Text,
     apiKey :: Text,
     lastRequestAt :: MVar Double
   }
 
-newClient :: Manager -> Text -> IO Client
-newClient manager apiKey = Client manager apiKey <$> newMVar 0
+newClient :: Manager -> Text -> Text -> IO Client
+newClient manager baseUrl apiKey = Client manager baseUrl apiKey <$> newMVar 0
 
 batchLimit :: Int
 batchLimit = 500
@@ -70,7 +71,7 @@ searchVenue client query sinceYear token = traced "semantic_scholar.venue_search
         [("venue", Just query), ("fields", Just "externalIds,title,abstract,authors,year,publicationDate,venue")]
           <> [("year", Just (Text.pack (show y) <> "-")) | Just y <- [sinceYear]]
           <> [("token", Just t) | Just t <- [token]]
-  request <- parseRequest "https://api.semanticscholar.org/graph/v1/paper/search/bulk"
+  request <- parseRequest (Text.unpack (client.baseUrl <> "/graph/v1/paper/search/bulk"))
   body <-
     throttled client $
       send client.manager (setQueryString [(encodeUtf8 k, encodeUtf8 <$> v) | (k, v) <- params] request) {requestHeaders = [("x-api-key", encodeUtf8 client.apiKey)]}
@@ -126,7 +127,7 @@ venuePaper = withObject "paper" $ \paper -> do
 batch :: Client -> Text -> (Value -> Parser a) -> [Text] -> IO [Maybe a]
 batch _ _ _ [] = pure []
 batch client fields decode refs = do
-  request <- parseRequest (Text.unpack ("https://api.semanticscholar.org/graph/v1/paper/batch?fields=externalIds," <> fields))
+  request <- parseRequest (Text.unpack (client.baseUrl <> "/graph/v1/paper/batch?fields=externalIds," <> fields))
   let payload = object ["ids" .= refs]
   body <-
     throttled client $

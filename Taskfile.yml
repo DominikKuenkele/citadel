@@ -40,6 +40,21 @@ tasks:
     cmds:
       - cabal run citadel -- backfill {{.CLI_ARGS}}
 
+  test:
+    desc: Run the unit tests
+    cmds:
+      - cabal test citadel-test
+
+  test:e2e:
+    desc: >
+      Run the end-to-end tests against a fresh citadel_test database, with fakes of
+      arXiv, the Anthology and Semantic Scholar
+    cmds:
+      - docker compose up -d --wait db
+      - docker compose exec -T db psql -q -U citadel -d citadel -c "drop database if exists citadel_test" -c "create database citadel_test"
+      - docker compose run --rm -e DATABASE_URL=postgres://citadel:citadel@db:5432/citadel_test?sslmode=disable migrate
+      - cabal test citadel-e2e
+
   db:new:
     desc: "Create a new migration: task db:new -- <name>"
     requires:

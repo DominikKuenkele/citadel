@@ -3,7 +3,7 @@ module Citadel.Sources.Anthology (Snapshot (..), fetchIfChanged, parseBibTeX) wh
 import Citadel.Domain.AclId (parseAclId)
 import Citadel.Domain.Latex (fromLatex)
 import Citadel.Domain.Paper (AnthologyPaper (..), DatePrecision (..))
-import Citadel.Sources.Http (sendConditional)
+import Citadel.Sources.Http (Endpoint (..), sendConditional)
 import Citadel.Telemetry (traced)
 import Codec.Compression.GZip qualified as GZip
 import Control.Applicative ((<|>))
@@ -17,7 +17,7 @@ import Data.Text qualified as Text
 import Data.Text.Lazy qualified as Lazy.Text
 import Data.Text.Lazy.Encoding qualified as Lazy.Text
 import Data.Time (fromGregorian)
-import Network.HTTP.Client (Manager, parseRequest)
+import Network.HTTP.Client (parseRequest)
 import Text.Read (readMaybe)
 
 data Snapshot = Snapshot
@@ -27,11 +27,11 @@ data Snapshot = Snapshot
 
 -- The dump is regenerated whenever the Anthology changes; asking with the last ETag
 -- skips the 45 MB download when nothing did.
-fetchIfChanged :: Manager -> Maybe ByteString -> IO (Maybe Snapshot)
-fetchIfChanged manager lastEtag = traced "anthology.fetch" $ do
-  request <- parseRequest "https://aclanthology.org/anthology+abstracts.bib.gz"
+fetchIfChanged :: Endpoint -> Maybe ByteString -> IO (Maybe Snapshot)
+fetchIfChanged endpoint lastEtag = traced "anthology.fetch" $ do
+  request <- parseRequest (Text.unpack (endpoint.baseUrl <> "/anthology+abstracts.bib.gz"))
   fmap (\(etag, body) -> Snapshot {etag, papers = parseBibTeX (Lazy.Text.decodeUtf8 (GZip.decompress body))})
-    <$> sendConditional manager request lastEtag
+    <$> sendConditional endpoint.manager request lastEtag
 
 -- Entries are parsed lazily one at a time, so the whole dump never has to be in memory.
 -- Volumes (@proceedings, @book) are skipped; entries that can't be read become

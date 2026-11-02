@@ -12,7 +12,8 @@ A daily digest of new computational linguistics papers, ranked against your own 
 
 ```sh
 task up          # dev containers + migrations + CSS + server on http://localhost:8080
-cabal test
+task test        # unit tests
+task test:e2e    # end-to-end tests: fresh citadel_test database, fakes of arXiv, Anthology and S2
 task fmt
 task css -- --watch   # rebuild the stylesheet while editing templates
 task --list      # deps:up, deps:down, db:new, backfill, css
