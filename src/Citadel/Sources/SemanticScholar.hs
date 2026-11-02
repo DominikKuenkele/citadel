@@ -21,7 +21,7 @@ import Citadel.Telemetry (traced)
 import Control.Applicative ((<|>))
 import Control.Concurrent (MVar, modifyMVar, newMVar, threadDelay)
 import Control.Exception (throwIO, try)
-import Control.Monad (join, mfilter, when)
+import Control.Monad (mfilter, when)
 import Data.Aeson (Value, object, withObject, (.!=), (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (Parser, parseEither)
@@ -53,7 +53,7 @@ batchLimit :: Int
 batchLimit = 500
 
 fetchEnrichments :: Client -> [Text] -> IO [Maybe Enrichment]
-fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,tldr,venue,citationCount,embedding.specter_v2,authors.hIndex" enrichment
+fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,venue,citationCount,embedding.specter_v2,authors.hIndex" enrichment
 
 fetchCitations :: Client -> [Text] -> IO [Maybe Citations]
 fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue,authors.hIndex" citations
@@ -193,12 +193,11 @@ enrichment :: Value -> Parser Enrichment
 enrichment = withObject "paper" $ \paper -> do
   corpusId <- paper .: "corpusId"
   aclId <- paper .: "externalIds" >>= fmap (>>= parseAclId) . (.:? "ACL")
-  tldr <- paper .:? "tldr" >>= fmap join . traverse (.:? "text")
   venue <- paper .:? "venue"
   citationCount <- paper .:? "citationCount" .!= 0
   embedding <- paper .:? "embedding" >>= traverse (.: "vector")
   authorHIndexes <- hIndexes paper
-  pure Enrichment {corpusId, aclId, tldr, venue = venue >>= publishedVenue, citationCount, embedding, authorHIndexes}
+  pure Enrichment {corpusId, aclId, venue = venue >>= publishedVenue, citationCount, embedding, authorHIndexes}
 
 hIndexes :: Aeson.Object -> Parser [Maybe Int32]
 hIndexes paper = paper .:? "authors" .!= [] >>= traverse (withObject "author" (.:? "hIndex"))

@@ -30,7 +30,6 @@ data S2Paper = S2Paper
     aclId :: Maybe Text,
     citationCount :: Int,
     venue :: Text,
-    tldr :: Text,
     embedding :: [Float],
     hIndexes :: [Int]
   }
@@ -116,7 +115,6 @@ paperJson p =
       "externalIds" .= object (("CorpusId" .= p.corpusId) : ["ArXiv" .= a | Just a <- [p.arxivId]] <> ["ACL" .= a | Just a <- [p.aclId]]),
       "venue" .= p.venue,
       "citationCount" .= p.citationCount,
-      "tldr" .= object ["model" .= ("tldr@v2.0.0" :: Text), "text" .= p.tldr],
       "embedding" .= object ["model" .= ("specter_v2" :: Text), "vector" .= p.embedding],
       "authors" .= [object ["hIndex" .= h] | h <- p.hIndexes]
     ]

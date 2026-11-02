@@ -102,7 +102,6 @@ data Enrichment = Enrichment
   { corpusId :: Int64,
     -- The Anthology version Semantic Scholar knows the paper as, if any.
     aclId :: Maybe AclId,
-    tldr :: Maybe Text,
     venue :: Maybe Text,
     citationCount :: Int32,
     embedding :: Maybe [Float],
@@ -126,7 +125,6 @@ data StoredPaper = StoredPaper
     authors :: [Text],
     comment :: Maybe Text,
     venue :: Maybe Text,
-    tldr :: Maybe Text,
     citationCount :: Maybe Int32,
     publishedOn :: Day,
     datePrecision :: DatePrecision,

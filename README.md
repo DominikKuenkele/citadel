@@ -35,7 +35,7 @@ Every hour the server:
 2. checks the ACL Anthology's full dump once a day and imports it when its ETag changed,
 3. harvests the venues included in Settings from Semantic Scholar's venue search, all years once
    and then from last year on,
-4. enriches new papers via Semantic Scholar (embedding, TL;DR, citations, author h-indexes) and
+4. enriches new papers via Semantic Scholar (embedding, citations, venue, author h-indexes) and
    merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers
    Semantic Scholar doesn't know yet are asked about again a day later,
 5. refreshes citation counts and venues of all papers once a day.

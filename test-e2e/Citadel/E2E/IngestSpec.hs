@@ -23,7 +23,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     -- still get their own data instead of their neighbour's.
     paper "cmp-lg/9710001" "enriched_at" `shouldReturn` ""
     paper "2601.08892" "s2_corpus_id || ' ' || citation_count" `shouldReturn` "1002 7"
-    paper "2610.37068" "s2_corpus_id || ' ' || citation_count || ' ' || tldr" `shouldReturn` "1001 5 Merged with its Anthology version"
+    paper "2610.37068" "s2_corpus_id || ' ' || citation_count" `shouldReturn` "1001 5"
     queryText c "select s2_corpus_id::text from papers where acl_id = '2026.wslp-1.1'" `shouldReturn` "1003"
     queryText c "select count(*)::text from papers where acl_id = '2024.stil-1.1' and enriched_at is null" `shouldReturn` "1"
 
@@ -117,13 +117,13 @@ prepare c = do
 -- Whether S2 already knows the TrustNLP paper as the Anthology version of 2610.37068.
 knownPapers :: Bool -> [S2Paper]
 knownPapers linked =
-  [ s2 1001 (Just "2610.37068") (if linked then Just "2026.trustnlp-main.4" else Nothing) 5 "TrustNLP" "Merged with its Anthology version",
-    s2 1002 (Just "2601.08892") Nothing 7 "arXiv.org" "Counselor role consistency",
-    s2 1003 Nothing (Just "2026.wslp-1.1") 2 "WSLP" "Sign language workshop",
-    s2 1004 (Just "cmp-lg/9710001") Nothing 30 "arXiv.org" "Weighted transducers",
-    s2 278905343 (Just "2505.19437") Nothing 3 "Interspeech" "Emotional speech"
+  [ s2 1001 (Just "2610.37068") (if linked then Just "2026.trustnlp-main.4" else Nothing) 5 "TrustNLP",
+    s2 1002 (Just "2601.08892") Nothing 7 "arXiv.org",
+    s2 1003 Nothing (Just "2026.wslp-1.1") 2 "WSLP",
+    s2 1004 (Just "cmp-lg/9710001") Nothing 30 "arXiv.org",
+    s2 278905343 (Just "2505.19437") Nothing 3 "Interspeech"
   ]
   where
-    s2 :: Int -> Maybe Text -> Maybe Text -> Int -> Text -> Text -> S2Paper
-    s2 corpusId arxivId aclId citationCount venue tldr =
-      S2Paper {corpusId, arxivId, aclId, citationCount, venue, tldr, embedding = embeddingAlong [(corpusId `mod` 768, 1)], hIndexes = [10, 3]}
+    s2 :: Int -> Maybe Text -> Maybe Text -> Int -> Text -> S2Paper
+    s2 corpusId arxivId aclId citationCount venue =
+      S2Paper {corpusId, arxivId, aclId, citationCount, venue, embedding = embeddingAlong [(corpusId `mod` 768, 1)], hIndexes = [10, 3]}

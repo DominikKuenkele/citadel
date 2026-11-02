@@ -281,7 +281,6 @@ saveEnrichments batch =
   Session.statement
     ( Vector.fromList (map fst batch),
       Vector.fromList (map ((.corpusId) . snd) batch),
-      Vector.fromList (map ((.tldr) . snd) batch),
       Vector.fromList (map ((.venue) . snd) batch),
       Vector.fromList (map ((.citationCount) . snd) batch),
       Vector.fromList (map (fmap vectorLiteral . (.embedding) . snd) batch),
@@ -291,8 +290,8 @@ saveEnrichments batch =
     )
     [resultlessStatement|
       with batch as (
-        select * from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: text?[], $5 :: int4[], $6 :: text?[], $7 :: text[], $8 :: float8[], $9 :: text?[])
-          as batch (id, corpus_id, tldr, venue, citation_count, embedding, author_h_indexes, author_reputation, acl_id)
+        select * from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: int4[], $5 :: text?[], $6 :: text[], $7 :: float8[], $8 :: text?[])
+          as batch (id, corpus_id, venue, citation_count, embedding, author_h_indexes, author_reputation, acl_id)
       ),
       linked as (
         update papers set s2_corpus_id = batch.corpus_id
@@ -302,7 +301,6 @@ saveEnrichments batch =
       )
       update papers
       set s2_corpus_id = batch.corpus_id,
-          tldr = batch.tldr,
           venue = coalesce(papers.venue, batch.venue),
           s2_venue = batch.venue,
           citation_count = batch.citation_count,
@@ -419,14 +417,14 @@ papersByIds ids = do
       [vectorStatement|
         select p.id :: int8, p.arxiv_id :: text?, p.acl_id :: text?, p.s2_corpus_id :: int8?,
                p.title :: text, p.abstract :: text, p.authors :: text[],
-               p.comment :: text?, p.venue :: text?, p.tldr :: text?, p.citation_count :: int4?, p.published_on :: date,
+               p.comment :: text?, p.venue :: text?, p.citation_count :: int4?, p.published_on :: date,
                p.date_precision :: text, coalesce(p.author_h_indexes, '{}') :: int4?[]
         from papers p where p.id = any ($1 :: int8[])
       |]
   pure (map storedPaper (toList rows))
 
-storedPaper :: (Int64, Maybe Text, Maybe Text, Maybe Int64, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Text, Maybe Int32, Day, Text, Vector (Maybe Int32)) -> StoredPaper
-storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, comment, venue, tldr, citationCount, publishedOn, precision, hIndexes) =
+storedPaper :: (Int64, Maybe Text, Maybe Text, Maybe Int64, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Int32, Day, Text, Vector (Maybe Int32)) -> StoredPaper
+storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, comment, venue, citationCount, publishedOn, precision, hIndexes) =
   StoredPaper
     { paperId,
       ids = paperIds arxivId aclId corpusId,
@@ -435,7 +433,6 @@ storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, commen
       authors = toList authors,
       comment,
       venue,
-      tldr,
       citationCount,
       publishedOn,
       datePrecision = parsePrecision precision,

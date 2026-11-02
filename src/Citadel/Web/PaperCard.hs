@@ -33,10 +33,6 @@ paperCard detail signals paper extra =
       span_ (toHtml (formatTime defaultTimeLocale dateFormat paper.publishedOn))
       for_ paper.citationCount $ \n -> span_ (toHtml (Text.pack (show n) <> " citations"))
     for_ paper.comment $ p_ [class_ "mb-2 text-xs italic text-slate-500 dark:text-slate-400"] . toHtml
-    for_ paper.tldr $ \tldr ->
-      p_ [class_ "mb-2 text-sm text-slate-700 dark:text-slate-300"] $ do
-        span_ [class_ "mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"] "TL;DR"
-        toHtml tldr
     case detail of
       FullAbstract -> do
         p_ [class_ "text-sm text-slate-700 dark:text-slate-300"] (toHtml paper.abstract)
