@@ -9,7 +9,11 @@ spec = around withCitadel $ describe "users" $ do
   it "turns away requests nobody signed in for, but still serves static files" $ \c -> do
     (.status) <$> get c Nothing "/" `shouldReturn` 401
     (.status) <$> post c Nothing "/topics" [("name", "Sneaky")] `shouldReturn` 401
+    (.status) <$> get c Nothing "/status" `shouldReturn` 401
     (.status) <$> get c Nothing "/static/logo.png" `shouldReturn` 200
+
+  it "shows who is signed in" $ \c ->
+    get c (Just "alice") "/library/to-read" >>= (`shouldSatisfy` has ">alice</span>")
 
   it "hands the data from before there were users to the first user who signs in" $ \c -> do
     exec c "insert into users (subject) values (null); insert into topics (user_id, name) values (1, 'From before')"

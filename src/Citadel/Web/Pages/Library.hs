@@ -1,11 +1,10 @@
 module Citadel.Web.Pages.Library (libraryPage, shelfPath) where
 
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (Scored (..), Shelf (..))
+import Citadel.Domain.Scoring (ListQuery, Scored (..), Shelf (..))
 import Citadel.Domain.Topic (Topic)
 import Citadel.Web.Controls (seedPicker)
 import Citadel.Web.Html (Tab (..), layout, pageHeader)
-import Citadel.Web.ListQuery (ListQuery)
 import Citadel.Web.PaperCard (Detail (..), paperCard)
 import Citadel.Web.PaperList (emptyState, filterForm, pagination)
 import Control.Monad (unless)
@@ -13,8 +12,8 @@ import Data.Foldable (for_)
 import Data.Text (Text)
 import Lucid hiding (for_)
 
-libraryPage :: Shelf -> [Topic] -> ListQuery -> Int -> [(Scored, StoredPaper)] -> Html ()
-libraryPage shelf topics q total papers = layout LibraryTab "Library" $
+libraryPage :: Text -> Shelf -> [Topic] -> ListQuery -> Int -> [(Scored, StoredPaper)] -> Html ()
+libraryPage viewer shelf topics q total papers = layout viewer LibraryTab "Library" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Library" "Papers to read, with their full abstract, and the ones worth keeping."
     nav_ [class_ "flex gap-2 border-b border-slate-200 dark:border-slate-800"] $

@@ -34,8 +34,9 @@ instance MimeRender HTML (Html ()) where
 data Tab = PapersTab | LibraryTab | TopicsTab | SettingsTab | StatusTab
   deriving stock (Eq)
 
-layout :: Tab -> Text -> Html () -> Html ()
-layout active title content = doctypehtml_ $ do
+-- `viewer` is the name of the signed-in user.
+layout :: Text -> Tab -> Text -> Html () -> Html ()
+layout viewer active title content = doctypehtml_ $ do
   head_ $ do
     meta_ [charset_ "utf-8"]
     meta_ [name_ "viewport", content_ "width=device-width, initial-scale=1"]
@@ -50,6 +51,7 @@ layout active title content = doctypehtml_ $ do
       div_ [class_ "mx-auto flex max-w-4xl items-center gap-x-2 px-6"] $ do
         a_ [href_ "/"] $ img_ [src_ "/static/logo.png", alt_ "Citadel", class_ "h-20 w-auto shrink-0 rounded-lg"]
         nav_ [class_ "hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1"] (navigation active)
+        span_ [class_ "hidden truncate text-sm text-slate-500 md:block dark:text-slate-400"] (toHtml viewer)
         themeToggle
         details_ [class_ "relative md:hidden"] $ do
           summary_

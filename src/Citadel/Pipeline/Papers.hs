@@ -1,0 +1,28 @@
+module Citadel.Pipeline.Papers (listPapers) where
+
+import Citadel.App (App)
+import Citadel.Db (runDb)
+import Citadel.Db.Papers qualified as Papers
+import Citadel.Db.Weights qualified as Weights
+import Citadel.Domain.Paper (StoredPaper (..))
+import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Shelf, Signals (..), pageSize, score, selectionFor, selects, sortScored)
+import Citadel.Domain.User (UserId)
+import Citadel.Telemetry (traced)
+import Control.Monad.Reader (liftIO)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
+import Data.Time (getCurrentTime, utctDay)
+
+-- Every paper is scored, since topic fit, citations and reputation are scaled relative
+-- to the whole collection; only the requested page is sorted and loaded in full.
+listPapers :: UserId -> Maybe Shelf -> ListQuery -> App (Int, [(Scored, StoredPaper)])
+listPapers user shelf q = traced "list_papers" $ do
+  today <- utctDay <$> liftIO getCurrentTime
+  weights <- runDb (Weights.loadWeights user)
+  everything <- runDb (Papers.signals user q.topicId q.search)
+  let selected = filter (selects (selectionFor today shelf q)) (score today weights (isJust q.topicId) everything)
+      -- The lazy merge sort only orders as far as the requested page needs.
+      visible = take pageSize (drop ((q.page - 1) * pageSize) (sortScored q.sortBy q.direction selected))
+  details <- runDb (Papers.papersByIds (map (.signals.paperId) visible))
+  let byId = Map.fromList [(p.paperId, p) | p <- details]
+  pure (length selected, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])

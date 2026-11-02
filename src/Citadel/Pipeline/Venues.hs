@@ -50,7 +50,10 @@ harvestVenues = traced "harvest_venues" $ do
 -- The venue filter splits on commas, so a name containing one is searched by the first
 -- comma-free alternate name that actually finds papers.
 includeVenue :: Text -> App (Either Text ())
-includeVenue name
+includeVenue name = traced "include_venue" $ includeBy name
+
+includeBy :: Text -> App (Either Text ())
+includeBy name
   | not (Text.elem ',' name) = Right <$> runDb (Venues.include name name)
   | otherwise = do
       client <- asks envSemanticScholar
@@ -69,7 +72,7 @@ includeVenue name
 
 -- A venue typed in by hand is kept under the name Semantic Scholar uses for its papers.
 addVenue :: Text -> App (Either Text Text)
-addVenue typed = do
+addVenue typed = traced "add_venue" $ do
   client <- asks envSemanticScholar
   page <- liftIO (SemanticScholar.searchVenue client query Nothing Nothing)
   case mostCommonVenue page of

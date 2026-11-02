@@ -1,40 +1,20 @@
 module Citadel.Web.ListQuery
-  ( ListQuery (..),
-    parseListQuery,
+  ( parseListQuery,
     listUrl,
     sortName,
-    pageSize,
   )
 where
 
-import Citadel.Domain.Scoring (Direction (..), SortBy (..))
+import Citadel.Domain.Scoring (Direction (..), ListQuery (..), SortBy (..))
 import Control.Monad (join, mfilter)
-import Data.Int (Int64)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8Lenient, encodeUtf8)
-import Data.Time (Day)
 import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
 import Network.HTTP.Types (Query)
 import Network.HTTP.Types.URI (urlEncode)
 import Text.Read (readMaybe)
-
-data ListQuery = ListQuery
-  { search :: Maybe Text,
-    days :: Maybe Integer,
-    from :: Maybe Day,
-    to :: Maybe Day,
-    topicId :: Maybe Int64,
-    minRelevance :: Maybe Double,
-    sortBy :: SortBy,
-    direction :: Direction,
-    page :: Int
-  }
-  deriving stock (Eq, Show)
-
-pageSize :: Int
-pageSize = 20
 
 -- Form fields arrive as text; an emptied field means "no filter". Without any date
 -- filter `days` falls back to the given default, so the first visit shows recent papers.

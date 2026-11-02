@@ -49,9 +49,24 @@ spec = do
           order direction = map (.signals.paperId) (sortScored ByRecency direction (score today weights False old))
       (order Descending, order Ascending) `shouldBe` ([2, 1], [1, 2])
 
+  describe "selectionFor" $ do
+    let query = ListQuery {search = Nothing, days = Nothing, from = Nothing, to = Nothing, topicId = Nothing, minRelevance = Nothing, sortBy = ByTotal, direction = Descending, page = 1}
+        since q = (selectionFor today Nothing q).publishedFrom
+
+    it "counts a period back from today and lets the later start win against a start date" $
+      map since [query {days = Just 7}, query {days = Just 7, from = Just (fromGregorian 2026 1 1)}, query {days = Just 7, from = Just today}]
+        `shouldBe` [Just (addDays (-6) today), Just (addDays (-6) today), Just today]
+
+    it "applies the minimum fit only when a topic is selected" $
+      map
+        (\q -> (selectionFor today Nothing q).minFit)
+        [query {minRelevance = Just 0.5}, query {topicId = Just 1, minRelevance = Just 0.5}]
+        `shouldBe` [Nothing, Just 0.5]
+
   describe "selects" $ do
     let scored = score today weights True
-        everything = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minRelevance = Nothing}
+        withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minFit = minimum'}
+        everything = withMinimum Nothing
 
     it "filters by publication date, shelf and search hits" $
       map
@@ -67,7 +82,7 @@ spec = do
 
     it "requires the minimum topic fit, except for positive seeds" $
       map
-        (any (selects everything {minRelevance = Just 0.9}) . scored . pure)
+        (any (selects (withMinimum (Just 0.9))) . scored . pure)
         [paper 1 (Just 0.95), paper 2 (Just 0.85), (paper 3 (Just 0.5)) {verdict = Just Positive}]
         `shouldBe` [True, False, True]
   where

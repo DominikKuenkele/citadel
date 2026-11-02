@@ -7,6 +7,9 @@ module Citadel.Domain.Scoring
     Scored (..),
     SortBy (..),
     Selection (..),
+    ListQuery (..),
+    pageSize,
+    selectionFor,
     Shelf (..),
     relevance,
     score,
@@ -23,7 +26,7 @@ import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ord (Down (..))
 import Data.Text (Text)
-import Data.Time (Day, diffDays, toModifiedJulianDay)
+import Data.Time (Day, addDays, diffDays, toModifiedJulianDay)
 
 -- Cosine similarities to the closest positive and negative seed of the topic.
 data Similarity = Similarity
@@ -83,6 +86,34 @@ data Scored = Scored
 data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations | ByAuthors | ByVenue
   deriving stock (Eq, Show, Enum, Bounded)
 
+-- What a paper list asks for, as read from its URL.
+data ListQuery = ListQuery
+  { search :: Maybe Text,
+    days :: Maybe Integer,
+    from :: Maybe Day,
+    to :: Maybe Day,
+    topicId :: Maybe Int64,
+    minRelevance :: Maybe Double,
+    sortBy :: SortBy,
+    direction :: Direction,
+    page :: Int
+  }
+  deriving stock (Eq, Show)
+
+pageSize :: Int
+pageSize = 20
+
+-- A period counts back from today; with a start date as well, the later start wins.
+selectionFor :: Day -> Maybe Shelf -> ListQuery -> Selection
+selectionFor today shelf q =
+  Selection
+    { publishedFrom = max ((\d -> addDays (1 - d) today) <$> q.days) q.from,
+      publishedTo = q.to,
+      shelf,
+      searching = isJust q.search,
+      minFit = q.topicId *> q.minRelevance
+    }
+
 data Shelf = ToRead | Starred
   deriving stock (Eq, Show)
 
@@ -91,7 +122,7 @@ data Selection = Selection
     publishedTo :: Maybe Day,
     shelf :: Maybe Shelf,
     searching :: Bool,
-    minRelevance :: Maybe Double
+    minFit :: Maybe Double
   }
   deriving stock (Eq, Show)
 
@@ -166,7 +197,7 @@ selects selection scored =
     && maybe True (s.publishedOn <=) selection.publishedTo
     && maybe True onShelf selection.shelf
     && (not selection.searching || isJust s.textRank)
-    && maybe True reachesTopic selection.minRelevance
+    && maybe True reachesTopic selection.minFit
   where
     s = scored.signals
     onShelf ToRead = s.onReadingList

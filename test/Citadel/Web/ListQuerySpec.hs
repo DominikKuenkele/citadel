@@ -1,7 +1,7 @@
 module Citadel.Web.ListQuerySpec (spec) where
 
-import Citadel.Domain.Scoring (Direction (..), SortBy (..))
-import Citadel.Web.ListQuery (ListQuery (..), listUrl, parseListQuery)
+import Citadel.Domain.Scoring (Direction (..), ListQuery (..), SortBy (..))
+import Citadel.Web.ListQuery (listUrl, parseListQuery)
 import Data.Text qualified as Text
 import Data.Text.Encoding (encodeUtf8)
 import Data.Time (fromGregorian)

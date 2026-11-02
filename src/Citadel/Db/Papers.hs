@@ -7,8 +7,6 @@ module Citadel.Db.Papers
     insertAnthologyPapers,
     insertVenuePapers,
     mergeDuplicates,
-    sourceCheck,
-    saveSourceCheck,
     findPaper,
     unenrichedRef,
     countUnenriched,
@@ -144,7 +142,7 @@ insertVenuePapers batch =
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
 -- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
 -- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
--- but takes over the Anthology id and venue; seeds, library entries and actions move along.
+-- but takes over the Anthology id and venue; seeds and library entries move along.
 -- One statement, so the move and the delete happen together.
 mergeDuplicates :: Session Int64
 mergeDuplicates =
@@ -174,9 +172,6 @@ mergeDuplicates =
         select s.user_id, pairs.keep_id, s.starred_at from stars s join pairs on s.paper_id = pairs.dup_id
         on conflict do nothing
       ),
-      moved_actions as (
-        update paper_actions set paper_id = pairs.keep_id from pairs where paper_actions.paper_id = pairs.dup_id
-      ),
       removed as (
         delete from papers using pairs where papers.id = pairs.dup_id
         returning pairs.keep_id, pairs.acl_id, pairs.venue
@@ -186,25 +181,6 @@ mergeDuplicates =
           venue = coalesce(removed.venue, papers.venue)
       from removed
       where papers.id = removed.keep_id
-    |]
-
--- The last ETag a source delivered and whether it was checked within the given interval.
-sourceCheck :: Text -> Session (Maybe (Maybe Text, Bool))
-sourceCheck source =
-  Session.statement
-    source
-    [maybeStatement|
-      select etag :: text?, (checked_at > now() - interval '1 day') :: bool
-      from source_states where source = $1 :: text
-    |]
-
-saveSourceCheck :: Text -> Maybe Text -> Session ()
-saveSourceCheck source etag =
-  Session.statement
-    (source, etag)
-    [resultlessStatement|
-      insert into source_states (source, etag, checked_at) values ($1 :: text, $2 :: text?, now())
-      on conflict (source) do update set etag = excluded.etag, checked_at = excluded.checked_at
     |]
 
 precisionText :: DatePrecision -> Text

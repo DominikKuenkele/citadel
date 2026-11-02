@@ -4,9 +4,8 @@ module Citadel.Db.Topics
   ( listTopics,
     createTopic,
     listSeeds,
-    upsertSeed,
-    deleteSeed,
     setSeed,
+    deleteSeed,
   )
 where
 
@@ -55,8 +54,8 @@ listSeeds (UserId userId) = do
     ]
 
 -- Topic ids come from URLs, so every change checks that the topic is the user's.
-upsertSeed :: UserId -> Int64 -> Int64 -> Polarity -> Session ()
-upsertSeed (UserId userId) topicId paperId polarity =
+setSeed :: UserId -> Int64 -> Int64 -> Polarity -> Session ()
+setSeed (UserId userId) topicId paperId polarity =
   Session.statement
     (userId, topicId, paperId, polarityText polarity)
     [resultlessStatement|
@@ -73,16 +72,3 @@ deleteSeed (UserId userId) topicId paperId =
       delete from topic_seeds s using topics t
       where s.topic_id = t.id and t.user_id = $1 :: int8 and s.topic_id = $2 :: int8 and s.paper_id = $3 :: int8
     |]
-
-setSeed :: UserId -> Int64 -> Int64 -> Polarity -> Session ()
-setSeed user@(UserId userId) topicId paperId polarity = do
-  upsertSeed user topicId paperId polarity
-  Session.statement
-    (userId, paperId, topicId, action polarity)
-    [resultlessStatement|
-      insert into paper_actions (user_id, paper_id, topic_id, action)
-      select $1 :: int8, $2 :: int8, id, $4 :: text from topics where id = $3 :: int8 and user_id = $1 :: int8
-    |]
-  where
-    action Positive = "more" :: Text
-    action Negative = "less"

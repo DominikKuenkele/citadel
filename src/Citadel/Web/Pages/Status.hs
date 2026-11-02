@@ -11,8 +11,8 @@ import Data.Text qualified as Text
 import Data.Time (Day, UTCTime, defaultTimeLocale, formatTime)
 import Lucid hiding (for_)
 
-statusPage :: Stats -> [Run] -> [VenueRow] -> Html ()
-statusPage stats runs venues = layout StatusTab "Status" $
+statusPage :: Text -> Stats -> [Run] -> [VenueRow] -> Html ()
+statusPage viewer stats runs venues = layout viewer StatusTab "Status" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Status" "What the hourly run last did, and how far Semantic Scholar has enriched the papers."
     div_ [class_ cardClass] $ do

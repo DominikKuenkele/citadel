@@ -14,8 +14,8 @@ import Lucid hiding (for_)
 import Lucid.Base (makeAttributes)
 import Numeric (showFFloat)
 
-settingsPage :: Weights -> [TierRow] -> [VenueRow] -> Html ()
-settingsPage weights tiers venues = layout SettingsTab "Settings" $
+settingsPage :: Text -> Weights -> [TierRow] -> [VenueRow] -> Html ()
+settingsPage viewer weights tiers venues = layout viewer SettingsTab "Settings" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Settings" "How the total score of a paper is put together, how venues are rated, and which venues are imported."
     weightsForm False weights

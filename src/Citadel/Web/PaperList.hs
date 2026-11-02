@@ -1,10 +1,10 @@
 module Citadel.Web.PaperList (filterForm, scoreBar, pagination, emptyState) where
 
-import Citadel.Domain.Scoring (Component (..), Direction (..), Scored (..), SortBy (..))
+import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), SortBy (..), pageSize)
 import Citadel.Domain.Topic (Topic (..))
 import Citadel.Domain.Venue (tierLabel)
 import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget, inputClass)
-import Citadel.Web.ListQuery (ListQuery (..), listUrl, pageSize, sortName)
+import Citadel.Web.ListQuery (listUrl, sortName)
 import Control.Monad (when)
 import Data.Foldable (for_)
 import Data.Int (Int32)

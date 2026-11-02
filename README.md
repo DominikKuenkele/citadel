@@ -1,6 +1,8 @@
 # Citadel
 
-A daily digest of new computational linguistics papers, ranked against your own interest topics.
+Keeps up with computational linguistics research: papers from arXiv, the ACL Anthology and selected
+venues in one ranked list, scored against your own topics, with a library of papers to read and to
+keep.
 
 ## Requirements
 
@@ -26,11 +28,20 @@ Traces, logs and metrics: Grafana at http://localhost:3000.
 
 ## Papers
 
-The server harvests the cs.CL set from arXiv's OAI-PMH interface every hour (records changed in the
-last three days), enriches new papers via Semantic Scholar, and refreshes citation counts and
-venues of all papers once a day. The backfill runs alongside the server and only imports from
-arXiv; the server enriches the new papers in its next hourly run, so it stays the only client of
-the Semantic Scholar key:
+Every hour the server:
+
+1. harvests the cs.CL set from arXiv's OAI-PMH interface (records changed in the last three days),
+2. checks the ACL Anthology's full dump once a day and imports it when its ETag changed,
+3. harvests the venues included in Settings from Semantic Scholar's venue search, all years once
+   and then from last year on,
+4. enriches new papers via Semantic Scholar (embedding, TL;DR, citations, author h-indexes) and
+   merges an Anthology or venue paper into its arXiv version once both share a corpus id,
+5. refreshes citation counts and venues of all papers once a day.
+
+The Status page shows when each step last completed and how far enrichment has got.
+
+The backfill runs alongside the server and only imports from arXiv; the server enriches the new
+papers in its next hourly run, so it stays the only client of the Semantic Scholar key:
 
 ```sh
 task backfill                 # all of cs.CL (prod)

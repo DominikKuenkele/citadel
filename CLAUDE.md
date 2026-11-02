@@ -1,7 +1,8 @@
 # Citadel
 
-Daily digest of new arXiv cs.CL papers, enriched via Semantic Scholar and ranked against interest
-topics. Haskell, PostgreSQL + pgvector, server-rendered HTML with htmx. Commands: `README.md`.
+Keeps up with computational linguistics research: papers from arXiv cs.CL, the whole ACL
+Anthology and selected venues, enriched via Semantic Scholar, in one ranked, filterable list with
+a transparent score, plus a per-user library and topics defined by seed papers. Haskell, PostgreSQL + pgvector, server-rendered HTML with htmx. Commands: `README.md`.
 
 ## Principles
 
@@ -17,10 +18,10 @@ topics. Haskell, PostgreSQL + pgvector, server-rendered HTML with htmx. Commands
 ```
 Citadel.Web.*       routes, handlers, HTML pages — no business logic
 Citadel.Pipeline.*  use cases orchestrating sources, domain and db
-Citadel.Sources.*   external API clients (arXiv, Semantic Scholar)
+Citadel.Sources.*   external API clients (arXiv, ACL Anthology, Semantic Scholar)
 Citadel.Db.*        hasql-th statements, one module per table/aggregate
 Citadel.Domain.*    pure types and rules, no IO
-Citadel.App         Env and App = ReaderT Env IO
+Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO
 ```
 
 Dependencies only point downwards; `Domain` imports nothing from the project.

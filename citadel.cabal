@@ -31,6 +31,7 @@ library
     Citadel.Db
     Citadel.Db.Papers
     Citadel.Db.Runs
+    Citadel.Db.SourceStates
     Citadel.Db.ReadingList
     Citadel.Db.Stars
     Citadel.Db.Topics
@@ -47,6 +48,7 @@ library
     Citadel.Domain.User
     Citadel.Domain.Venue
     Citadel.Pipeline.Ingest
+    Citadel.Pipeline.Papers
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues
     Citadel.Sources.Anthology

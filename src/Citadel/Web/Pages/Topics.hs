@@ -9,8 +9,8 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Lucid hiding (for_)
 
-topicsPage :: [Topic] -> [Seed] -> Html ()
-topicsPage topics seeds = layout TopicsTab "Topics" $
+topicsPage :: Text -> [Topic] -> [Seed] -> Html ()
+topicsPage viewer topics seeds = layout viewer TopicsTab "Topics" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Topics" "Each topic is defined by seed papers: papers similar to its positive seeds rank higher, papers closer to a negative seed lower."
     div_ [id_ "topics", class_ "space-y-4"] (topicsList Nothing topics seeds)

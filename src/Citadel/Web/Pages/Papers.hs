@@ -1,11 +1,10 @@
 module Citadel.Web.Pages.Papers (papersPage) where
 
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (Scored (..), Signals (..))
+import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Signals (..))
 import Citadel.Domain.Topic (Topic)
 import Citadel.Web.Controls (seedControls, seedPicker)
 import Citadel.Web.Html (Tab (..), layout, mutedClass, pageHeader)
-import Citadel.Web.ListQuery (ListQuery (..))
 import Citadel.Web.PaperCard (Detail (..), paperCard)
 import Citadel.Web.PaperList (emptyState, filterForm, pagination, scoreBar)
 import Control.Monad (unless)
@@ -14,8 +13,8 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Lucid hiding (for_)
 
-papersPage :: [Topic] -> ListQuery -> Int -> [(Scored, StoredPaper)] -> Html ()
-papersPage topics q total papers = layout PapersTab "Papers" $
+papersPage :: Text -> [Topic] -> ListQuery -> Int -> [(Scored, StoredPaper)] -> Html ()
+papersPage viewer topics q total papers = layout viewer PapersTab "Papers" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Papers" "Browse and rank papers by topic fit, recency and citations. Every card shows how its score is made up."
     filterForm "/" True topics q

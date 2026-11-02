@@ -4,6 +4,7 @@ import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
+import Citadel.Db.SourceStates qualified as SourceStates
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
 import Citadel.Pipeline.Venues (harvestVenues)
 import Citadel.Sources.Anthology (Snapshot (..))
@@ -97,7 +98,7 @@ harvest modifiedSince = traced "harvest" $ do
 -- afterwards a daily conditional request only downloads it when it changed.
 syncAnthology :: App ()
 syncAnthology = traced "sync_anthology" $ do
-  previous <- runDb (Papers.sourceCheck "anthology")
+  previous <- runDb (SourceStates.lastCheck "anthology")
   unless (maybe False snd previous) $ do
     anthology <- asks envAnthology
     let lastEtag = encodeUtf8 <$> (previous >>= fst)
@@ -105,7 +106,7 @@ syncAnthology = traced "sync_anthology" $ do
       liftIO (Anthology.fetchIfChanged anthology lastEtag) >>= \case
         Nothing -> logInfo "Anthology unchanged since the last check" >> pure lastEtag
         Just snapshot -> importAnthology snapshot.papers >> pure snapshot.etag
-    runDb (Papers.saveSourceCheck "anthology" (decodeUtf8 <$> etag))
+    runDb (SourceStates.saveCheck "anthology" (decodeUtf8 <$> etag))
 
 importAnthology :: [Maybe AnthologyPaper] -> App ()
 importAnthology entries = do

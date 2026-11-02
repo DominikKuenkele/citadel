@@ -1,11 +1,11 @@
-module Citadel.Pipeline.Topics (addSeed, enrichSeed) where
+module Citadel.Pipeline.Topics (addSeed, seedPaper) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Topics qualified as Topics
 import Citadel.Domain.Paper (PaperRef (..))
-import Citadel.Domain.Topic (Polarity (..))
+import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (UserId)
 import Citadel.Pipeline.Ingest (enrichBatch)
 import Citadel.Sources.Arxiv qualified as Arxiv
@@ -22,9 +22,7 @@ addSeed :: UserId -> Int64 -> PaperRef -> App Bool
 addSeed user topicId ref = traced "add_seed" $ do
   existing <- runDb (Papers.findPaper ref)
   paperId <- maybe (importPaper ref) (pure . Just) existing
-  for_ paperId $ \p -> do
-    runDb (Topics.upsertSeed user topicId p Positive)
-    enrichSeed p
+  for_ paperId $ \p -> seedPaper user topicId p Positive
   pure (isJust paperId)
   where
     importPaper = \case
@@ -34,6 +32,17 @@ addSeed user topicId ref = traced "add_seed" $ do
         paper <- liftIO (Arxiv.fetchPaper arxiv arxivId)
         _ <- runDb (Papers.insertPapers (maybeToList paper))
         runDb (Papers.findPaper ref)
+
+-- Nothing when the topic isn't the user's, since topic ids come from URLs.
+seedPaper :: UserId -> Int64 -> Int64 -> Polarity -> App (Maybe Topic)
+seedPaper user topicId paperId polarity = traced "seed_paper" $ do
+  topics <- runDb (Topics.listTopics user)
+  case [t | t <- topics, t.topicId == topicId] of
+    [] -> pure Nothing
+    topic : _ -> do
+      runDb (Topics.setSeed user topicId paperId polarity)
+      enrichSeed paperId
+      pure (Just topic)
 
 -- A seed is looked up on Semantic Scholar right away, so the topic can rank with it
 -- without waiting for the next hourly run. That run also retries it, so a failed
