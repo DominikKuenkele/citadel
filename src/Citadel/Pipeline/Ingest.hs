@@ -7,7 +7,7 @@ import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
-import Citadel.Pipeline.Venues (harvestVenues)
+import Citadel.Pipeline.Venues (harvestVenues, learnVenueAliases)
 import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
 import Citadel.Sources.Arxiv (Page (..))
@@ -54,6 +54,7 @@ steps =
   [ ("arxiv", hour, harvestRecent),
     ("anthology", hour, syncAnthology),
     ("venues", hour, harvestVenues),
+    ("venue-aliases", day, learnVenueAliases),
     ("embeddings", minute, embedPending),
     ("enrichment", minute, enrichPending),
     ("openalex", minute, openAlexPending),
@@ -62,6 +63,7 @@ steps =
   where
     minute = 60
     hour = 60 * minute
+    day = 24 * hour
 
 -- Recording the outcome is guarded too: a failure while the database is down must not end
 -- the worker's loop.
@@ -231,7 +233,7 @@ openAlexPending =
       let byRef = Map.fromList [(ref, w) | w <- works, ref <- w.refs]
           found = [(paperId, w) | (paperId, _, keys) <- asked, w : _ <- [mapMaybe (`Map.lookup` byRef) keys]]
           refsOf prefix = [(w.workId, value) | w <- works, ref <- w.refs, Just value <- [Text.stripPrefix prefix ref]]
-      runDb (Papers.saveOpenAlex [(paperId, w.workId, w.citationCount, w.venue, map (>>= (`Map.lookup` hIndexes)) w.authorIds) | (paperId, w) <- found])
+      runDb (Papers.saveOpenAlex [(paperId, w.workId, w.citationCount, (w.venue, w.sourceId), map (>>= (`Map.lookup` hIndexes)) w.authorIds) | (paperId, w) <- found])
       runDb (Papers.markOpenAlexLookedUp (map fst rows))
       linked <- runDb (Papers.linkOpenAlex (refsOf "arxiv:") (refsOf "doi:") (refsOf "acl:"))
       merged <- mergeDuplicates

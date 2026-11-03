@@ -52,6 +52,8 @@ data Work = Work
     refs :: [Text],
     citationCount :: Int32,
     venue :: Maybe Text,
+    -- OpenAlex's stable id of the venue (its source), which names don't have across years.
+    sourceId :: Maybe Text,
     authorIds :: [Maybe Text]
   }
   deriving stock (Eq, Show)
@@ -109,18 +111,20 @@ work = withObject "work" $ \w -> do
   doi <- w .:? "doi"
   citationCount <- w .:? "cited_by_count" .!= 0
   primary <- w .:? "primary_location"
-  venue <- maybe (pure Nothing) (withObject "location" publishedSource) primary
+  (venue, sourceId) <- maybe (pure (Nothing, Nothing)) (withObject "location" publishedSource) primary
   urls <- w .:? "locations" .!= [] >>= fmap concat . traverse (withObject "location" (\l -> catMaybes <$> sequence [l .:? "landing_page_url", l .:? "pdf_url"]))
   authorIds <- w .:? "authorships" .!= [] >>= traverse (withObject "authorship" (\a -> a .: "author" >>= withObject "author" (\au -> fmap shortId <$> au .:? "id")))
-  pure Work {workId, refs = nub (mapMaybe refOf (maybe id (:) doi urls)), citationCount, venue, authorIds}
+  pure Work {workId, refs = nub (mapMaybe refOf (maybe id (:) doi urls)), citationCount, venue, sourceId, authorIds}
   where
     -- A repository like arXiv is where a paper is posted, not where it was published.
     publishedSource l =
       l .:? "source" >>= \case
-        Nothing -> pure Nothing
+        Nothing -> pure (Nothing, Nothing)
         Just source -> flip (withObject "source") source $ \s -> do
           kind <- s .:? "type"
-          if kind == Just ("repository" :: Text) then pure Nothing else s .:? "display_name"
+          if kind == Just ("repository" :: Text)
+            then pure (Nothing, Nothing)
+            else (,) <$> s .:? "display_name" <*> (fmap shortId <$> s .:? "id")
 
 -- The ref a location URL or DOI stands for.
 refOf :: Text -> Maybe Text

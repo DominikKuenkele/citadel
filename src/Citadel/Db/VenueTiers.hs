@@ -1,14 +1,16 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.VenueTiers (TierRow (..), tierRows, setTier) where
+module Citadel.Db.VenueTiers (TierRow (..), SourceVenue (..), tierRows, mergeTargets, isVenue, isAnthologyVenue, setTier) where
 
 import Citadel.Domain.Venue (Tier, parseTier, tierText)
 import Data.Foldable (toList)
 import Data.Int (Int64)
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
+import Data.Vector qualified as Vector
 import Hasql.Session (Session)
 import Hasql.Session qualified as Session
-import Hasql.TH (resultlessStatement, vectorStatement)
+import Hasql.TH (resultlessStatement, singletonStatement, vectorStatement)
 
 -- A venue as rated in Settings, with one of its proceedings titles to tell the
 -- Anthology's short keys apart.
@@ -17,7 +19,16 @@ data TierRow = TierRow
     example :: Maybe Text,
     papers :: Int64,
     inAnthology :: Bool,
-    tier :: Maybe Tier
+    tier :: Maybe Tier,
+    aliases :: [SourceVenue]
+  }
+
+-- A source's venue that stands for a rated venue, by the name the source gives it.
+data SourceVenue = SourceVenue
+  { source :: Text,
+    sourceId :: Text,
+    name :: Text,
+    manual :: Bool
   }
 
 -- Rated venues first, then the ones with the most papers; the filter matches the key
@@ -41,7 +52,52 @@ tierRows search = do
         order by (t.tier is null), coalesce(c.papers, 0) desc
         limit 40
       |]
-  pure [TierRow {venue, example, papers, inAnthology, tier = tier >>= parseTier} | (venue, example, papers, inAnthology, tier) <- toList rows]
+  let venues = Vector.fromList [venue | (venue, _, _, _, _) <- toList rows]
+  aliasRows <-
+    Session.statement
+      venues
+      [vectorStatement|
+        select a.venue :: text, a.source :: text, a.source_id :: text,
+               case when a.source = 'openalex'
+                 then coalesce((select min(oa_venue) from papers p where p.oa_source_id = a.source_id), a.source_id)
+                 else a.source_id end :: text,
+               a.manual :: bool
+        from venue_aliases a where a.venue = any ($1 :: text[])
+        order by a.manual desc, a.papers desc
+      |]
+  let aliases = Map.fromListWith (flip (<>)) [(venue, [SourceVenue {source, sourceId, name, manual}]) | (venue, source, sourceId, name, manual) <- toList aliasRows]
+  pure
+    [ TierRow {venue, example, papers, inAnthology, tier = tier >>= parseTier, aliases = Map.findWithDefault [] venue aliases}
+    | (venue, example, papers, inAnthology, tier) <- toList rows
+    ]
+
+-- What a venue can be marked the same as: the Anthology's venues and the rated ones.
+mergeTargets :: Session [Text]
+mergeTargets =
+  toList
+    <$> Session.statement
+      ()
+      [vectorStatement|
+        select venue :: text from (
+          select distinct venue_key as venue from papers where acl_id is not null and venue_key is not null
+          union select venue from venue_tiers
+        ) as targets order by venue
+      |]
+
+-- Whether some paper is at the venue, or it is rated.
+isVenue :: Text -> Session Bool
+isVenue venue =
+  Session.statement
+    venue
+    [singletonStatement|
+      select (exists (select from papers where venue_key = $1 :: text) or exists (select from venue_tiers where venue = $1 :: text)) :: bool
+    |]
+
+isAnthologyVenue :: Text -> Session Bool
+isAnthologyVenue venue =
+  Session.statement
+    venue
+    [singletonStatement| select exists (select from papers where venue_key = $1 :: text and acl_id is not null) :: bool |]
 
 setTier :: Text -> Maybe Tier -> Session ()
 setTier venue = \case

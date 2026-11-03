@@ -142,7 +142,9 @@ data StoredPaper = StoredPaper
 data Reported = Reported
   { citations :: Maybe Int32,
     hIndexes :: Maybe [Maybe Int32],
-    venueName :: Maybe Text
+    venueName :: Maybe Text,
+    -- The source's stable id of the venue, where it has one besides the name.
+    venueId :: Maybe Text
   }
   deriving stock (Eq, Show)
 
@@ -160,13 +162,13 @@ data Derived = Derived
 -- count, and per author position the higher h-index. Author lists of different lengths
 -- don't line up by position; then Semantic Scholar's is used, or OpenAlex's if it has none.
 -- An empty list counts as none.
-derive :: Maybe AclId -> Reported -> Reported -> Derived
-derive aclId s2 oa =
+derive :: Venue.Aliases -> Maybe AclId -> Reported -> Reported -> Derived
+derive aliases aclId s2 oa =
   Derived
     { citationCount = higher s2.citations oa.citations,
       authorHIndexes = hIndexes,
       authorReputation = weightedHIndex <$> hIndexes,
-      venueKey = Venue.venueKey aclId s2.venueName oa.venueName
+      venueKey = Venue.venueKey aliases aclId s2.venueName oa.venueId oa.venueName
     }
   where
     hIndexes = case (nonEmpty s2.hIndexes, nonEmpty oa.hIndexes) of

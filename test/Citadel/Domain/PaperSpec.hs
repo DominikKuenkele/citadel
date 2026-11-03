@@ -33,29 +33,29 @@ spec = do
       `shouldBe` [Just "CorpusId:288654441", Just "ARXIV:2605.19196", Just "ACL:2024.acl-long.1", Nothing]
 
   describe "derive" $ do
-    let reported citations hIndexes = Reported {citations, hIndexes, venueName = Nothing}
+    let reported citations hIndexes = Reported {citations, hIndexes, venueName = Nothing, venueId = Nothing}
         none = reported Nothing Nothing
 
     it "takes the higher citation count, or the only one" $
-      map (\(a, b) -> (derive Nothing a b).citationCount) [(reported (Just 10) Nothing, reported (Just 5) Nothing), (reported (Just 3) Nothing, reported (Just 8) Nothing), (none, reported (Just 4) Nothing), (none, none)]
+      map (\(a, b) -> (derive mempty Nothing a b).citationCount) [(reported (Just 10) Nothing, reported (Just 5) Nothing), (reported (Just 3) Nothing, reported (Just 8) Nothing), (none, reported (Just 4) Nothing), (none, none)]
         `shouldBe` [Just 10, Just 8, Just 4, Nothing]
 
     it "takes the higher h-index per author position when both lists line up" $
-      (derive Nothing (reported Nothing (Just [Just 10, Just 3])) (reported Nothing (Just [Just 5, Just 20]))).authorHIndexes
+      (derive mempty Nothing (reported Nothing (Just [Just 10, Just 3])) (reported Nothing (Just [Just 5, Just 20]))).authorHIndexes
         `shouldBe` Just [Just 10, Just 20]
 
     it "keeps a missing h-index from one source unless the other knows it" $
-      (derive Nothing (reported Nothing (Just [Nothing, Just 3])) (reported Nothing (Just [Just 7, Nothing]))).authorHIndexes
+      (derive mempty Nothing (reported Nothing (Just [Nothing, Just 3])) (reported Nothing (Just [Just 7, Nothing]))).authorHIndexes
         `shouldBe` Just [Just 7, Just 3]
 
     it "uses Semantic Scholar's list when the lists don't line up, or OpenAlex's without one or with an empty one" $
       map
-        (\(a, b) -> (derive Nothing a b).authorHIndexes)
+        (\(a, b) -> (derive mempty Nothing a b).authorHIndexes)
         [(reported Nothing (Just [Just 1, Just 2]), reported Nothing (Just [Just 9])), (none, reported Nothing (Just [Just 9])), (reported Nothing (Just []), reported Nothing (Just [Just 9])), (none, none)]
         `shouldBe` [Just [Just 1, Just 2], Just [Just 9], Just [Just 9], Nothing]
 
     it "weights the derived h-indexes into the author reputation" $
-      (derive Nothing (reported Nothing (Just [Just 10, Just 3])) (reported Nothing (Just [Just 5, Just 20]))).authorReputation
+      (derive mempty Nothing (reported Nothing (Just [Just 10, Just 3])) (reported Nothing (Just [Just 5, Just 20]))).authorReputation
         `shouldSatisfy` maybe False (near ((10 + 0.8 * 20) / 1.8))
 
   describe "weightedHIndex" $ do

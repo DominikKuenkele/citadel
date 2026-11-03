@@ -19,6 +19,7 @@ module Citadel.Db.Papers
     dueForLookup,
     markLookedUp,
     refreshDerived,
+    atSourceVenues,
     OpenAlexRow (..),
     countDueForOpenAlex,
     dueForOpenAlex,
@@ -43,6 +44,7 @@ import Citadel.Domain.User (UserId (..))
 import Citadel.Domain.Venue (parseTier)
 import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -393,18 +395,19 @@ dueForLookup after limit = do
 refreshDerived :: [Int64] -> Session ()
 refreshDerived [] = pure ()
 refreshDerived ids = Transaction.transaction Transaction.ReadCommitted Transaction.Write $ do
+  aliases <- Map.fromList . map (\(source, key, venue) -> ((source, key), venue)) . toList <$> Transaction.statement () [vectorStatement| select source :: text, source_id :: text, venue :: text from venue_aliases |]
   rows <-
     Transaction.statement
       (Vector.fromList ids)
       [vectorStatement|
         select id :: int8, acl_id :: text?,
                s2_citation_count :: int4?, s2_author_h_indexes :: int4?[]?, s2_venue :: text?,
-               oa_citation_count :: int4?, oa_author_h_indexes :: int4?[]?, oa_venue :: text?
+               oa_citation_count :: int4?, oa_author_h_indexes :: int4?[]?, oa_venue :: text?, oa_source_id :: text?
         from papers where id = any ($1 :: int8[]) order by id for update
       |]
   let derived =
-        [ (paperId, derive (aclId >>= parseAclId) (Reported s2Citations (hIndexList s2HIndexes) s2Venue) (Reported oaCitations (hIndexList oaHIndexes) oaVenue))
-        | (paperId, aclId, s2Citations, s2HIndexes, s2Venue, oaCitations, oaHIndexes, oaVenue) <- toList rows
+        [ (paperId, derive aliases (aclId >>= parseAclId) (Reported s2Citations (hIndexList s2HIndexes) s2Venue Nothing) (Reported oaCitations (hIndexList oaHIndexes) oaVenue oaSource))
+        | (paperId, aclId, s2Citations, s2HIndexes, s2Venue, oaCitations, oaHIndexes, oaVenue, oaSource) <- toList rows
         ]
   Transaction.statement
     ( Vector.fromList (map fst derived),
@@ -426,6 +429,21 @@ refreshDerived ids = Transaction.transaction Transaction.ReadCommitted Transacti
 
 hIndexList :: Maybe (Vector (Maybe Int32)) -> Maybe [Maybe Int32]
 hIndexList = fmap toList
+
+-- Papers outside the Anthology placed at any of the given Semantic Scholar venues (by name)
+-- or OpenAlex sources, whose venue key follows those venues' aliases; also at OpenAlex
+-- sources aliased to one of the names, which follow the name's alias in turn.
+atSourceVenues :: [Text] -> [Text] -> Session [Int64]
+atSourceVenues s2Venues oaSources =
+  toList
+    <$> Session.statement
+      (Vector.fromList s2Venues, Vector.fromList oaSources)
+      [vectorStatement|
+        select id :: int8 from papers
+        where acl_id is null
+          and (s2_venue = any ($1 :: text[]) or oa_source_id = any ($2 :: text[])
+               or oa_source_id in (select source_id from venue_aliases where source = 'openalex' and venue = any ($1 :: text[])))
+      |]
 
 -- A paper as OpenAlex is asked about it.
 data OpenAlexRow = OpenAlexRow
@@ -468,22 +486,23 @@ markOpenAlexLookedUp ids =
     (Vector.fromList ids)
     [resultlessStatement| update papers set oa_looked_up_at = now() where id = any ($1 :: int8[]) |]
 
--- Per paper: its OpenAlex work, citation count, venue and author h-indexes.
-saveOpenAlex :: [(Int64, Text, Int32, Maybe Text, [Maybe Int32])] -> Session ()
+-- Per paper: its OpenAlex work, citation count, venue name and source id, and author h-indexes.
+saveOpenAlex :: [(Int64, Text, Int32, (Maybe Text, Maybe Text), [Maybe Int32])] -> Session ()
 saveOpenAlex batch =
   Session.statement
     ( Vector.fromList [i | (i, _, _, _, _) <- batch],
       Vector.fromList [w | (_, w, _, _, _) <- batch],
       Vector.fromList [c | (_, _, c, _, _) <- batch],
-      Vector.fromList [v | (_, _, _, v, _) <- batch],
-      Vector.fromList [intArrayLiteral h | (_, _, _, _, h) <- batch]
+      Vector.fromList [v | (_, _, _, (v, _), _) <- batch],
+      Vector.fromList [intArrayLiteral h | (_, _, _, _, h) <- batch],
+      Vector.fromList [sid | (_, _, _, (_, sid), _) <- batch]
     )
     [resultlessStatement|
       update papers
       set oa_work_id = batch.work_id, oa_citation_count = batch.citation_count, oa_venue = batch.venue,
-          oa_author_h_indexes = batch.h_indexes :: int4[]
-      from unnest($1 :: int8[], $2 :: text[], $3 :: int4[], $4 :: text?[], $5 :: text[])
-        as batch (id, work_id, citation_count, venue, h_indexes)
+          oa_source_id = batch.source_id, oa_author_h_indexes = batch.h_indexes :: int4[]
+      from unnest($1 :: int8[], $2 :: text[], $3 :: int4[], $4 :: text?[], $5 :: text[], $6 :: text?[])
+        as batch (id, work_id, citation_count, venue, h_indexes, source_id)
       where papers.id = batch.id
     |]
 

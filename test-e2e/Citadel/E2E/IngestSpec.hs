@@ -34,7 +34,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     paper "2610.37068" "acl_id || ' | ' || venue || ' | ' || venue_key" `shouldReturn` "2026.trustnlp-main.4 | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) | trustnlp"
 
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
-      `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok openalex=ok venues=ok"
+      `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok openalex=ok venue-aliases=ok venues=ok"
     -- Every paper gets our own vector, whether Semantic Scholar knows it or not.
     queryText c "select count(*) || ' ' || string_agg(distinct embedding_model, ',') from papers where embedding is not null" `shouldReturn` "10 fake-embedder"
 
@@ -60,7 +60,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     prepare c
     writeIORef c.upstream.s2Down True
     runApp' c runStepsOnce
-    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations embeddings openalex"
+    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations embeddings openalex venue-aliases"
     queryText c "select error from pipeline_runs where stage = 'venues'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select error from pipeline_runs where stage = 'enrichment'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select count(*)::text from papers" `shouldReturn` "8"

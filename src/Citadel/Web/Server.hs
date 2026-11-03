@@ -21,7 +21,7 @@ import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Api, Routes (..), SeedForm (..), SeedTopicForm (..), TierForm (..), TopicForm (..), VenueForm (..), WeightsForm (..))
+import Citadel.Web.Api (Api, MergeForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (readingControl, seedControls, seededAs, starControl)
 import Citadel.Web.ListQuery (parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfPath)
@@ -131,7 +131,7 @@ server subject username =
       settings = do
         setHttpRoute "/settings"
         User user viewer <- signedIn
-        settingsPage viewer <$> runDb (Weights.loadWeights user) <*> runDb (VenueTiers.tierRows Nothing) <*> runDb Venues.overview,
+        settingsPage viewer <$> runDb (Weights.loadWeights user) <*> runDb (VenueTiers.tierRows Nothing) <*> runDb VenueTiers.mergeTargets <*> runDb Venues.overview,
       saveSettings = \form -> do
         setHttpRoute "/settings"
         let weights = Weights {topic = max 0 form.topic, recency = max 0 form.recency, citations = max 0 form.citations, authors = max 0 form.authors, venue = max 0 form.venue}
@@ -154,15 +154,24 @@ server subject username =
         venuesSection (Just (either id id result)) <$> runDb Venues.overview,
       tiers = \search -> do
         setHttpRoute "/settings/tiers"
-        tierTable <$> runDb (VenueTiers.tierRows (mfilter (not . Text.null) (Text.strip <$> search))),
+        tierTable Nothing <$> runDb (VenueTiers.tierRows (searchTerm search)),
       setTier = \form -> do
         setHttpRoute "/settings/tiers"
         runDb (VenueTiers.setTier form.venue (parseTier form.tier))
         rows <- runDb (VenueTiers.tierRows (Just form.venue))
         pure (foldMap (tierRow True) [r | r <- rows, r.venue == form.venue]),
+      mergeVenue = \form -> do
+        setHttpRoute "/settings/tiers/merge"
+        result <- Pipeline.Venues.mergeVenue form.venue (Text.strip form.target)
+        tierTable (either Just (const Nothing) result) <$> runDb (VenueTiers.tierRows (searchTerm form.q)),
+      unmergeVenue = \form -> do
+        setHttpRoute "/settings/tiers/unmerge"
+        Pipeline.Venues.unmergeVenue form.source form.sourceId
+        tierTable Nothing <$> runDb (VenueTiers.tierRows (searchTerm form.q)),
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
+    searchTerm search = mfilter (not . Text.null) (Text.strip <$> search)
     shelfList shelf query = do
       setHttpRoute (shelfPath shelf)
       let q = parseListQuery query

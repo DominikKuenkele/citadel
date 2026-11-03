@@ -1,11 +1,11 @@
 module Citadel.Web.Pages.Settings (settingsPage, weightsForm, venuesSection, tierTable, tierRow) where
 
-import Citadel.Db.VenueTiers (TierRow (..))
+import Citadel.Db.VenueTiers (SourceVenue (..), TierRow (..))
 import Citadel.Db.Venues (VenueRow (..))
 import Citadel.Domain.Scoring (Weights (..))
 import Citadel.Domain.Venue (Tier, ratedTier, tierLabel, tierText)
 import Citadel.Web.Html (Tab (..), buttonClass, cardClass, hxGet, hxPost, hxSwap, hxTarget, inputClass, layout, mutedClass, pageHeader, primaryButtonClass, sectionLabel)
-import Control.Monad (when)
+import Control.Monad (unless, when)
 import Data.Foldable (for_)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -14,21 +14,22 @@ import Lucid hiding (for_)
 import Lucid.Base (makeAttributes)
 import Numeric (showFFloat)
 
-settingsPage :: Text -> Weights -> [TierRow] -> [VenueRow] -> Html ()
-settingsPage viewer weights tiers venues = layout viewer SettingsTab "Settings" $
+settingsPage :: Text -> Weights -> [TierRow] -> [Text] -> [VenueRow] -> Html ()
+settingsPage viewer weights tiers mergeTargets venues = layout viewer SettingsTab "Settings" $
   section_ [class_ "space-y-4"] $ do
     pageHeader "Settings" "How the total score of a paper is put together, how venues are rated, and which venues are imported."
     weightsForm False weights
-    tiersSection tiers
+    tiersSection tiers mergeTargets
     venuesSection Nothing venues
 
 -- Tiers are shared, like the venues: they rate the same papers for everyone.
-tiersSection :: [TierRow] -> Html ()
-tiersSection rows = div_ [class_ cardClass] $ do
+tiersSection :: [TierRow] -> [Text] -> Html ()
+tiersSection rows mergeTargets = div_ [class_ cardClass] $ do
   sectionLabel "Venue tiers"
-  p_ [class_ ("mb-3 text-xs " <> mutedClass)] "Tier 1 scores 100%, tier 2 70%, workshops 40% and preprints 10%. A venue without a tier counts as a workshop if it is in the ACL Anthology and as a preprint otherwise. Anthology venues go by their id, so ACL includes its short papers and demos."
+  p_ [class_ ("mb-3 text-xs " <> mutedClass)] "Tier 1 scores 100%, tier 2 70%, workshops 40% and preprints 10%. A venue without a tier counts as a workshop if it is in the ACL Anthology and as a preprint otherwise. Anthology venues go by their id, so ACL includes its short papers and demos. Other sources' names for a venue are learned from papers placed by more than one; where that doesn't work, mark a venue the same as another."
   input_
     [ type_ "search",
+      id_ "tier-search",
       name_ "q",
       placeholder_ "Filter venues, e.g. findings or Neural Information",
       hxGet "/settings/tiers",
@@ -37,16 +38,22 @@ tiersSection rows = div_ [class_ cardClass] $ do
       hxSwap "outerHTML",
       class_ (inputClass <> " mb-3 w-full")
     ]
-  tierTable rows
+  datalist_ [id_ "merge-targets"] $ for_ mergeTargets $ \target -> option_ [value_ target] ""
+  tierTable Nothing rows
 
-tierTable :: [TierRow] -> Html ()
-tierTable rows =
-  table_ [id_ "tier-rows", class_ "w-full text-sm"] $ do
+tierTable :: Maybe Text -> [TierRow] -> Html ()
+tierTable message rows = div_ [id_ "tier-rows"] $ do
+  for_ message $ \m -> p_ [class_ "mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"] (toHtml m)
+  table_ [class_ "w-full text-sm"] $ do
     thead_ $ tr_ [class_ ("text-left text-xs " <> mutedClass)] $ do
       th_ [class_ "py-1 font-medium"] "Venue"
       th_ [class_ "py-1 text-right font-medium"] "Papers"
       th_ [class_ "py-1 text-right font-medium"] "Tier"
     tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $ for_ rows (tierRow False)
+
+-- Merging changes which rows there are, so these answer with the whole table.
+tableForm :: Text -> [Attributes]
+tableForm path = [hxPost path, hxTarget "#tier-rows", hxSwap "outerHTML", makeAttributes "hx-include" "#tier-search"]
 
 tierRow :: Bool -> TierRow -> Html ()
 tierRow saved row = tr_ $ do
@@ -54,6 +61,22 @@ tierRow saved row = tr_ $ do
     span_ [class_ "font-medium"] (toHtml row.venue)
     for_ row.example $ \example ->
       when (example /= row.venue) $ span_ [class_ ("ml-2 text-xs " <> mutedClass)] (toHtml (Text.take 80 example))
+    unless (null row.aliases) $
+      div_ [class_ ("mt-0.5 flex flex-wrap gap-x-3 text-xs " <> mutedClass)] $
+        for_ row.aliases $ \alias -> span_ [class_ "inline-flex items-center gap-1"] $ do
+          toHtml ((if alias.source == "s2" then "Semantic Scholar: " else "OpenAlex: ") <> Text.take 60 alias.name)
+          when alias.manual $
+            form_ (tableForm "/settings/tiers/unmerge") $ do
+              input_ [type_ "hidden", name_ "source", value_ alias.source]
+              input_ [type_ "hidden", name_ "sourceId", value_ alias.sourceId]
+              button_ [type_ "submit", title_ "Not the same venue", class_ "hover:text-red-600"] "×"
+    unless row.inAnthology $
+      details_ [class_ "mt-0.5 text-xs"] $ do
+        summary_ [class_ ("cursor-pointer " <> mutedClass)] "Same as…"
+        form_ (tableForm "/settings/tiers/merge" <> [class_ "mt-1 flex gap-2"]) $ do
+          input_ [type_ "hidden", name_ "venue", value_ row.venue]
+          input_ [name_ "target", list_ "merge-targets", required_ "required", placeholder_ "Venue, e.g. emnlp", class_ (inputClass <> " px-2 py-1 text-xs")]
+          button_ [type_ "submit", class_ (buttonClass <> " px-2 py-1 text-xs")] "Merge"
   td_ [class_ "py-1.5 pr-2 text-right tabular-nums"] (toHtml (Text.pack (show row.papers)))
   td_ [class_ "py-1.5 text-right"] $
     form_ [hxPost "/settings/tiers", makeAttributes "hx-trigger" "change", hxTarget "closest tr", hxSwap "outerHTML", class_ "inline-flex items-center gap-2"] $ do

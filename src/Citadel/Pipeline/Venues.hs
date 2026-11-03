@@ -1,19 +1,24 @@
-module Citadel.Pipeline.Venues (harvestVenues, includeVenue, addVenue) where
+module Citadel.Pipeline.Venues (harvestVenues, includeVenue, addVenue, learnVenueAliases, mergeVenue, unmergeVenue) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
+import Citadel.Db.VenueAliases qualified as VenueAliases
+import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Domain.Paper (VenuePaper (..))
+import Citadel.Domain.Venue (learnAliases, resolveVenue)
 import Citadel.Sources.SemanticScholar (VenuePage (..))
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, traced)
+import Control.Monad (unless, when)
 import Control.Monad.Reader (asks, liftIO)
 import Data.Foldable (for_)
-import Data.List (sortOn)
+import Data.List (nub, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, listToMaybe)
 import Data.Ord (Down (..))
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (getCurrentTime, toGregorian, utctDay)
@@ -48,6 +53,55 @@ harvestVenues = traced "harvest_venues" $ do
           for_ (if maybe True (seen' <) limit then page.token else Nothing) $ \t -> go (Just t) seen' inserted'
     go Nothing (0 :: Int) 0
     runDb (Venues.markHarvested name)
+
+-- Relearned from scratch, so a mapping the papers no longer support disappears; papers at
+-- source venues whose alias changed get their venue key again.
+learnVenueAliases :: App ()
+learnVenueAliases = traced "learn_venue_aliases" $ do
+  before <- runDb VenueAliases.current
+  runDb . VenueAliases.replaceLearned . learnAliases =<< runDb VenueAliases.cooccurrences
+  after <- runDb VenueAliases.current
+  let changed = Set.toList (Set.difference (Set.fromList before) (Set.fromList after) <> Set.difference (Set.fromList after) (Set.fromList before))
+  logInfo ("Learned venue aliases: " <> showText (length after) <> ", " <> showText (length changed) <> " changed")
+  refreshVenues [key | ("s2", key, _) <- changed] [key | ("openalex", key, _) <- changed]
+
+-- For venues outside the Anthology that the sources name differently than each other or
+-- than the Anthology, so the aliases can't be learned.
+-- A target that is itself a Semantic Scholar name with an alias is merged into what it stands for.
+mergeVenue :: Text -> Text -> App (Either Text ())
+mergeVenue venue typed = traced "merge_venue" $ do
+  aliases <- Map.fromList . map (\(source, key, v) -> ((source, key), v)) <$> runDb VenueAliases.current
+  let target = resolveVenue aliases typed
+  anthology <- runDb (VenueTiers.isAnthologyVenue venue)
+  known <- runDb (VenueTiers.isVenue target)
+  let problem
+        | anthology = Just (venue <> " is an Anthology venue, its papers go by their Anthology id.")
+        | not known = Just ("There is no venue " <> typed <> ".")
+        | target == venue = Just (venue <> " already is " <> typed <> ".")
+        | otherwise = Nothing
+  case problem of
+    Just message -> pure (Left message)
+    Nothing -> do
+      merged <- runDb (VenueAliases.mergeInto venue target)
+      logInfo ("Marked " <> venue <> " the same as " <> target <> " (" <> showText (length merged) <> " source venues)")
+      Right <$> refreshVenues [key | ("s2", key) <- merged] [key | ("openalex", key) <- merged]
+
+-- The source venue may get a learned alias again.
+unmergeVenue :: Text -> Text -> App ()
+unmergeVenue source sourceId = traced "unmerge_venue" $ do
+  removed <- runDb (VenueAliases.removeManual source sourceId)
+  when removed $ do
+    learnVenueAliases
+    refreshVenues [sourceId | source == "s2"] [sourceId | source == "openalex"]
+
+-- Recomputes the venue keys of papers at the given source venues, in chunks so a large
+-- change doesn't lock many papers at once.
+refreshVenues :: [Text] -> [Text] -> App ()
+refreshVenues s2Venues oaSources = unless (null s2Venues && null oaSources) $ do
+  papers <- runDb (Papers.atSourceVenues (nub s2Venues) (nub oaSources))
+  for_ (chunksOf 1000 papers) (runDb . Papers.refreshDerived)
+  where
+    chunksOf n xs = if null xs then [] else take n xs : chunksOf n (drop n xs)
 
 -- The venue filter splits on commas, so a name containing one is searched by the first
 -- comma-free alternate name that actually finds papers.

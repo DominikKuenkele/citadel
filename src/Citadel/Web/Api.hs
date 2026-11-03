@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..)) where
+module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
@@ -37,6 +37,8 @@ data Routes mode = Routes
     addVenue :: mode :- "settings" :> "venues" :> "add" :> ReqBody '[FormUrlEncoded] VenueForm :> Post '[HTML] (Html ()),
     tiers :: mode :- "settings" :> "tiers" :> QueryParam "q" Text :> Get '[HTML] (Html ()),
     setTier :: mode :- "settings" :> "tiers" :> ReqBody '[FormUrlEncoded] TierForm :> Post '[HTML] (Html ()),
+    mergeVenue :: mode :- "settings" :> "tiers" :> "merge" :> ReqBody '[FormUrlEncoded] MergeForm :> Post '[HTML] (Html ()),
+    unmergeVenue :: mode :- "settings" :> "tiers" :> "unmerge" :> ReqBody '[FormUrlEncoded] UnmergeForm :> Post '[HTML] (Html ()),
     static :: mode :- "static" :> Raw
   }
   deriving stock (Generic)
@@ -73,3 +75,14 @@ data TierForm = TierForm {venue :: Text, tier :: Text}
   deriving stock (Generic)
 
 instance FromForm TierForm
+
+-- `q` is the tier table's filter, kept for the table shown afterwards.
+data MergeForm = MergeForm {venue :: Text, target :: Text, q :: Maybe Text}
+  deriving stock (Generic)
+
+instance FromForm MergeForm
+
+data UnmergeForm = UnmergeForm {source :: Text, sourceId :: Text, q :: Maybe Text}
+  deriving stock (Generic)
+
+instance FromForm UnmergeForm

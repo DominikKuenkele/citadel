@@ -36,6 +36,7 @@ library
     Citadel.Db.Stars
     Citadel.Db.Topics
     Citadel.Db.Users
+    Citadel.Db.VenueAliases
     Citadel.Db.VenueTiers
     Citadel.Db.Venues
     Citadel.Db.Weights
@@ -133,6 +134,7 @@ test-suite citadel-test
   build-depends:
     , bytestring
     , citadel
+    , containers
     , hspec
     , http-types
     , text
@@ -155,6 +157,7 @@ test-suite citadel-e2e
     Citadel.E2E.TopicsSpec
     Citadel.E2E.Upstream
     Citadel.E2E.UsersSpec
+    Citadel.E2E.VenuesSpec
 
   build-tool-depends: hspec-discover:hspec-discover
   build-depends:
