@@ -7,7 +7,7 @@ where
 
 import Citadel.Domain.Scoring (Direction (..), ListQuery (..), SortBy (..))
 import Control.Monad (join, mfilter)
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8Lenient, encodeUtf8)
@@ -16,16 +16,12 @@ import Network.HTTP.Types (Query)
 import Network.HTTP.Types.URI (urlEncode)
 import Text.Read (readMaybe)
 
--- Form fields arrive as text; an emptied field means "no filter". Without any date
--- filter `days` falls back to the given default, so the first visit shows recent papers.
-parseListQuery :: Maybe Integer -> Query -> ListQuery
-parseListQuery defaultDays query =
+-- Form fields arrive as text; an emptied field means "no filter".
+parseListQuery :: Query -> ListQuery
+parseListQuery query =
   ListQuery
     { search = mfilter (not . Text.null) (Text.strip <$> param "q"),
-      days = case param "days" of
-        Just raw -> number raw
-        Nothing | isJust from || isJust to -> Nothing
-        Nothing -> defaultDays,
+      days = param "days" >>= number,
       from,
       to,
       topicId = param "topic" >>= number,

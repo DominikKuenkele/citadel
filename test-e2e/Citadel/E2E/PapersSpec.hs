@@ -8,13 +8,16 @@ import Test.Hspec
 
 spec :: Spec
 spec = around withCitadel $ describe "the paper list" $ do
-  it "shows the last seven days on a first visit" $ \c -> do
+  it "shows all papers on a first visit, and the last days when asked" $ \c -> do
     today <- utctDay <$> getCurrentTime
     _ <- insertPaper c (fixture "Fresh paper" today)
     _ <- insertPaper c (fixture "Month old paper" (addDays (-30) today))
-    page <- get c alice "/"
-    page `shouldSatisfy` has "Fresh paper"
-    page `shouldNotSatisfy` has "Month old paper"
+    everything <- get c alice "/"
+    everything `shouldSatisfy` has "Fresh paper"
+    everything `shouldSatisfy` has "Month old paper"
+    lastWeek <- get c alice "/?days=7"
+    lastWeek `shouldSatisfy` has "Fresh paper"
+    lastWeek `shouldNotSatisfy` has "Month old paper"
 
   it "finds papers by word prefixes of their title and authors" $ \c -> do
     _ <- insertPaper c (fixture "Neural Machine Translation" day) {authors = ["Grace Hopper"]}

@@ -10,14 +10,11 @@ import Test.Hspec
 
 spec :: Spec
 spec = describe "parseListQuery" $ do
-  let parse = parseListQuery (Just 7) . parseQuery
+  let parse = parseListQuery . parseQuery
 
-  it "starts with the default period on a first visit" $
-    (parse "").days `shouldBe` Just 7
-
-  it "leaves the default period out when a date range is given" $ do
-    let q = parse "from=2020-01-01&to=2020-12-31"
-    (q.days, q.from, q.to) `shouldBe` (Nothing, Just (fromGregorian 2020 1 1), Just (fromGregorian 2020 12 31))
+  it "reads a period and a date range" $ do
+    let q = parse "days=7&from=2020-01-01&to=2020-12-31"
+    (q.days, q.from, q.to) `shouldBe` (Just 7, Just (fromGregorian 2020 1 1), Just (fromGregorian 2020 12 31))
 
   it "treats emptied fields as no filter" $ do
     let q = parse "q=&days=&from=&topic=&min=&page="

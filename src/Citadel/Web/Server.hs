@@ -57,7 +57,7 @@ server subject username =
   Routes
     { papers = \query -> do
         setHttpRoute "/"
-        let q = parseListQuery (Just 7) query
+        let q = parseListQuery query
         User user viewer <- signedIn
         topics <- runDb (Topics.listTopics user)
         (total, rows) <- listPapers user Nothing q
@@ -165,7 +165,7 @@ server subject username =
   where
     shelfList shelf query = do
       setHttpRoute (shelfPath shelf)
-      let q = parseListQuery Nothing query
+      let q = parseListQuery query
       User user viewer <- signedIn
       topics <- runDb (Topics.listTopics user)
       (total, rows) <- listPapers user (Just shelf) q

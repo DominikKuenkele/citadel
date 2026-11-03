@@ -44,13 +44,14 @@ layout viewer active title content = doctypehtml_ $ do
     link_ [rel_ "icon", type_ "image/png", href_ "/static/favicon.png"]
     -- Runs before the stylesheet applies, so a saved dark choice never flashes light first.
     script_ [] themeScript
+    script_ [] filterScript
     link_ [rel_ "stylesheet", href_ "/static/app.css"]
     -- htmx 4.0.1, served from here rather than a CDN.
     script_ [src_ "/static/htmx.min.js", defer_ "defer"] ("" :: Text)
   body_ [class_ "min-h-screen bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100"] $ do
     header_ [class_ "border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3 dark:border-slate-800 dark:bg-slate-900"] $
       div_ [class_ "mx-auto flex max-w-4xl items-center gap-x-2 px-6"] $ do
-        a_ [href_ "/"] $ img_ [src_ "/static/logo.png", alt_ "Citadel", class_ "h-20 w-auto shrink-0 rounded-lg"]
+        a_ [href_ "/", makeAttributes "data-tab" ""] $ img_ [src_ "/static/logo.png", alt_ "Citadel", class_ "h-20 w-auto shrink-0 rounded-lg"]
         nav_ [class_ "hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1"] (navigation active)
         span_ [class_ "hidden truncate text-sm text-slate-500 md:block dark:text-slate-400"] (toHtml viewer)
         themeToggle
@@ -75,6 +76,7 @@ navigation active = do
     tab activeClass (t, href, label) =
       a_
         [ href_ href,
+          makeAttributes "data-tab" "",
           class_ $
             "rounded-md px-3 py-1.5 text-sm font-medium transition-colors "
               <> if t == active then activeClass else "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -88,6 +90,17 @@ themeScript =
   "(function(){var t=null;try{t=localStorage.getItem('theme')}catch(e){}\
   \if(t==='dark'||(t===null&&matchMedia('(prefers-color-scheme: dark)').matches))\
   \document.documentElement.classList.add('dark')})()"
+
+-- Filters live in the URL, so browser back restores them. Switching tabs would lose them,
+-- so each page remembers its last filters for the browser tab's session, and a tab link
+-- takes the target page's saved filters along.
+filterScript :: Text
+filterScript =
+  "document.addEventListener('click',function(e){\
+  \var a=e.target.closest&&e.target.closest('a[data-tab]');if(!a)return;\
+  \try{sessionStorage.setItem('filters:'+location.pathname,location.search);\
+  \var path=new URL(a.href).pathname,saved=sessionStorage.getItem('filters:'+path);\
+  \if(saved)a.href=path+saved}catch(x){}})"
 
 themeToggle :: Html ()
 themeToggle =

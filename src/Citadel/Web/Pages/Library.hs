@@ -1,10 +1,11 @@
 module Citadel.Web.Pages.Library (libraryPage, shelfPath) where
 
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (ListQuery, Scored (..), Shelf (..))
+import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Shelf (..))
 import Citadel.Domain.Topic (Topic)
 import Citadel.Web.Controls (seedPicker)
 import Citadel.Web.Html (Tab (..), layout, pageHeader)
+import Citadel.Web.ListQuery (listUrl)
 import Citadel.Web.PaperCard (Detail (..), paperCard)
 import Citadel.Web.PaperList (emptyState, filterForm, pagination)
 import Control.Monad (unless)
@@ -19,7 +20,7 @@ libraryPage viewer shelf topics q total papers = layout viewer LibraryTab "Libra
     nav_ [class_ "flex gap-2 border-b border-slate-200 dark:border-slate-800"] $
       for_ [ToRead, Starred] $ \s ->
         a_
-          [ href_ (shelfPath s),
+          [ href_ (listUrl (shelfPath s) q {page = 1}),
             class_ $
               "-mb-px border-b-2 px-3 py-2 text-sm font-medium "
                 <> if s == shelf

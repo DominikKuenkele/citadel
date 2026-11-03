@@ -3,7 +3,7 @@ module Citadel.Web.PaperList (filterForm, scoreBar, pagination, emptyState) wher
 import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), SortBy (..), pageSize)
 import Citadel.Domain.Topic (Topic (..))
 import Citadel.Domain.Venue (tierLabel)
-import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget, inputClass)
+import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget)
 import Citadel.Web.ListQuery (listUrl, sortName)
 import Control.Monad (when)
 import Data.Foldable (for_)
@@ -21,12 +21,11 @@ import Numeric (showFFloat)
 -- keeps focus, and the chips come along out of band so their links carry the query.
 -- Without JavaScript, pressing Enter still submits it as a plain GET.
 filterForm :: Text -> Bool -> [Topic] -> ListQuery -> Html ()
-filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
-  div_ [id_ "topic-chips", class_ "mb-3 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900"] $
-    div_ [class_ "flex flex-wrap gap-2"] $ do
-      chip (q.topicId == Nothing) (listUrl path q {topicId = Nothing, minRelevance = Nothing, page = 1}) "No topic"
-      for_ topics $ \topic ->
-        chip (q.topicId == Just topic.topicId) (listUrl path q {topicId = Just topic.topicId, page = 1}) topic.name
+filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
+  div_ [id_ "topic-chips", class_ "-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible"] $ do
+    chip (q.topicId == Nothing) (listUrl path q {topicId = Nothing, minRelevance = Nothing, page = 1}) "All topics"
+    for_ topics $ \topic ->
+      chip (q.topicId == Just topic.topicId) (listUrl path q {topicId = Just topic.topicId, page = 1}) topic.name
   form_
     [ method_ "get",
       action_ path,
@@ -38,42 +37,70 @@ filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
       makeAttributes "hx-select-oob" "#topic-chips",
       hxSwap "outerHTML",
       makeAttributes "hx-push-url" "true",
-      class_ "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
+      class_ "rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
     ]
     $ do
       for_ q.topicId $ \topicId -> input_ [type_ "hidden", name_ "topic", value_ (showText topicId)]
-      input_ [type_ "search", name_ "q", placeholder_ "Search title, abstract, authors…", value_ (fromMaybe "" q.search), class_ (inputClass <> " w-full min-w-0 flex-1 sm:min-w-64")]
-      when withDays $ label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
-        "Last"
-        input_ [type_ "number", name_ "days", min_ "1", placeholder_ "all", value_ (foldMap showText q.days), clears ["from", "to"], class_ (inputClass <> " w-20")]
-        "days"
-      label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
-        if withDays then "or from" else "From"
-        input_ [type_ "date", name_ "from", value_ (foldMap (Text.pack . iso8601Show) q.from), clears ["days"], class_ (inputClass <> " px-2")]
-        "to"
-        input_ [type_ "date", name_ "to", value_ (foldMap (Text.pack . iso8601Show) q.to), clears ["days"], class_ (inputClass <> " px-2")]
-      for_ q.topicId $ \_ -> label_ [class_ "flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"] $ do
-        "Min. fit"
-        input_ [type_ "number", name_ "min", step_ "0.01", min_ "0", max_ "1", placeholder_ "any", value_ (foldMap (fixed 2) q.minRelevance), class_ (inputClass <> " w-24")]
-      select_ [name_ "sort", class_ (inputClass <> " px-2")] $
-        for_ [minBound .. maxBound] $ \by ->
-          option_ (value_ (sortName by) : [selected_ "selected" | by == q.sortBy]) (toHtml (sortLabel by))
-      select_ [name_ "dir", makeAttributes "aria-label" "Sort direction", class_ (inputClass <> " px-2")] $ do
-        option_ (value_ "desc" : [selected_ "selected" | q.direction == Descending]) "↓ Highest first"
-        option_ (value_ "asc" : [selected_ "selected" | q.direction == Ascending]) "↑ Lowest first"
+      label_ [class_ "flex items-center gap-2.5 px-3.5"] $ do
+        searchIcon
+        input_
+          [ type_ "search",
+            name_ "q",
+            placeholder_ "Search title, abstract, authors…",
+            value_ (fromMaybe "" q.search),
+            makeAttributes "aria-label" "Search",
+            class_ "w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+          ]
+      div_ [class_ "flex flex-wrap items-center gap-2 border-t border-slate-100 px-2.5 py-2 dark:border-slate-800"] $ do
+        when withDays
+          $ segments "Period"
+          $ [ segment "days" "" "All" (q.days == Nothing && q.from == Nothing && q.to == Nothing) clearRange,
+              segment "days" "7" "7 days" (q.days == Just 7) clearRange,
+              segment "days" "30" "30 days" (q.days == Just 30) clearRange,
+              segment "days" "365" "1 year" (q.days == Just 365) clearRange
+            ]
+            <> [segment "days" (showText d) (showText d <> " days") True clearRange | Just d <- [q.days], d `notElem` [7, 30, 365]]
+        pill $ do
+          calendarIcon
+          input_ [type_ "date", name_ "from", value_ (foldMap (Text.pack . iso8601Show) q.from), makeAttributes "aria-label" "Published from", clearPeriod, class_ dateClass]
+          span_ [class_ "text-slate-400"] "–"
+          input_ [type_ "date", name_ "to", value_ (foldMap (Text.pack . iso8601Show) q.to), makeAttributes "aria-label" "Published until", clearPeriod, class_ dateClass]
+        for_ q.topicId $ \_ -> pill $ do
+          span_ [class_ "text-slate-500 dark:text-slate-400"] "Min. fit"
+          input_ [type_ "number", name_ "min", step_ "0.01", min_ "0", max_ "1", placeholder_ "any", value_ (foldMap (fixed 2) q.minRelevance), class_ "w-14 border-0 bg-transparent p-0 text-xs text-slate-900 focus:outline-none dark:text-slate-100"]
+        div_ [class_ "flex items-center gap-2 sm:ml-auto"] $ do
+          pill $ do
+            span_ [class_ "text-slate-500 dark:text-slate-400"] "Sort"
+            select_ [name_ "sort", makeAttributes "aria-label" "Sort by", class_ "border-0 bg-transparent p-0 pr-1 text-xs font-medium text-slate-900 focus:outline-none dark:text-slate-100 dark:[color-scheme:dark]"] $
+              for_ [minBound .. maxBound] $ \by ->
+                option_ (value_ (sortName by) : [selected_ "selected" | by == q.sortBy]) (toHtml (sortLabel by))
+          segments "Sort direction" [segment "dir" "desc" "↓" (q.direction == Descending) mempty, segment "dir" "asc" "↑" (q.direction == Ascending) mempty]
   where
     -- A period and a date range would contradict each other, so setting one empties the other.
-    clears :: [Text] -> Attributes
-    clears fields = makeAttributes "oninput" (foldMap (\f -> "this.form.elements." <> f <> ".value='';") [f | f <- fields, withDays || f /= "days"])
+    clearRange = makeAttributes "oninput" "this.form.elements.from.value='';this.form.elements.to.value='';"
+    clearPeriod = makeAttributes "oninput" (if withDays then "this.form.querySelectorAll('[name=days]').forEach(function(r){r.checked=false});" else "")
+    dateClass = "border-0 bg-transparent p-0 text-xs text-slate-900 focus:outline-none dark:text-slate-100 dark:[color-scheme:dark]"
+    pill :: Html () -> Html ()
+    pill = label_ [class_ "inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs dark:bg-slate-800"]
+    segments :: Text -> [Html ()] -> Html ()
+    segments name options = div_ [class_ "inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800", role_ "radiogroup", makeAttributes "aria-label" name] (sequence_ options)
+    segment :: Text -> Text -> Text -> Bool -> Attributes -> Html ()
+    segment name value label checked extra =
+      label_ [class_ "cursor-pointer"] $ do
+        input_ ([type_ "radio", name_ name, value_ value, class_ "peer sr-only", extra] <> [checked_ | checked])
+        span_
+          [ class_ "block rounded-md px-2.5 py-1 text-xs font-medium text-slate-500 transition-colors peer-checked:bg-white peer-checked:text-slate-900 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 hover:text-slate-700 dark:text-slate-400 dark:peer-checked:bg-slate-700 dark:peer-checked:text-slate-100 dark:hover:text-slate-200"
+          ]
+          (toHtml label)
     chip :: Bool -> Text -> Text -> Html ()
     chip active href label =
       a_
         [ href_ href,
           class_ $
-            "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors "
+            "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors "
               <> if active
-                then "border-blue-600 bg-blue-600 text-white"
-                else "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                then "border-blue-600 bg-blue-600 text-white shadow-sm"
+                else "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
         ]
         (toHtml label)
     sortLabel = \case
@@ -84,6 +111,12 @@ filterForm path withDays topics q = div_ [class_ "mb-5"] $ do
       ByCitations -> "Citations"
       ByAuthors -> "Author reputation"
       ByVenue -> "Venue tier"
+
+searchIcon :: Html ()
+searchIcon = toHtmlRaw @Text "<svg viewBox=\"0 0 20 20\" class=\"h-4 w-4 shrink-0 text-slate-400\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"9\" r=\"6\"/><path d=\"m14 14 4 4\"/></svg>"
+
+calendarIcon :: Html ()
+calendarIcon = toHtmlRaw @Text "<svg viewBox=\"0 0 20 20\" class=\"h-3.5 w-3.5 shrink-0 text-slate-400\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"14\" height=\"13\" rx=\"2\"/><path d=\"M3 8h14M7 2v4M13 2v4\"/></svg>"
 
 -- Each segment's width is the component's share of the weighted mean, so the bar
 -- adds up to the total score.
