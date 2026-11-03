@@ -3,6 +3,7 @@
 module Citadel.E2E.Upstream
   ( Upstream (..),
     S2Paper (..),
+    OAWork (..),
     newUpstream,
     upstreamApp,
     embeddingAlong,
@@ -33,8 +34,20 @@ data S2Paper = S2Paper
     hIndexes :: [Int]
   }
 
+-- A work as OpenAlex files it: under its primary DOI, possibly with an arXiv version.
+data OAWork = OAWork
+  { oaId :: Text,
+    oaDoi :: Text,
+    oaArxiv :: Maybe Text,
+    oaAcl :: Maybe Text,
+    oaCitations :: Int,
+    oaVenue :: Maybe Text,
+    oaAuthors :: [(Text, Int)]
+  }
+
 data Upstream = Upstream
   { s2Papers :: IORef [S2Paper],
+    oaWorks :: IORef [OAWork],
     -- Refs S2 leaves out of a batch answer altogether instead of answering null.
     s2LeftOut :: IORef [Text],
     s2Down :: IORef Bool,
@@ -42,7 +55,7 @@ data Upstream = Upstream
   }
 
 newUpstream :: IO Upstream
-newUpstream = Upstream <$> newIORef [] <*> newIORef [] <*> newIORef False <*> newIORef 0
+newUpstream = Upstream <$> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False <*> newIORef 0
 
 -- A unit vector along one of the 768 dimensions, so tests control cosine similarities.
 embeddingAlong :: [(Int, Float)] -> [Float]
@@ -76,6 +89,15 @@ upstreamApp upstream request respond = case pathInfo request of
       if all (== Null) answers
         then Left "{\"error\":\"No valid paper ids given\"}\n"
         else Right (Aeson.encode answers)
+  ["works"] -> do
+    works <- readIORef upstream.oaWorks
+    let asked = maybe [] (Text.splitOn "|") (param "filter" >>= Text.stripPrefix "doi:")
+        matches w = w.oaDoi `elem` asked || any (\a -> ("10.48550/arxiv." <> Text.toLower a) `elem` asked) w.oaArxiv
+    json (object ["results" .= [workJson w | w <- works, matches w]])
+  ["authors"] -> do
+    works <- readIORef upstream.oaWorks
+    let asked = maybe [] (Text.splitOn "|") (param "filter" >>= Text.stripPrefix "ids.openalex:")
+    json (object ["results" .= [object ["id" .= ("https://openalex.org/" <> a), "summary_stats" .= object ["h_index" .= h]] | w <- works, (a, h) <- w.oaAuthors, a `elem` asked]])
   ["health"] -> respond (responseLBS status200 [(hContentType, "application/json")] (Aeson.encode (object ["model" .= ("fake-embedder" :: Text)])))
   -- One direction per title, so equal papers get equal vectors.
   ["embed"] -> do
@@ -91,6 +113,7 @@ upstreamApp upstream request respond = case pathInfo request of
   where
     etag = "\"v1\""
     param key = decodeUtf8 <$> join (lookup key (queryString request))
+    json = respond . responseLBS status200 [(hContentType, "application/json")] . Aeson.encode
     xml path = LBS.readFile path >>= respond . responseLBS status200 [(hContentType, "application/xml")]
     s2 answer = do
       down <- readIORef upstream.s2Down
@@ -109,6 +132,21 @@ upstreamApp upstream request respond = case pathInfo request of
     asText = \case
       String t -> Just t
       _ -> Nothing
+
+workJson :: OAWork -> Value
+workJson w =
+  object
+    [ "id" .= ("https://openalex.org/" <> w.oaId),
+      "doi" .= ("https://doi.org/" <> w.oaDoi),
+      "cited_by_count" .= w.oaCitations,
+      "primary_location" .= object ["source" .= fmap (\v -> object ["display_name" .= v, "type" .= ("conference" :: Text)]) w.oaVenue],
+      "locations"
+        .= ( [object ["landing_page_url" .= ("https://doi.org/" <> w.oaDoi)]]
+               <> [object ["landing_page_url" .= ("http://arxiv.org/abs/" <> a), "source" .= object ["type" .= ("repository" :: Text)]] | Just a <- [w.oaArxiv]]
+               <> [object ["pdf_url" .= ("https://aclanthology.org/" <> a <> ".pdf")] | Just a <- [w.oaAcl]]
+           ),
+      "authorships" .= [object ["author" .= object ["id" .= ("https://openalex.org/" <> a)]] | (a, _) <- w.oaAuthors]
+    ]
 
 refsOf :: S2Paper -> [Text]
 refsOf p =

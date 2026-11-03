@@ -32,8 +32,9 @@ harvestVenues = traced "harvest_venues" $ do
           page <- liftIO (SemanticScholar.searchVenue client query sinceYear token)
           let papers = maybe id (\n -> take (n - seen)) limit (catMaybes page.papers)
           new <- runDb (Papers.insertVenuePapers papers)
+          runDb (Papers.refreshDerived new)
           let seen' = seen + length papers
-              inserted' = inserted + new
+              inserted' = inserted + length new
           logInfo $
             "Venue "
               <> name

@@ -1,0 +1,842 @@
+{
+  "meta": {
+    "count": 2,
+    "db_response_time_ms": 11,
+    "page": 1,
+    "per_page": 100,
+    "groups_count": null,
+    "x_query": {
+      "oql": "get works where DOI is (10.18653/v1/2023.eacl-demo.27 or 10.48550/arxiv.2303.13780 or 10.9999/unknown.1)",
+      "x_new_oql": "get works where DOI is (10.18653/v1/2023.eacl-demo.27 or 10.48550/arxiv.2303.13780 or 10.9999/unknown.1)",
+      "oqo": {
+        "get_rows": "works",
+        "filter_rows": [
+          {
+            "join": "or",
+            "filters": [
+              {
+                "column_id": "doi",
+                "value": "10.18653/v1/2023.eacl-demo.27"
+              },
+              {
+                "column_id": "doi",
+                "value": "10.48550/arxiv.2303.13780"
+              },
+              {
+                "column_id": "doi",
+                "value": "10.9999/unknown.1"
+              }
+            ]
+          }
+        ]
+      },
+      "url": "/works?filter=doi:10.18653%2Fv1%2F2023.eacl-demo.27|10.48550%2Farxiv.2303.13780|10.9999%2Funknown.1&per_page=100",
+      "order": "most cited (age-adjusted) first",
+      "order_default": true
+    },
+    "cost_usd": 0.0001
+  },
+  "results": [
+    {
+      "id": "https://openalex.org/W4385186956",
+      "doi": "https://doi.org/10.18653/v1/2023.eacl-demo.27",
+      "cited_by_count": 12,
+      "primary_location": {
+        "id": "doi:10.18653/v1/2023.eacl-demo.27",
+        "doi": "https://doi.org/10.18653/v1/2023.eacl-demo.27",
+        "is_oa": true,
+        "landing_page_url": "https://doi.org/10.18653/v1/2023.eacl-demo.27",
+        "pdf_url": "https://aclanthology.org/2023.eacl-demo.27.pdf",
+        "source": {
+          "id": "https://openalex.org/S4306418011",
+          "display_name": "Conference of the European Chapter of the Association for Computational Linguistics",
+          "issn_l": null,
+          "issn": null,
+          "is_oa": false,
+          "is_in_doaj": false,
+          "is_core": false,
+          "listed_in": [],
+          "host_organization": null,
+          "host_organization_name": null,
+          "host_organization_lineage": [],
+          "host_organization_lineage_names": [],
+          "type": "conference"
+        },
+        "license": "cc-by",
+        "license_id": "https://openalex.org/licenses/cc-by",
+        "version": "publishedVersion",
+        "is_accepted": true,
+        "is_published": true,
+        "raw_source_name": "Proceedings of the 17th Conference of the European Chapter of the Association for Computational Linguistics: System Demonstrations",
+        "raw_type": "proceedings-article"
+      },
+      "locations": [
+        {
+          "id": "doi:10.18653/v1/2023.eacl-demo.27",
+          "doi": "https://doi.org/10.18653/v1/2023.eacl-demo.27",
+          "is_oa": true,
+          "landing_page_url": "https://doi.org/10.18653/v1/2023.eacl-demo.27",
+          "pdf_url": "https://aclanthology.org/2023.eacl-demo.27.pdf",
+          "source": {
+            "id": "https://openalex.org/S4306418011",
+            "display_name": "Conference of the European Chapter of the Association for Computational Linguistics",
+            "issn_l": null,
+            "issn": null,
+            "is_oa": false,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": null,
+            "host_organization_name": null,
+            "host_organization_lineage": [],
+            "host_organization_lineage_names": [],
+            "type": "conference"
+          },
+          "license": "cc-by",
+          "license_id": "https://openalex.org/licenses/cc-by",
+          "version": "publishedVersion",
+          "is_accepted": true,
+          "is_published": true,
+          "raw_source_name": "Proceedings of the 17th Conference of the European Chapter of the Association for Computational Linguistics: System Demonstrations",
+          "raw_type": "proceedings-article"
+        },
+        {
+          "id": "pmid:37483390",
+          "doi": null,
+          "is_oa": false,
+          "landing_page_url": "https://pubmed.ncbi.nlm.nih.gov/37483390",
+          "pdf_url": null,
+          "source": {
+            "id": "https://openalex.org/S4306525036",
+            "display_name": "PubMed",
+            "issn_l": null,
+            "issn": null,
+            "is_oa": false,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": "https://openalex.org/I1299303238",
+            "host_organization_name": "National Institutes of Health",
+            "host_organization_lineage": [
+              "https://openalex.org/I1299303238"
+            ],
+            "host_organization_lineage_names": [],
+            "type": "repository"
+          },
+          "license": null,
+          "license_id": null,
+          "version": "publishedVersion",
+          "is_accepted": true,
+          "is_published": true,
+          "raw_source_name": "Proceedings of the conference. Association for Computational Linguistics. Meeting",
+          "raw_type": "Journal Article"
+        },
+        {
+          "id": "pmh:oai:pubmedcentral.nih.gov:10361334",
+          "doi": null,
+          "is_oa": true,
+          "landing_page_url": "https://www.ncbi.nlm.nih.gov/pmc/articles/10361334",
+          "pdf_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10361334/pdf/nihms-1912129.pdf",
+          "source": {
+            "id": "https://openalex.org/S2764455111",
+            "display_name": "PubMed Central",
+            "issn_l": null,
+            "issn": null,
+            "is_oa": true,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": "https://openalex.org/I1299303238",
+            "host_organization_name": "National Institutes of Health",
+            "host_organization_lineage": [
+              "https://openalex.org/I1299303238"
+            ],
+            "host_organization_lineage_names": [],
+            "type": "repository"
+          },
+          "license": null,
+          "license_id": null,
+          "version": "acceptedVersion",
+          "is_accepted": true,
+          "is_published": false,
+          "raw_source_name": "Proc Conf Assoc Comput Linguist Meet",
+          "raw_type": "Text"
+        },
+        {
+          "id": "pmh:oai:arXiv.org:2303.05392",
+          "doi": null,
+          "is_oa": true,
+          "landing_page_url": "http://arxiv.org/abs/2303.05392",
+          "pdf_url": "https://arxiv.org/pdf/2303.05392",
+          "source": {
+            "id": "https://openalex.org/S4306400194",
+            "display_name": "arXiv (Cornell University)",
+            "issn_l": "2331-8422",
+            "issn": [
+              "2331-8422"
+            ],
+            "is_oa": true,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": "https://openalex.org/I205783295",
+            "host_organization_name": "Cornell University",
+            "host_organization_lineage": [
+              "https://openalex.org/I205783295"
+            ],
+            "host_organization_lineage_names": [],
+            "type": "repository"
+          },
+          "license": "public-domain",
+          "license_id": "https://openalex.org/licenses/public-domain",
+          "version": "submittedVersion",
+          "is_accepted": false,
+          "is_published": false,
+          "raw_source_name": null,
+          "raw_type": "text"
+        },
+        {
+          "id": "pmh:oai:kclpure.kcl.ac.uk:openaire/0ea50b64-4f36-428b-b934-48709b94a4cc",
+          "doi": null,
+          "is_oa": true,
+          "landing_page_url": "https://www.scopus.com/pages/publications/85159857337",
+          "pdf_url": null,
+          "source": {
+            "id": "https://openalex.org/S4306400216",
+            "display_name": "Research Portal (King's College London)",
+            "issn_l": null,
+            "issn": null,
+            "is_oa": false,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": "https://openalex.org/I183935753",
+            "host_organization_name": "King's College London",
+            "host_organization_lineage": [
+              "https://openalex.org/I183935753"
+            ],
+            "host_organization_lineage_names": [],
+            "type": "repository"
+          },
+          "license": "cc-by",
+          "license_id": "https://openalex.org/licenses/cc-by",
+          "version": "submittedVersion",
+          "is_accepted": false,
+          "is_published": false,
+          "raw_source_name": "Ramprasad, S, McInerney, J, Marshall, I J & Wallace, B C 2023, 'Automatically Summarizing Evidence from Clinical Trials : A Prototype Highlighting Current Challenges', Proceedings of the 17th Conference of the European Chapter of the Association for Computational Linguistics: System Demonstrations, pp. 236-247. https://doi.org/10.18653/v1/2023.eacl-demo.27",
+          "raw_type": "info:eu-repo/semantics/publishedVersion"
+        },
+        {
+          "id": "doi:10.48550/arxiv.2303.05392",
+          "doi": "https://doi.org/10.48550/arxiv.2303.05392",
+          "is_oa": true,
+          "landing_page_url": "https://doi.org/10.48550/arxiv.2303.05392",
+          "pdf_url": null,
+          "source": {
+            "id": "https://openalex.org/S4306400194",
+            "display_name": "arXiv (Cornell University)",
+            "issn_l": "2331-8422",
+            "issn": [
+              "2331-8422"
+            ],
+            "is_oa": true,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": "https://openalex.org/I205783295",
+            "host_organization_name": "Cornell University",
+            "host_organization_lineage": [
+              "https://openalex.org/I205783295"
+            ],
+            "host_organization_lineage_names": [],
+            "type": "repository"
+          },
+          "license": "public-domain",
+          "license_id": "https://openalex.org/licenses/public-domain",
+          "version": null,
+          "is_accepted": false,
+          "is_published": false,
+          "raw_source_name": null,
+          "raw_type": "Preprint"
+        }
+      ],
+      "authorships": [
+        {
+          "author_position": "first",
+          "author": {
+            "id": "https://openalex.org/A5051808238",
+            "display_name": "Sanjana Ramprasad",
+            "orcid": null,
+            "observed_orcids": []
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I12912129",
+              "display_name": "Northeastern University",
+              "ror": "https://ror.org/04t5xt781",
+              "country_code": "US",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I12912129"
+              ]
+            }
+          ],
+          "countries": [
+            "US"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Sanjana Ramprasad",
+          "raw_affiliation_strings": [
+            "Northeastern University"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Northeastern University",
+              "institution_ids": [
+                "https://openalex.org/I12912129"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": null,
+            "display_name": "Jered Mcinerney",
+            "orcid": null,
+            "observed_orcids": []
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I12912129",
+              "display_name": "Northeastern University",
+              "ror": "https://ror.org/04t5xt781",
+              "country_code": "US",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I12912129"
+              ]
+            }
+          ],
+          "countries": [
+            "US"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Jered Mcinerney",
+          "raw_affiliation_strings": [
+            "Northeastern University"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Northeastern University",
+              "institution_ids": [
+                "https://openalex.org/I12912129"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": "https://openalex.org/A5036860076",
+            "display_name": "Iain James Marshall",
+            "orcid": "https://orcid.org/0000-0003-2594-2654",
+            "observed_orcids": [
+              "https://orcid.org/0000-0003-2594-2654"
+            ]
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I183935753",
+              "display_name": "King's College London",
+              "ror": "https://ror.org/0220mzb33",
+              "country_code": "GB",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I124357947",
+                "https://openalex.org/I183935753"
+              ]
+            }
+          ],
+          "countries": [
+            "GB"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Iain Marshall",
+          "raw_affiliation_strings": [
+            "King's College London"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "King's College London",
+              "institution_ids": [
+                "https://openalex.org/I183935753"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "last",
+          "author": {
+            "id": "https://openalex.org/A5036790226",
+            "display_name": "Byron Wallace",
+            "orcid": "https://orcid.org/0000-0003-2409-7735",
+            "observed_orcids": [
+              "https://orcid.org/0000-0003-2409-7735"
+            ]
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I12912129",
+              "display_name": "Northeastern University",
+              "ror": "https://ror.org/04t5xt781",
+              "country_code": "US",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I12912129"
+              ]
+            }
+          ],
+          "countries": [
+            "US"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Byron Wallace",
+          "raw_affiliation_strings": [
+            "Northeastern University"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Northeastern University",
+              "institution_ids": [
+                "https://openalex.org/I12912129"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "https://openalex.org/W4361188984",
+      "doi": "https://doi.org/10.48550/arxiv.2303.13780",
+      "cited_by_count": 20,
+      "primary_location": {
+        "id": "pmh:oai:arXiv.org:2303.13780",
+        "doi": null,
+        "is_oa": true,
+        "landing_page_url": "http://arxiv.org/abs/2303.13780",
+        "pdf_url": "https://arxiv.org/pdf/2303.13780",
+        "source": {
+          "id": "https://openalex.org/S4306400194",
+          "display_name": "arXiv (Cornell University)",
+          "issn_l": "2331-8422",
+          "issn": [
+            "2331-8422"
+          ],
+          "is_oa": true,
+          "is_in_doaj": false,
+          "is_core": false,
+          "listed_in": [],
+          "host_organization": "https://openalex.org/I205783295",
+          "host_organization_name": "Cornell University",
+          "host_organization_lineage": [
+            "https://openalex.org/I205783295"
+          ],
+          "host_organization_lineage_names": [],
+          "type": "repository"
+        },
+        "license": null,
+        "license_id": null,
+        "version": "submittedVersion",
+        "is_accepted": false,
+        "is_published": false,
+        "raw_source_name": null,
+        "raw_type": "text"
+      },
+      "locations": [
+        {
+          "id": "pmh:oai:arXiv.org:2303.13780",
+          "doi": null,
+          "is_oa": true,
+          "landing_page_url": "http://arxiv.org/abs/2303.13780",
+          "pdf_url": "https://arxiv.org/pdf/2303.13780",
+          "source": {
+            "id": "https://openalex.org/S4306400194",
+            "display_name": "arXiv (Cornell University)",
+            "issn_l": "2331-8422",
+            "issn": [
+              "2331-8422"
+            ],
+            "is_oa": true,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": "https://openalex.org/I205783295",
+            "host_organization_name": "Cornell University",
+            "host_organization_lineage": [
+              "https://openalex.org/I205783295"
+            ],
+            "host_organization_lineage_names": [],
+            "type": "repository"
+          },
+          "license": null,
+          "license_id": null,
+          "version": "submittedVersion",
+          "is_accepted": false,
+          "is_published": false,
+          "raw_source_name": null,
+          "raw_type": "text"
+        },
+        {
+          "id": "doi:10.48550/arxiv.2303.13780",
+          "doi": "https://doi.org/10.48550/arxiv.2303.13780",
+          "is_oa": true,
+          "landing_page_url": "https://doi.org/10.48550/arxiv.2303.13780",
+          "pdf_url": null,
+          "source": {
+            "id": "https://openalex.org/S4306400194",
+            "display_name": "arXiv (Cornell University)",
+            "issn_l": "2331-8422",
+            "issn": [
+              "2331-8422"
+            ],
+            "is_oa": true,
+            "is_in_doaj": false,
+            "is_core": false,
+            "listed_in": [],
+            "host_organization": "https://openalex.org/I205783295",
+            "host_organization_name": "Cornell University",
+            "host_organization_lineage": [
+              "https://openalex.org/I205783295"
+            ],
+            "host_organization_lineage_names": [],
+            "type": "repository"
+          },
+          "license": null,
+          "license_id": null,
+          "version": null,
+          "is_accepted": false,
+          "is_published": false,
+          "raw_source_name": null,
+          "raw_type": "Preprint"
+        }
+      ],
+      "authorships": [
+        {
+          "author_position": "first",
+          "author": {
+            "id": null,
+            "display_name": "Peng, Keqin",
+            "orcid": null,
+            "observed_orcids": []
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I82880672",
+              "display_name": "Beihang University",
+              "ror": "https://ror.org/00wk2mp56",
+              "country_code": "CN",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I82880672"
+              ]
+            }
+          ],
+          "countries": [
+            "CN"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Peng, Keqin",
+          "raw_affiliation_strings": [
+            "Beihang University JD Explore Academy"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Beihang University JD Explore Academy",
+              "institution_ids": [
+                "https://openalex.org/I82880672"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": "https://openalex.org/A5100456723",
+            "display_name": "Liang Ding",
+            "orcid": "https://orcid.org/0000-0001-8976-2084",
+            "observed_orcids": [
+              "https://orcid.org/0000-0001-8976-2084"
+            ]
+          },
+          "institutions": [],
+          "countries": [],
+          "is_corresponding": false,
+          "raw_author_name": "Ding, Liang",
+          "raw_affiliation_strings": [],
+          "raw_orcid": null,
+          "affiliations": []
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": "https://openalex.org/A5053183023",
+            "display_name": "Qihuang Zhong",
+            "orcid": "https://orcid.org/0009-0001-0118-5217",
+            "observed_orcids": [
+              "https://orcid.org/0009-0001-0118-5217"
+            ]
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I204983213",
+              "display_name": "Harbin Institute of Technology",
+              "ror": "https://ror.org/01yqg2h08",
+              "country_code": "CN",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ],
+          "countries": [
+            "CN"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Zhong, Qihuang",
+          "raw_affiliation_strings": [
+            "Harbin Institute of Technology , Shenzhen"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Harbin Institute of Technology , Shenzhen",
+              "institution_ids": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": null,
+            "display_name": "Shen, Li",
+            "orcid": null,
+            "observed_orcids": []
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I82880672",
+              "display_name": "Beihang University",
+              "ror": "https://ror.org/00wk2mp56",
+              "country_code": "CN",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I82880672"
+              ]
+            }
+          ],
+          "countries": [
+            "CN"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Shen, Li",
+          "raw_affiliation_strings": [
+            "Beihang University JD Explore Academy"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Beihang University JD Explore Academy",
+              "institution_ids": [
+                "https://openalex.org/I82880672"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": "https://openalex.org/A5101599729",
+            "display_name": "Xuebo Liu",
+            "orcid": "https://orcid.org/0000-0001-8524-2006",
+            "observed_orcids": [
+              "https://orcid.org/0000-0001-8524-2006"
+            ]
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I204983213",
+              "display_name": "Harbin Institute of Technology",
+              "ror": "https://ror.org/01yqg2h08",
+              "country_code": "CN",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ],
+          "countries": [
+            "CN"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Liu, Xuebo",
+          "raw_affiliation_strings": [
+            "Harbin Institute of Technology , Shenzhen"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Harbin Institute of Technology , Shenzhen",
+              "institution_ids": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": "https://openalex.org/A5100402911",
+            "display_name": "Min Zhang",
+            "orcid": "https://orcid.org/0000-0002-3895-5510",
+            "observed_orcids": [
+              "https://orcid.org/0000-0002-3895-5510"
+            ]
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I129604602",
+              "display_name": "The University of Sydney",
+              "ror": "https://ror.org/0384j8v12",
+              "country_code": "AU",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I129604602"
+              ]
+            },
+            {
+              "id": "https://openalex.org/I37461747",
+              "display_name": "Wuhan University",
+              "ror": "https://ror.org/033vjfk17",
+              "country_code": "CN",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I37461747"
+              ]
+            }
+          ],
+          "countries": [
+            "AU",
+            "CN"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Zhang, Min",
+          "raw_affiliation_strings": [
+            "♯ Wuhan University ♡ The University of Sydney"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "♯ Wuhan University ♡ The University of Sydney",
+              "institution_ids": [
+                "https://openalex.org/I129604602",
+                "https://openalex.org/I37461747"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "middle",
+          "author": {
+            "id": "https://openalex.org/A5100627876",
+            "display_name": "Yuanxin Ouyang",
+            "orcid": "https://orcid.org/0000-0003-3329-3906",
+            "observed_orcids": [
+              "https://orcid.org/0000-0003-3329-3906",
+              "https://orcid.org/0000-0002-8687-9129"
+            ]
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I204983213",
+              "display_name": "Harbin Institute of Technology",
+              "ror": "https://ror.org/01yqg2h08",
+              "country_code": "CN",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ],
+          "countries": [
+            "CN"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Ouyang, Yuanxin",
+          "raw_affiliation_strings": [
+            "Harbin Institute of Technology , Shenzhen"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Harbin Institute of Technology , Shenzhen",
+              "institution_ids": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ]
+        },
+        {
+          "author_position": "last",
+          "author": {
+            "id": "https://openalex.org/A5074103823",
+            "display_name": "Dacheng Tao",
+            "orcid": "https://orcid.org/0000-0001-7225-5449",
+            "observed_orcids": [
+              "https://orcid.org/0000-0001-7225-5449",
+              "https://orcid.org/0000-0002-5979-578X",
+              "https://orcid.org/0000-0002-9209-036X"
+            ]
+          },
+          "institutions": [
+            {
+              "id": "https://openalex.org/I204983213",
+              "display_name": "Harbin Institute of Technology",
+              "ror": "https://ror.org/01yqg2h08",
+              "country_code": "CN",
+              "type": "education",
+              "lineage": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ],
+          "countries": [
+            "CN"
+          ],
+          "is_corresponding": false,
+          "raw_author_name": "Tao, Dacheng",
+          "raw_affiliation_strings": [
+            "Harbin Institute of Technology , Shenzhen"
+          ],
+          "raw_orcid": null,
+          "affiliations": [
+            {
+              "raw_affiliation_string": "Harbin Institute of Technology , Shenzhen",
+              "institution_ids": [
+                "https://openalex.org/I204983213"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "group_by": []
+}

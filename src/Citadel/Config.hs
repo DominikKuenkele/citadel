@@ -9,6 +9,7 @@ data Config = Config
   { databaseUrl :: Text,
     httpPort :: Int,
     s2ApiKey :: Text,
+    oaApiKey :: Text,
     -- Stands in for the auth proxy's user locally; never set behind the proxy.
     devUser :: Maybe Text,
     -- Keeps a local database small: each source imports at most this many papers per run.
@@ -21,10 +22,11 @@ loadConfig = do
   url <- maybe defaultDatabaseUrl Text.pack <$> lookupEnv "DATABASE_URL"
   port <- lookupEnv "PORT" >>= maybe (pure 8080) parsePort
   apiKey <- lookupEnv "S2_API_KEY" >>= maybe (fail "S2_API_KEY is required") (pure . Text.pack)
+  oaApiKey <- lookupEnv "OA_API_KEY" >>= maybe (fail "OA_API_KEY is required") (pure . Text.pack)
   devUser <- fmap Text.pack <$> lookupEnv "DEV_USER"
   importLimit <- lookupEnv "IMPORT_LIMIT" >>= traverse (\raw -> maybe (fail ("IMPORT_LIMIT is not a number: " <> raw)) pure (readMaybe raw))
   embedderUrl <- maybe "http://localhost:8000" Text.pack <$> lookupEnv "EMBEDDER_URL"
-  pure (Config url port apiKey devUser importLimit embedderUrl)
+  pure (Config url port apiKey oaApiKey devUser importLimit embedderUrl)
   where
     parsePort raw = maybe (fail ("PORT is not a number: " <> raw)) pure (readMaybe raw)
 

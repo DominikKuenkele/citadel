@@ -15,6 +15,10 @@ spec = describe "parseBibTeX" $ do
     map (aclIdText . (.aclId)) papers
       `shouldBe` ["2026.wslp-1.1", "2026.dnd-17.1", "2026.trustnlp-main.4", "2024.stil-1.1", "2026.surgellm-1.17"]
 
+  it "reads the DOI in lower case" $ do
+    papers <- catMaybes . parseBibTeX <$> Lazy.Text.readFile "test/fixtures/anthology.bib"
+    map (.doi) (take 3 papers) `shouldBe` [Just "10.18653/2026.wslp-1.1", Just "10.5210/dad.2026.101", Just "10.18653/v1/2026.trustnlp-main.4"]
+
   it "converts names and titles from LaTeX and keeps the date precision" $ do
     papers <- catMaybes . parseBibTeX <$> Lazy.Text.readFile "test/fixtures/anthology.bib"
     let paper i = [p | p <- papers, aclIdText p.aclId == i]

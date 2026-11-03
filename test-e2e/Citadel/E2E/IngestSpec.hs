@@ -2,7 +2,7 @@ module Citadel.E2E.IngestSpec (spec) where
 
 import Citadel.App (Env (..), runApp)
 import Citadel.E2E.Harness
-import Citadel.E2E.Upstream (S2Paper (..), Upstream (..))
+import Citadel.E2E.Upstream (OAWork (..), S2Paper (..), Upstream (..))
 import Citadel.Pipeline.Ingest (runStepsOnce)
 import Data.IORef (atomicModifyIORef', readIORef, writeIORef)
 import Data.Text (Text)
@@ -32,7 +32,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     paper "2610.37068" "acl_id || ' | ' || venue || ' | ' || venue_key" `shouldReturn` "2026.trustnlp-main.4 | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) | trustnlp"
 
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
-      `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok venues=ok"
+      `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok openalex=ok venues=ok"
     -- Every paper gets our own vector, whether Semantic Scholar knows it or not.
     queryText c "select count(*) || ' ' || string_agg(distinct embedding_model, ',') from papers where embedding is not null" `shouldReturn` "10 fake-embedder"
 
@@ -58,7 +58,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     prepare c
     writeIORef c.upstream.s2Down True
     runApp' c runStepsOnce
-    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations embeddings"
+    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations embeddings openalex"
     queryText c "select error from pipeline_runs where stage = 'venues'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select error from pipeline_runs where stage = 'enrichment'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select count(*)::text from papers" `shouldReturn` "8"
@@ -76,6 +76,18 @@ spec = around withCitadel $ describe "the hourly run" $ do
     exec c "update papers set embedding_model = 'old-model' where arxiv_id = '2601.08892'"
     runApp' c runStepsOnce
     queryText c "select string_agg(distinct embedding_model, ',') from papers" `shouldReturn` "fake-embedder"
+
+  it "merges an Anthology paper into its arXiv version when only OpenAlex files them as one work" $ \c -> do
+    preparedWithOpenAlex c
+    runApp' c runStepsOnce
+    queryText c "select count(*) || ' ' || bool_and(arxiv_id = '2610.37068')::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1 true"
+    queryText c "select oa_work_id || ' ' || doi from papers where arxiv_id = '2610.37068'" `shouldReturn` "W1 10.18653/v1/2026.trustnlp-main.4"
+
+  it "ranks with the higher citation count and the higher h-index per author of both sources" $ \c -> do
+    preparedWithOpenAlex c
+    runApp' c runStepsOnce
+    queryText c "select s2_citation_count || ' ' || oa_citation_count || ' ' || citation_count from papers where arxiv_id = '2610.37068'" `shouldReturn` "5 9 9"
+    queryText c "select author_h_indexes::text || ' ' || round(author_reputation::numeric, 2) from papers where arxiv_id = '2610.37068'" `shouldReturn` "{10,20} 14.44"
 
   it "imports at most the import limit from each source" $ \c -> do
     prepare c
@@ -116,6 +128,14 @@ spec = around withCitadel $ describe "the hourly run" $ do
     markedPaper "stars" `shouldReturn` "2610.37068"
   where
     alice = Just "alice"
+
+-- S2 doesn't know the TrustNLP paper as the Anthology version of 2610.37068, but OpenAlex
+-- files both under one work, with other citation and h-index figures.
+preparedWithOpenAlex :: Citadel -> IO ()
+preparedWithOpenAlex c = do
+  prepare c
+  writeIORef c.upstream.s2Papers (knownPapers False)
+  writeIORef c.upstream.oaWorks [OAWork {oaId = "W1", oaDoi = "10.18653/v1/2026.trustnlp-main.4", oaArxiv = Just "2610.37068", oaAcl = Just "2026.trustnlp-main.4", oaCitations = 9, oaVenue = Just "TrustNLP 2026", oaAuthors = [("A1", 5), ("A2", 20)]}]
 
 prepare :: Citadel -> IO ()
 prepare c = do

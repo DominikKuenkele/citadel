@@ -54,6 +54,7 @@ library
     Citadel.Sources.Anthology
     Citadel.Sources.Arxiv
     Citadel.Sources.Embedder
+    Citadel.Sources.OpenAlex
     Citadel.Sources.Http
     Citadel.Sources.SemanticScholar
     Citadel.Telemetry
@@ -82,6 +83,7 @@ library
     , hasql-opentelemetry                   ^>=0.1
     , hasql-pool                            ^>=1.5
     , hasql-th                              ^>=0.5
+    , hasql-transaction                     ^>=1.2
     , hs-opentelemetry-api                  ^>=1.0
     , hs-opentelemetry-instrumentation-wai  ^>=1.0
     , hs-opentelemetry-sdk                  ^>=1.0
@@ -120,8 +122,10 @@ test-suite citadel-test
     Citadel.Domain.LatexSpec
     Citadel.Domain.PaperSpec
     Citadel.Domain.ScoringSpec
+    Citadel.Domain.VenueSpec
     Citadel.Sources.AnthologySpec
     Citadel.Sources.ArxivSpec
+    Citadel.Sources.OpenAlexSpec
     Citadel.Sources.SemanticScholarSpec
     Citadel.Web.ListQuerySpec
 

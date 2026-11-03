@@ -1,6 +1,7 @@
 module Citadel.App (Env (..), App, runApp) where
 
 import Citadel.Sources.Http (Endpoint)
+import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Control.Monad.Reader (ReaderT, runReaderT)
 import Data.Text (Text)
@@ -12,6 +13,7 @@ data Env = Env
     envAnthology :: Endpoint,
     envEmbedder :: Endpoint,
     envSemanticScholar :: SemanticScholar.Client,
+    envOpenAlex :: OpenAlex.Client,
     envDevUser :: Maybe Text,
     envImportLimit :: Maybe Int
   }

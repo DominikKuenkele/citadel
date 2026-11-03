@@ -29,7 +29,7 @@ spec = do
       map (fmap (\c -> (c.citationCount, c.venue, length c.authorHIndexes))) results
         `shouldBe` [Just (2, Nothing, 4), Just (11, Nothing, 8), Nothing]
 
-  describe "parseVenuePage" $
+  describe "parseVenuePage" $ do
     it "reads ids, dates and the continuation token of a venue search page" $ do
       page <- either (fail . show) pure . parseVenuePage =<< LBS.readFile "test/fixtures/s2-bulk.json"
       (page.total, page.token) `shouldBe` (1147, Just "NEXT")
@@ -38,6 +38,10 @@ spec = do
                      Just (281387130, Nothing, Nothing, fromGregorian 2025 8 17, DayPrecision, False),
                      Just (282040607, Nothing, Nothing, fromGregorian 2025 1 1, YearPrecision, True)
                    ]
+
+    it "reads each venue paper's DOI in lower case" $ do
+      page <- either (fail . show) pure . parseVenuePage =<< LBS.readFile "test/fixtures/s2-bulk.json"
+      map (fmap (.doi)) page.papers `shouldBe` map Just [Just "10.48550/arxiv.2505.19437", Just "10.21437/interspeech.2025-1865", Nothing]
 
 batchFixture :: IO LBS.ByteString
 batchFixture = LBS.readFile "test/fixtures/s2-batch.json"

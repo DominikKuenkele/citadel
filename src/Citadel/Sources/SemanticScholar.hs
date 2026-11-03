@@ -105,6 +105,7 @@ venuePaper = withObject "paper" $ \paper -> do
   corpusId <- ids .: "CorpusId"
   arxivId <- (>>= parseArxivId) <$> ids .:? "ArXiv"
   aclId <- (>>= parseAclId) <$> ids .:? "ACL"
+  doi <- fmap Text.toLower <$> ids .:? "DOI"
   title <- paper .: "title"
   abstract <- paper .:? "abstract"
   authors <- paper .:? "authors" .!= [] >>= traverse (withObject "author" (.: "name"))
@@ -117,6 +118,7 @@ venuePaper = withObject "paper" $ \paper -> do
       { corpusId,
         arxivId,
         aclId,
+        doi,
         title,
         abstract = mfilter (not . Text.null) abstract,
         authors,

@@ -1,6 +1,6 @@
 module Citadel.Web.Pages.Status (statusPage) where
 
-import Citadel.Db.Papers (Stats (..))
+import Citadel.Db.Papers (Progress (..), Readiness (..), Stats (..))
 import Citadel.Db.Runs (Run (..))
 import Citadel.Db.Venues (VenueRow (..))
 import Citadel.Web.Html (Tab (..), cardClass, layout, mutedClass, pageHeader, sectionLabel)
@@ -34,14 +34,46 @@ statusPage viewer importLimit model stats runs venues = layout viewer StatusTab 
           row "All" (count stats.papers <> ", a paper on arXiv and in the Anthology counts once")
     div_ [class_ cardClass] $ do
       sectionLabel "Enrichment"
-      div_ [class_ "mb-2 h-2.5 overflow-hidden rounded bg-slate-200 dark:bg-slate-800"] $
-        div_ [class_ "h-full bg-blue-600", style_ ("width:" <> percent stats.embedded stats.papers)] ""
-      table_ [class_ "w-full text-sm"] $
-        tbody_ [class_ "divide-y divide-slate-100 dark:divide-slate-800"] $ do
-          row "Embedded" (count stats.embedded <> " of " <> count stats.papers <> maybe ", embedder not reachable" (" with " <>) model)
-          row "Known to Semantic Scholar" (count stats.enriched <> " of " <> count stats.papers <> " (" <> percent stats.enriched stats.papers <> ")")
-          row "Pending" (count stats.pendingEnrichment <> ", of which " <> count stats.askedRecently <> " Semantic Scholar didn't know when last asked; they are asked again a day later")
-          row "Citations due" (count stats.citationsDue <> " papers not refreshed within a day")
+      p_ [class_ ("mb-3 text-xs " <> mutedClass)] "Each bar is all papers, split by where they stand in that process."
+      div_ [class_ "space-y-4"] $ do
+        progress
+          "Ready to rank"
+          stats.papers
+          [ (stats.readiness.ready, "embedded and known to Semantic Scholar or OpenAlex", "bg-emerald-500"),
+            (stats.readiness.embeddedOnly, "embedded, no citations or author data yet", "bg-amber-400"),
+            (stats.readiness.knownOnly, "known to a source, not embedded yet", "bg-sky-500"),
+            (stats.readiness.neither, "neither yet", "bg-slate-300 dark:bg-slate-600")
+          ]
+        -- The readiness bar sums up the processes below it.
+        hr_ [class_ "border-slate-200 dark:border-slate-800"]
+        progress
+          ("Embedding" <> maybe ", embedder not reachable" (" with " <>) model)
+          stats.papers
+          [ (stats.embedding.done, "embedded", "bg-emerald-500"),
+            (stats.embedding.due, "to embed, or embedded with another model", "bg-sky-500")
+          ]
+        progress
+          "Semantic Scholar"
+          stats.papers
+          [ (stats.semanticScholar.done, "found", "bg-emerald-500"),
+            (stats.semanticScholar.retryLater, "not found, asked again within a day", "bg-amber-400"),
+            (stats.semanticScholar.due, "to look up", "bg-sky-500")
+          ]
+        progress
+          "OpenAlex"
+          stats.papers
+          [ (stats.openAlex.done, "found", "bg-emerald-500"),
+            (stats.openAlex.retryLater, "not found, asked again within a day", "bg-amber-400"),
+            (stats.openAlex.due, "to look up", "bg-sky-500"),
+            (stats.openAlex.notApplicable, "no arXiv id or DOI to look it up by", "bg-slate-300 dark:bg-slate-600")
+          ]
+        progress
+          "Citations from Semantic Scholar"
+          stats.papers
+          [ (stats.citations.done, "refreshed within a day", "bg-emerald-500"),
+            (stats.citations.due, "to refresh", "bg-sky-500"),
+            (stats.citations.notApplicable, "not known to Semantic Scholar", "bg-slate-300 dark:bg-slate-600")
+          ]
     div_ [class_ cardClass] $ do
       sectionLabel "Included venues"
       case [v | v <- venues, v.included] of
@@ -58,9 +90,23 @@ statusPage viewer importLimit model stats runs venues = layout viewer StatusTab 
         ("venues", "Venue harvest", "hourly, each venue once a day"),
         ("embeddings", "Embedding", "continuously, newest papers first"),
         ("enrichment", "Semantic Scholar lookup", "continuously, unknown papers again a day later"),
+        ("openalex", "OpenAlex lookup", "continuously, found papers again after a week, unknown ones after a day"),
         ("citations", "Citation refresh", "continuously, each paper once a day")
       ]
     stageState run = maybe ("completed " <> time run.finishedAt) (\failure -> "failed " <> time run.finishedAt <> ": " <> failure) run.failure
+    -- Segments without papers are left out of both the bar and the legend.
+    progress :: Text -> Int64 -> [(Int64, Text, Text)] -> Html ()
+    progress title total segments = div_ $ do
+      div_ [class_ "mb-1 text-sm font-medium"] (toHtml title)
+      div_ [class_ "flex h-2.5 overflow-hidden rounded bg-slate-200 dark:bg-slate-800"] $
+        for_ [seg | seg@(n, _, _) <- segments, n > 0] $ \(n, label, colour) ->
+          div_ [class_ ("h-full " <> colour), style_ ("width:" <> share n total), title_ (label <> ": " <> count n)] ""
+      ul_ [class_ ("mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs " <> mutedClass)] $
+        for_ [seg | seg@(n, _, _) <- segments, n > 0] $ \(n, label, colour) ->
+          li_ [class_ "flex items-center gap-1.5"] $ do
+            span_ [class_ ("inline-block h-2 w-2 rounded-full " <> colour)] ""
+            toHtml (count n <> " " <> label <> " (" <> percent n total <> ")")
+    share n total = Text.pack (show (if total <= 0 then 0 else fromIntegral n * 100 / (fromIntegral total :: Double))) <> "%"
     row :: Text -> Text -> Html ()
     row label value = tr_ $ do
       td_ [class_ "py-1.5 pr-3 align-top font-medium"] (toHtml label)

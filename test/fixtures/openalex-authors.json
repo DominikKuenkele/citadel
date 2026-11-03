@@ -1,0 +1,65 @@
+{
+  "meta": {
+    "count": 3,
+    "db_response_time_ms": 7,
+    "page": 1,
+    "per_page": 100,
+    "groups_count": null,
+    "x_query": {
+      "oql": "get authors where openalex id is (A5036790226 or A5036860076 or A5051808238)",
+      "x_new_oql": "get authors where openalex id is (A5036790226 or A5036860076 or A5051808238)",
+      "oqo": {
+        "get_rows": "authors",
+        "filter_rows": [
+          {
+            "join": "or",
+            "filters": [
+              {
+                "column_id": "ids.openalex",
+                "value": "A5036790226"
+              },
+              {
+                "column_id": "ids.openalex",
+                "value": "A5036860076"
+              },
+              {
+                "column_id": "ids.openalex",
+                "value": "A5051808238"
+              }
+            ]
+          }
+        ]
+      },
+      "url": "/authors?filter=ids.openalex:A5036790226|A5036860076|A5051808238&per_page=100",
+      "order": "most works first",
+      "order_default": true
+    },
+    "cost_usd": 0.0001
+  },
+  "results": [
+    {
+      "id": "https://openalex.org/A5036790226",
+      "summary_stats": {
+        "2yr_mean_citedness": 5.261904761904762,
+        "h_index": 53,
+        "i10_index": 127
+      }
+    },
+    {
+      "id": "https://openalex.org/A5036860076",
+      "summary_stats": {
+        "2yr_mean_citedness": 5.333333333333333,
+        "h_index": 45,
+        "i10_index": 91
+      }
+    },
+    {
+      "id": "https://openalex.org/A5051808238",
+      "summary_stats": {
+        "2yr_mean_citedness": 2.4285714285714284,
+        "h_index": 3,
+        "i10_index": 2
+      }
+    }
+  ]
+}

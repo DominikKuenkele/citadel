@@ -25,8 +25,11 @@ where
 
 import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (acquirePool)
+import Citadel.Domain.AclId (parseAclId)
+import Citadel.Domain.Venue (venueKey)
 import Citadel.E2E.Upstream (Upstream, newUpstream, upstreamApp)
 import Citadel.Sources.Http (Endpoint (..))
+import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Web.Server (application)
 import Control.Concurrent (threadDelay)
@@ -69,7 +72,7 @@ withCitadel test = do
     Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
       let base = "http://localhost:" <> Text.pack (show upstreamPort)
       semanticScholar <- SemanticScholar.newClient manager base "test-key"
-      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envDevUser = Nothing, envImportLimit = Nothing}
+      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing}
       Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
 
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.
@@ -183,7 +186,7 @@ insertPaper :: Citadel -> Fixture -> IO Int64
 insertPaper c f = do
   id' <-
     queryText c $
-      "insert into papers (arxiv_id, acl_id, s2_corpus_id, title, abstract, authors, published_on, embedding, embedding_model, citation_count, s2_venue, venue, enriched_at) values ("
+      "insert into papers (arxiv_id, acl_id, s2_corpus_id, title, abstract, authors, published_on, embedding, embedding_model, s2_citation_count, citation_count, s2_venue, venue_key, venue, enriched_at) values ("
         <> Text.intercalate
           ", "
           [ maybe "null" lit f.arxivId,
@@ -196,7 +199,9 @@ insertPaper c f = do
             maybe "null" (\e -> lit ("[" <> Text.intercalate "," (map (Text.pack . show) e) <> "]") <> "::vector") f.embedding,
             maybe "null" lit f.embeddingModel,
             Text.pack (show f.citations),
+            Text.pack (show f.citations),
             maybe "null" lit f.s2Venue,
+            maybe "null" lit (venueKey (f.aclId >>= parseAclId) f.s2Venue Nothing),
             maybe "null" lit f.venue,
             "now()"
           ]

@@ -11,11 +11,15 @@ module Citadel.Domain.Paper
     Citations (..),
     StoredPaper (..),
     weightedHIndex,
+    Reported (..),
+    Derived (..),
+    derive,
   )
 where
 
 import Citadel.Domain.AclId (AclId, aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
+import Citadel.Domain.Venue qualified as Venue
 import Control.Applicative ((<|>))
 import Data.Int (Int32, Int64)
 import Data.Maybe (fromMaybe)
@@ -40,6 +44,7 @@ data DatePrecision = DayPrecision | MonthPrecision | YearPrecision
 -- `publishedOn` is the first day of the known month or year, see `precision`.
 data AnthologyPaper = AnthologyPaper
   { aclId :: AclId,
+    doi :: Maybe Text,
     title :: Text,
     abstract :: Maybe Text,
     authors :: [Text],
@@ -55,6 +60,7 @@ data VenuePaper = VenuePaper
   { corpusId :: Int64,
     arxivId :: Maybe ArxivId,
     aclId :: Maybe AclId,
+    doi :: Maybe Text,
     title :: Text,
     abstract :: Maybe Text,
     authors :: [Text],
@@ -130,6 +136,48 @@ data StoredPaper = StoredPaper
     authorHIndexes :: [Maybe Int32]
   }
   deriving stock (Eq, Show)
+
+-- What one source reports about a paper's impact and venue.
+data Reported = Reported
+  { citations :: Maybe Int32,
+    hIndexes :: Maybe [Maybe Int32],
+    venueName :: Maybe Text
+  }
+  deriving stock (Eq, Show)
+
+-- The values ranking uses, derived from both sources.
+data Derived = Derived
+  { citationCount :: Maybe Int32,
+    authorHIndexes :: Maybe [Maybe Int32],
+    authorReputation :: Maybe Double,
+    venueKey :: Maybe Text
+  }
+  deriving stock (Eq, Show)
+
+-- Each source misses some citing papers and sometimes splits one person into several
+-- profiles, and both only ever lower a value, so the higher one wins: the higher citation
+-- count, and per author position the higher h-index. Author lists of different lengths
+-- don't line up by position; then Semantic Scholar's is used, or OpenAlex's if it has none.
+-- An empty list counts as none.
+derive :: Maybe AclId -> Reported -> Reported -> Derived
+derive aclId s2 oa =
+  Derived
+    { citationCount = higher s2.citations oa.citations,
+      authorHIndexes = hIndexes,
+      authorReputation = weightedHIndex <$> hIndexes,
+      venueKey = Venue.venueKey aclId s2.venueName oa.venueName
+    }
+  where
+    hIndexes = case (nonEmpty s2.hIndexes, nonEmpty oa.hIndexes) of
+      (Just a, Just b) | length a == length b -> Just (zipWith higher a b)
+      (Just a, _) -> Just a
+      (Nothing, b) -> b
+    nonEmpty = \case
+      Just [] -> Nothing
+      list -> list
+    higher a b = case (a, b) of
+      (Just x, Just y) -> Just (max x y)
+      _ -> maybe b Just a
 
 -- Weighted like the old project: the first author counts most, the last (usually the
 -- senior author) a bit less, everyone in between little. Unknown h-indexes count as 0.

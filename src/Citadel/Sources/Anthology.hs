@@ -84,6 +84,8 @@ paper fields = do
   pure
     AnthologyPaper
       { aclId,
+        -- DOIs are case-insensitive, and OpenAlex reports them in lower case.
+        doi = Text.toLower <$> get "doi",
         title,
         abstract = mfilter' (fromLatex <$> get "abstract"),
         authors = maybe [] authorNames (get "author"),

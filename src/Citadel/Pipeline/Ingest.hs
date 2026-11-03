@@ -2,10 +2,11 @@ module Citadel.Pipeline.Ingest (runWorkers, runStepsOnce, backfill, embedBatch, 
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
+import Citadel.Db.Papers (OpenAlexRow (..))
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
-import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
+import Citadel.Domain.Paper (AnthologyPaper, semanticScholarRef)
 import Citadel.Pipeline.Venues (harvestVenues)
 import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
@@ -13,6 +14,8 @@ import Citadel.Sources.Arxiv (Page (..))
 import Citadel.Sources.Arxiv qualified as Arxiv
 import Citadel.Sources.Embedder (Embedded (..))
 import Citadel.Sources.Embedder qualified as Embedder
+import Citadel.Sources.OpenAlex (Work (..))
+import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logError, logInfo, traced)
 import Control.Concurrent (threadDelay)
@@ -21,7 +24,9 @@ import Control.Monad.Reader (asks, liftIO)
 import Data.Foldable (for_)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.Int (Int32, Int64)
-import Data.Maybe (catMaybes, isJust)
+import Data.List (nub)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (catMaybes, isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -51,6 +56,7 @@ steps =
     ("venues", hour, harvestVenues),
     ("embeddings", minute, embedPending),
     ("enrichment", minute, enrichPending),
+    ("openalex", minute, openAlexPending),
     ("citations", minute, refreshCitations)
   ]
   where
@@ -140,9 +146,10 @@ importAnthology everything = do
       go remaining seen inserted unreadable = do
         let (chunk, rest) = splitAt 1000 remaining
             papers = catMaybes chunk
-        new <- runDb (Papers.insertAnthologyPapers papers)
+        changed <- runDb (Papers.insertAnthologyPapers papers)
+        runDb (Papers.refreshDerived (map fst changed))
         let seen' = seen + length papers
-            inserted' = inserted + new
+            inserted' = inserted + fromIntegral (length (filter snd changed))
             unreadable' = unreadable + (length chunk - length papers)
         elapsed <- liftIO (subtract started <$> getMonotonicTime)
         logInfo $
@@ -186,7 +193,8 @@ embedBatch papers = do
 enrichPending :: App ()
 enrichPending =
   traced "enrich_pending" $
-    inBatches "Enrichment" Papers.countDueForLookup Papers.dueForLookup enrichBatch
+    inBatches "Semantic Scholar lookup" Papers.countDueForLookup Papers.dueForLookup SemanticScholar.batchLimit $ \papers ->
+      enrichBatch [(paperId, ref) | (paperId, ids) <- papers, Just ref <- [semanticScholarRef ids]]
 
 -- Returns how many of the papers Semantic Scholar knew.
 enrichBatch :: [(Int64, Text)] -> App Int
@@ -196,30 +204,57 @@ enrichBatch papers = do
   runDb (Papers.markLookedUp (map fst papers))
   let found = [(paperId, enrichment) | (paperId, Just enrichment) <- zip (map fst papers) results]
   runDb (Papers.saveEnrichments found)
-  merged <- runDb Papers.mergeDuplicates
-  unless (merged == 0) $ logInfo ("Merged " <> number merged <> " papers into their arXiv versions")
+  merged <- mergeDuplicates
+  runDb (Papers.refreshDerived (nub (map fst found <> merged)))
   pure (length found)
+
+mergeDuplicates :: App [Int64]
+mergeDuplicates = do
+  kept <- runDb Papers.mergeDuplicates
+  unless (null kept) $ logInfo ("Merged " <> number (length kept) <> " papers into their arXiv versions")
+  pure kept
+
+-- Papers OpenAlex found are asked about again after a week, unknown ones after a day.
+openAlexPending :: App ()
+openAlexPending =
+  traced "openalex_pending" $
+    inBatches "OpenAlex lookup" Papers.countDueForOpenAlex Papers.dueForOpenAlex OpenAlex.batchLimit $ \rows -> do
+      client <- asks envOpenAlex
+      let asked = [(row.paperId, request, keys) | (_, row) <- rows, Just (request, keys) <- [OpenAlex.refsFor row.ids row.doi]]
+      works <- liftIO (OpenAlex.fetchWorks client [request | (_, request, _) <- asked])
+      hIndexes <- Map.fromList <$> liftIO (OpenAlex.fetchHIndexes client [a | w <- works, Just a <- w.authorIds])
+      let byRef = Map.fromList [(ref, w) | w <- works, ref <- w.refs]
+          found = [(paperId, w) | (paperId, _, keys) <- asked, w : _ <- [mapMaybe (`Map.lookup` byRef) keys]]
+          refsOf prefix = [(w.workId, value) | w <- works, ref <- w.refs, Just value <- [Text.stripPrefix prefix ref]]
+      runDb (Papers.saveOpenAlex [(paperId, w.workId, w.citationCount, w.venue, map (>>= (`Map.lookup` hIndexes)) w.authorIds) | (paperId, w) <- found])
+      runDb (Papers.markOpenAlexLookedUp (map fst rows))
+      linked <- runDb (Papers.linkOpenAlex (refsOf "arxiv:") (refsOf "doi:") (refsOf "acl:"))
+      merged <- mergeDuplicates
+      runDb (Papers.refreshDerived (nub (map fst found <> linked <> merged)))
+      pure (length found)
 
 -- Older papers are included because their citations can still rise; each paper is due
 -- once a day, which at full size is a few hundred batch requests per day.
 refreshCitations :: App ()
 refreshCitations = traced "refresh_citations" $
-  inBatches "Citation refresh" Papers.countDueForRefresh Papers.dueForRefresh $ \papers -> do
+  inBatches "Citation refresh" Papers.countDueForRefresh Papers.dueForRefresh SemanticScholar.batchLimit $ \rows -> do
+    let papers = [(paperId, ref) | (paperId, ids) <- rows, Just ref <- [semanticScholarRef ids]]
     semanticScholar <- asks envSemanticScholar
     results <- liftIO (SemanticScholar.fetchCitations semanticScholar (map snd papers))
     runDb (Papers.saveCitations (zip (map fst papers) results))
+    runDb (Papers.refreshDerived (map fst papers))
     pure (length (catMaybes results))
 
 -- Pages through papers by id, so ones that stay pending can't block those after them.
 -- The total is counted up front to report progress and the time left.
-inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, PaperIds)]) -> ([(Int64, Text)] -> App Int) -> App ()
-inBatches label countDue page process = do
+inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, a)]) -> Int -> ([(Int64, a)] -> App Int) -> App ()
+inBatches label countDue page size process = do
   total <- runDb countDue
   started <- liftIO getMonotonicTime
   let go after done found = do
-        batch <- runDb (page after (fromIntegral SemanticScholar.batchLimit))
+        batch <- runDb (page after (fromIntegral size))
         unless (null batch) $ do
-          hits <- process [(paperId, ref) | (paperId, ids) <- batch, Just ref <- [semanticScholarRef ids]]
+          hits <- process batch
           let done' = done + length batch
               found' = found + hits
           elapsed <- liftIO (subtract started <$> getMonotonicTime)

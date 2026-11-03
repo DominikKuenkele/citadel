@@ -40,7 +40,13 @@ whatever is due and run continuously:
 | Venue harvest | hourly, each venue daily | harvests the venues included in Settings from Semantic Scholar's venue search, all years once and then from last year on |
 | Embedding | continuously | embeds papers from title and abstract with SPECTER2 (`services/embedder`, at a pinned model revision), newest first, so new papers rank by topic as soon as they arrive |
 | Semantic Scholar lookup | continuously | fetches citations, venue and author h-indexes, and merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers it doesn't know yet are asked about again a day later |
-| Citation refresh | continuously, each paper daily | refreshes citation counts and venues |
+| OpenAlex lookup | continuously | fetches citations, venue and author h-indexes by DOI (arXiv papers by their arXiv DOI), and merges papers OpenAlex files as one work; found papers are asked about again after a week, unknown ones after a day |
+| Citation refresh | continuously, each paper daily | refreshes Semantic Scholar's citation counts and venues |
+
+Semantic Scholar and OpenAlex each keep their own values; ranking uses the higher citation count,
+per author position the higher h-index (both sources sometimes split one person into several
+profiles), and as venue the Anthology's, then Semantic Scholar's, then OpenAlex's
+(`Citadel.Domain.Paper.derive`).
 
 The Status page shows when each worker last completed or failed, and how far embedding and
 enrichment have got.
@@ -62,11 +68,13 @@ db:reset` drops and recreates it, after which `task up` imports a small set agai
 
 ## Configuration
 
-`task` reads variables from `.env` (not in git), which needs at least the Semantic Scholar key.
+`task` reads variables from `.env` (not in git), which needs at least the Semantic Scholar and
+OpenAlex keys.
 
 | Variable                      | Default                                             |
 |-------------------------------|-----------------------------------------------------|
 | `S2_API_KEY`                  | required                                            |
+| `OA_API_KEY`                  | required (free OpenAlex key; lists of 100 papers stay within its free daily credit) |
 | `DATABASE_URL`                | `postgres://citadel:citadel@localhost:5432/citadel` |
 | `PORT`                        | `8080`                                              |
 | `DEV_USER`                    | unset (`task up` sets `dev`)                        |

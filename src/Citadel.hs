@@ -5,6 +5,7 @@ import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
 import Citadel.Pipeline.Ingest (backfill, runWorkers)
 import Citadel.Sources.Http (Endpoint (..))
+import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, withTelemetry)
 import Citadel.Web.Server (application)
@@ -51,6 +52,7 @@ withEnv action = do
             envAnthology = Endpoint http "https://aclanthology.org",
             envEmbedder = Endpoint http config.embedderUrl,
             envSemanticScholar = semanticScholar,
+            envOpenAlex = OpenAlex.newClient http "https://api.openalex.org" config.oaApiKey,
             envDevUser = config.devUser,
             envImportLimit = config.importLimit
           }

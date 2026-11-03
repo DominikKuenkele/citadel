@@ -18,7 +18,7 @@ a transparent score, plus a per-user library and topics defined by seed papers. 
 ```
 Citadel.Web.*       routes, handlers, HTML pages — no business logic
 Citadel.Pipeline.*  use cases orchestrating sources, domain and db
-Citadel.Sources.*   external API clients (arXiv, ACL Anthology, Semantic Scholar)
+Citadel.Sources.*   external API clients (arXiv, ACL Anthology, Semantic Scholar, OpenAlex)
 Citadel.Db.*        hasql-th statements, one module per table/aggregate
 Citadel.Domain.*    pure types and rules, no IO
 Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO

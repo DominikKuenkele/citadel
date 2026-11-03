@@ -2,6 +2,8 @@
 
 module Citadel.Db.Papers
   ( Stats (..),
+    Progress (..),
+    Readiness (..),
     stats,
     insertPapers,
     insertAnthologyPapers,
@@ -16,6 +18,13 @@ module Citadel.Db.Papers
     countDueForLookup,
     dueForLookup,
     markLookedUp,
+    refreshDerived,
+    OpenAlexRow (..),
+    countDueForOpenAlex,
+    dueForOpenAlex,
+    markOpenAlexLookedUp,
+    saveOpenAlex,
+    linkOpenAlex,
     saveEnrichments,
     countDueForRefresh,
     dueForRefresh,
@@ -27,7 +36,7 @@ where
 
 import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Enrichment (..), PaperIds (..), PaperRef (..), StoredPaper (..), VenuePaper (..), semanticScholarRef, weightedHIndex)
+import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive, semanticScholarRef)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Citadel.Domain.User (UserId (..))
@@ -42,7 +51,9 @@ import Data.Vector (Vector)
 import Data.Vector qualified as Vector
 import Hasql.Session (Session)
 import Hasql.Session qualified as Session
-import Hasql.TH (maybeStatement, resultlessStatement, rowsAffectedStatement, singletonStatement, vectorStatement)
+import Hasql.TH (maybeStatement, resultlessStatement, singletonStatement, vectorStatement)
+import Hasql.Transaction qualified as Transaction
+import Hasql.Transaction.Sessions qualified as Transaction
 
 data Stats = Stats
   { papers :: Int64,
@@ -51,17 +62,36 @@ data Stats = Stats
     fromVenuesOnly :: Int64,
     latestArxiv :: Maybe Day,
     latestAnthology :: Maybe Day,
-    -- Vectors of the embedder's current model; all vectors when it is unknown.
-    embedded :: Int64,
-    enriched :: Int64,
-    pendingEnrichment :: Int64,
-    askedRecently :: Int64,
-    citationsDue :: Int64
+    readiness :: Readiness,
+    embedding :: Progress,
+    semanticScholar :: Progress,
+    openAlex :: Progress,
+    citations :: Progress
   }
 
+-- Where every paper stands in one process; the counts add up to all papers. A process
+-- uses only the states that apply to it, e.g. embedding retries nothing later.
+data Progress = Progress
+  { done :: Int64,
+    retryLater :: Int64,
+    due :: Int64,
+    notApplicable :: Int64
+  }
+
+-- What ranking can use of every paper: the embedding for its topic fit, and data from
+-- either source for its citations and author reputation. The counts add up to all papers.
+data Readiness = Readiness
+  { ready :: Int64,
+    embeddedOnly :: Int64,
+    knownOnly :: Int64,
+    neither :: Int64
+  }
+
+-- An embedding counts as done only if it came from the embedder's current model; without
+-- it known, any embedding does.
 stats :: Maybe Text -> Session Stats
 stats currentModel = do
-  (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, embedded, enriched, pendingEnrichment, askedRecently, citationsDue) <-
+  (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, embedded, s2Found, s2Later, oaFound, oaLater, oaImpossible, refreshed, s2Unknown, ready, embeddedOnly, knownOnly) <-
     Session.statement
       currentModel
       [singletonStatement|
@@ -73,12 +103,37 @@ stats currentModel = do
                max(published_on) filter (where acl_id is not null) :: date?,
                count(*) filter (where embedding is not null and ($1 :: text? is null or embedding_model = $1 :: text?)) :: int8,
                count(enriched_at) :: int8,
-               count(*) filter (where enriched_at is null) :: int8,
                count(*) filter (where enriched_at is null and looked_up_at > now() - interval '1 day') :: int8,
-               count(*) filter (where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day') :: int8
-        from papers
+               count(oa_work_id) :: int8,
+               count(*) filter (where oa_work_id is null and (arxiv_id is not null or doi is not null) and oa_looked_up_at > now() - interval '1 day') :: int8,
+               count(*) filter (where oa_work_id is null and arxiv_id is null and doi is null) :: int8,
+               count(*) filter (where enriched_at is not null and coalesce(refreshed_at, enriched_at) >= now() - interval '1 day') :: int8,
+               count(*) filter (where enriched_at is null) :: int8,
+               count(*) filter (where current_embedding and known) :: int8,
+               count(*) filter (where current_embedding and not known) :: int8,
+               count(*) filter (where not current_embedding and known) :: int8
+        from (
+          select *,
+                 (embedding is not null and ($1 :: text? is null or embedding_model = $1 :: text?)) as current_embedding,
+                 (enriched_at is not null or oa_work_id is not null) as known
+          from papers
+        ) as papers
       |]
-  pure Stats {papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, embedded, enriched, pendingEnrichment, askedRecently, citationsDue}
+  let progress done retryLater notApplicable = Progress {done, retryLater, notApplicable, due = papers - done - retryLater - notApplicable}
+  pure
+    Stats
+      { papers,
+        fromArxiv,
+        fromAnthology,
+        fromVenuesOnly,
+        latestArxiv,
+        latestAnthology,
+        readiness = Readiness {ready, embeddedOnly, knownOnly, neither = papers - ready - embeddedOnly - knownOnly},
+        embedding = progress embedded 0 0,
+        semanticScholar = progress s2Found s2Later 0,
+        openAlex = progress oaFound oaLater oaImpossible,
+        citations = progress refreshed 0 s2Unknown
+      }
 
 -- One statement per batch keeps a full backfill at a few hundred round trips.
 -- Author lists travel as one string per paper because arrays of arrays can't be unnested.
@@ -114,32 +169,36 @@ authorSeparator = Text.singleton '\x1f'
 
 -- Corrections in the dump update the stored paper. One merged into its arXiv version
 -- only takes the Anthology venue, keeping the preprint's title, abstract and date.
-insertAnthologyPapers :: [AnthologyPaper] -> Session Int64
+-- The ids of new and changed papers, and whether each is new.
+insertAnthologyPapers :: [AnthologyPaper] -> Session [(Int64, Bool)]
 insertAnthologyPapers batch =
-  Session.statement
-    ( Vector.fromList (map (aclIdText . (.aclId)) batch),
-      Vector.fromList (map (.title) batch),
-      Vector.fromList (map (fromMaybe "" . (.abstract)) batch),
-      Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
-      Vector.fromList (map (.venue) batch),
-      Vector.fromList (map (.publishedOn) batch),
-      Vector.fromList (map (precisionText . (.precision)) batch)
-    )
-    [singletonStatement|
-      with upserted as (
-        insert into papers (acl_id, title, abstract, authors, venue, published_on, date_precision)
-        select distinct on (acl_id) acl_id, title, abstract, string_to_array(authors, chr(31)), venue, published_on, date_precision
-        from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[], $7 :: text[])
-          as batch (acl_id, title, abstract, authors, venue, published_on, date_precision)
+  toList
+    <$> Session.statement
+      ( Vector.fromList (map (aclIdText . (.aclId)) batch),
+        Vector.fromList (map (.doi) batch),
+        Vector.fromList (map (.title) batch),
+        Vector.fromList (map (fromMaybe "" . (.abstract)) batch),
+        Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
+        Vector.fromList (map (.venue) batch),
+        Vector.fromList (map (.publishedOn) batch),
+        Vector.fromList (map (precisionText . (.precision)) batch)
+      )
+      [vectorStatement|
+        insert into papers (acl_id, doi, title, abstract, authors, venue, published_on, date_precision)
+        select distinct on (acl_id) acl_id, doi, title, abstract, string_to_array(authors, chr(31)), venue, published_on, date_precision
+        from unnest($1 :: text[], $2 :: text?[], $3 :: text[], $4 :: text[], $5 :: text[], $6 :: text?[], $7 :: date[], $8 :: text[])
+          as batch (acl_id, doi, title, abstract, authors, venue, published_on, date_precision)
         on conflict (acl_id) do update
-          set title = case when papers.arxiv_id is null then excluded.title else papers.title end,
+          set doi = coalesce(excluded.doi, papers.doi),
+              title = case when papers.arxiv_id is null then excluded.title else papers.title end,
               abstract = case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
               authors = case when papers.arxiv_id is null then excluded.authors else papers.authors end,
               published_on = case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
               date_precision = case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end,
               venue = excluded.venue
-          where (papers.venue, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
+          where (papers.doi, papers.venue, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
             is distinct from (
+              coalesce(excluded.doi, papers.doi),
               excluded.venue,
               case when papers.arxiv_id is null then excluded.title else papers.title end,
               case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
@@ -147,54 +206,65 @@ insertAnthologyPapers batch =
               case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
               case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end
             )
-        returning xmax = 0 as inserted
-      )
-      select count(*) filter (where inserted) :: int8 from upserted
+        returning id :: int8, (xmax = 0) :: bool
     |]
 
 -- Matched against everything stored: a paper is new only if neither its corpus id nor
--- its arXiv or Anthology id is known, so venue papers never duplicate imported ones.
-insertVenuePapers :: [VenuePaper] -> Session Int64
+-- its arXiv or Anthology id nor its DOI is known, so venue papers never duplicate imported
+-- ones. Returns the ids of the new papers.
+insertVenuePapers :: [VenuePaper] -> Session [Int64]
 insertVenuePapers batch =
-  Session.statement
-    ( Vector.fromList (map (.corpusId) batch),
-      Vector.fromList (map (fmap arxivIdText . (.arxivId)) batch),
-      Vector.fromList (map (fmap aclIdText . (.aclId)) batch),
-      Vector.fromList (map (.title) batch),
-      Vector.fromList (map (fromMaybe "" . (.abstract)) batch),
-      Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
-      Vector.fromList (map (.venue) batch),
-      Vector.fromList (map (.publishedOn) batch),
-      Vector.fromList (map (precisionText . (.precision)) batch)
-    )
-    [rowsAffectedStatement|
-      insert into papers (s2_corpus_id, arxiv_id, acl_id, title, abstract, authors, venue, s2_venue, published_on, date_precision)
-      select corpus_id, arxiv_id, acl_id, title, abstract, string_to_array(authors, chr(31)), venue, venue, published_on, date_precision
-      from unnest($1 :: int8[], $2 :: text?[], $3 :: text?[], $4 :: text[], $5 :: text[], $6 :: text[], $7 :: text[], $8 :: date[], $9 :: text[])
-        as batch (corpus_id, arxiv_id, acl_id, title, abstract, authors, venue, published_on, date_precision)
+  toList
+    <$> Session.statement
+      ( Vector.fromList (map (.corpusId) batch),
+        Vector.fromList (map (fmap arxivIdText . (.arxivId)) batch),
+        Vector.fromList (map (fmap aclIdText . (.aclId)) batch),
+        Vector.fromList (map (.doi) batch),
+        Vector.fromList (map (.title) batch),
+        Vector.fromList (map (fromMaybe "" . (.abstract)) batch),
+        Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
+        Vector.fromList (map (.venue) batch),
+        Vector.fromList (map (.publishedOn) batch),
+        Vector.fromList (map (precisionText . (.precision)) batch)
+      )
+      [vectorStatement|
+      insert into papers (s2_corpus_id, arxiv_id, acl_id, doi, title, abstract, authors, venue, s2_venue, published_on, date_precision)
+      select corpus_id, arxiv_id, acl_id, doi, title, abstract, string_to_array(authors, chr(31)), venue, venue, published_on, date_precision
+      from unnest($1 :: int8[], $2 :: text?[], $3 :: text?[], $4 :: text?[], $5 :: text[], $6 :: text[], $7 :: text[], $8 :: text[], $9 :: date[], $10 :: text[])
+        as batch (corpus_id, arxiv_id, acl_id, doi, title, abstract, authors, venue, published_on, date_precision)
       where not exists (
         select 1 from papers p
-        where p.s2_corpus_id = batch.corpus_id or p.arxiv_id = batch.arxiv_id or p.acl_id = batch.acl_id
+        where p.s2_corpus_id = batch.corpus_id or p.arxiv_id = batch.arxiv_id or p.acl_id = batch.acl_id or p.doi = batch.doi
       )
       on conflict do nothing
+      returning id :: int8
     |]
 
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
 -- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
 -- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
 -- but takes over the Anthology id and venue; seeds and library entries move along.
--- One statement, so the move and the delete happen together.
-mergeDuplicates :: Session Int64
+-- One statement, so the move and the delete happen together. Pairs are matched by two
+-- joins rather than one on either id, since an OR keeps Postgres from hash joining.
+mergeDuplicates :: Session [Int64]
 mergeDuplicates =
-  Session.statement
-    ()
-    [rowsAffectedStatement|
-      with pairs as (
-        select distinct on (dup.id) dup.id as dup_id, keep.id as keep_id, dup.acl_id, dup.venue
-        from papers dup
-        join papers keep on keep.s2_corpus_id = dup.s2_corpus_id and keep.arxiv_id is not null
-        where dup.arxiv_id is null and dup.s2_corpus_id is not null
-        order by dup.id, keep.id
+  toList
+    <$> Session.statement
+      ()
+      [vectorStatement|
+      with matches as (
+        select dup.id as dup_id, keep.id as keep_id
+        from papers dup join papers keep on keep.s2_corpus_id = dup.s2_corpus_id and keep.arxiv_id is not null
+        where dup.arxiv_id is null
+        union all
+        select dup.id, keep.id
+        from papers dup join papers keep on keep.oa_work_id = dup.oa_work_id and keep.arxiv_id is not null
+        where dup.arxiv_id is null
+      ),
+      pairs as (
+        select distinct on (matches.dup_id) matches.dup_id, matches.keep_id, dup.acl_id, dup.doi, dup.venue
+        from matches join papers dup on dup.id = matches.dup_id
+        order by matches.dup_id, matches.keep_id
       ),
       moved_seeds as (
         insert into topic_seeds (topic_id, paper_id, polarity, created_at)
@@ -214,13 +284,15 @@ mergeDuplicates =
       ),
       removed as (
         delete from papers using pairs where papers.id = pairs.dup_id
-        returning pairs.keep_id, pairs.acl_id, pairs.venue
+        returning pairs.keep_id, pairs.acl_id, pairs.doi, pairs.venue
       )
       update papers
       set acl_id = coalesce(papers.acl_id, removed.acl_id),
+          doi = coalesce(papers.doi, removed.doi),
           venue = coalesce(removed.venue, papers.venue)
       from removed
       where papers.id = removed.keep_id
+      returning papers.id :: int8
     |]
 
 precisionText :: DatePrecision -> Text
@@ -313,6 +385,119 @@ dueForLookup after limit = do
       |]
   pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
 
+-- Recomputes the values ranking uses from what both sources report, after either changed.
+-- The rows stay locked while the derived values are computed, so two sources saving the
+-- same papers at once can't overwrite each other's update; locking in id order keeps two
+-- refreshes from deadlocking.
+refreshDerived :: [Int64] -> Session ()
+refreshDerived [] = pure ()
+refreshDerived ids = Transaction.transaction Transaction.ReadCommitted Transaction.Write $ do
+  rows <-
+    Transaction.statement
+      (Vector.fromList ids)
+      [vectorStatement|
+        select id :: int8, acl_id :: text?,
+               s2_citation_count :: int4?, s2_author_h_indexes :: int4?[]?, s2_venue :: text?,
+               oa_citation_count :: int4?, oa_author_h_indexes :: int4?[]?, oa_venue :: text?
+        from papers where id = any ($1 :: int8[]) order by id for update
+      |]
+  let derived =
+        [ (paperId, derive (aclId >>= parseAclId) (Reported s2Citations (hIndexList s2HIndexes) s2Venue) (Reported oaCitations (hIndexList oaHIndexes) oaVenue))
+        | (paperId, aclId, s2Citations, s2HIndexes, s2Venue, oaCitations, oaHIndexes, oaVenue) <- toList rows
+        ]
+  Transaction.statement
+    ( Vector.fromList (map fst derived),
+      Vector.fromList (map ((.citationCount) . snd) derived),
+      Vector.fromList (map (fmap intArrayLiteral . (.authorHIndexes) . snd) derived),
+      Vector.fromList (map ((.authorReputation) . snd) derived),
+      Vector.fromList (map ((.venueKey) . snd) derived)
+    )
+    [resultlessStatement|
+      update papers
+      set citation_count = d.citation_count,
+          author_h_indexes = d.author_h_indexes :: int4[],
+          author_reputation = d.author_reputation,
+          venue_key = d.venue_key
+      from unnest($1 :: int8[], $2 :: int4?[], $3 :: text?[], $4 :: float8?[], $5 :: text?[])
+        as d (id, citation_count, author_h_indexes, author_reputation, venue_key)
+      where papers.id = d.id
+    |]
+
+hIndexList :: Maybe (Vector (Maybe Int32)) -> Maybe [Maybe Int32]
+hIndexList = fmap toList
+
+-- A paper as OpenAlex is asked about it.
+data OpenAlexRow = OpenAlexRow
+  { paperId :: Int64,
+    ids :: PaperIds,
+    doi :: Maybe Text
+  }
+
+-- Papers OpenAlex found are asked about again after a week for their citations, ones it
+-- didn't after a day; papers with neither an arXiv id nor a DOI can't be looked up.
+countDueForOpenAlex :: Session Int64
+countDueForOpenAlex =
+  Session.statement
+    ()
+    [singletonStatement|
+      select count(*) :: int8 from papers
+      where (arxiv_id is not null or doi is not null)
+        and (oa_looked_up_at is null
+             or oa_looked_up_at < now() - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
+    |]
+
+dueForOpenAlex :: Int64 -> Int32 -> Session [(Int64, OpenAlexRow)]
+dueForOpenAlex after limit = do
+  rows <-
+    Session.statement
+      (after, limit)
+      [vectorStatement|
+        select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, doi :: text? from papers
+        where (arxiv_id is not null or doi is not null)
+          and (oa_looked_up_at is null
+               or oa_looked_up_at < now() - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
+          and id > $1 :: int8
+        order by id limit $2 :: int4
+      |]
+  pure [(paperId, OpenAlexRow {paperId, ids = paperIds arxivId aclId corpusId, doi}) | (paperId, arxivId, aclId, corpusId, doi) <- toList rows]
+
+markOpenAlexLookedUp :: [Int64] -> Session ()
+markOpenAlexLookedUp ids =
+  Session.statement
+    (Vector.fromList ids)
+    [resultlessStatement| update papers set oa_looked_up_at = now() where id = any ($1 :: int8[]) |]
+
+-- Per paper: its OpenAlex work, citation count, venue and author h-indexes.
+saveOpenAlex :: [(Int64, Text, Int32, Maybe Text, [Maybe Int32])] -> Session ()
+saveOpenAlex batch =
+  Session.statement
+    ( Vector.fromList [i | (i, _, _, _, _) <- batch],
+      Vector.fromList [w | (_, w, _, _, _) <- batch],
+      Vector.fromList [c | (_, _, c, _, _) <- batch],
+      Vector.fromList [v | (_, _, _, v, _) <- batch],
+      Vector.fromList [intArrayLiteral h | (_, _, _, _, h) <- batch]
+    )
+    [resultlessStatement|
+      update papers
+      set oa_work_id = batch.work_id, oa_citation_count = batch.citation_count, oa_venue = batch.venue,
+          oa_author_h_indexes = batch.h_indexes :: int4[]
+      from unnest($1 :: int8[], $2 :: text[], $3 :: int4[], $4 :: text?[], $5 :: text[])
+        as batch (id, work_id, citation_count, venue, h_indexes)
+      where papers.id = batch.id
+    |]
+
+-- OpenAlex files a preprint and its published version as one work, so every stored paper
+-- the work's locations point to gets its id, and the merge folds them together. Returns the
+-- papers that got one.
+linkOpenAlex :: [(Text, Text)] -> [(Text, Text)] -> [(Text, Text)] -> Session [Int64]
+linkOpenAlex arxivIds dois aclIds = do
+  byArxiv <- link arxivIds [vectorStatement| update papers set oa_work_id = k.work_id from unnest($1 :: text[], $2 :: text[]) as k (work_id, value) where papers.arxiv_id = k.value and papers.oa_work_id is null returning papers.id :: int8 |]
+  byDoi <- link dois [vectorStatement| update papers set oa_work_id = k.work_id from unnest($1 :: text[], $2 :: text[]) as k (work_id, value) where papers.doi = k.value and papers.oa_work_id is null returning papers.id :: int8 |]
+  byAcl <- link aclIds [vectorStatement| update papers set oa_work_id = k.work_id from unnest($1 :: text[], $2 :: text[]) as k (work_id, value) where papers.acl_id = k.value and papers.oa_work_id is null returning papers.id :: int8 |]
+  pure (byArxiv <> byDoi <> byAcl)
+  where
+    link pairs statement = toList <$> Session.statement (Vector.fromList (map fst pairs), Vector.fromList (map snd pairs)) statement
+
 markLookedUp :: [Int64] -> Session ()
 markLookedUp ids =
   Session.statement
@@ -329,13 +514,12 @@ saveEnrichments batch =
       Vector.fromList (map ((.venue) . snd) batch),
       Vector.fromList (map ((.citationCount) . snd) batch),
       Vector.fromList (map (intArrayLiteral . (.authorHIndexes) . snd) batch),
-      Vector.fromList (map (weightedHIndex . (.authorHIndexes) . snd) batch),
       Vector.fromList (map (fmap aclIdText . (.aclId) . snd) batch)
     )
     [resultlessStatement|
       with batch as (
-        select * from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: int4[], $5 :: text[], $6 :: float8[], $7 :: text?[])
-          as batch (id, corpus_id, venue, citation_count, author_h_indexes, author_reputation, acl_id)
+        select * from unnest($1 :: int8[], $2 :: int8[], $3 :: text?[], $4 :: int4[], $5 :: text[], $6 :: text?[])
+          as batch (id, corpus_id, venue, citation_count, author_h_indexes, acl_id)
       ),
       linked as (
         update papers set s2_corpus_id = batch.corpus_id
@@ -347,9 +531,8 @@ saveEnrichments batch =
       set s2_corpus_id = batch.corpus_id,
           venue = coalesce(papers.venue, batch.venue),
           s2_venue = batch.venue,
-          citation_count = batch.citation_count,
-          author_h_indexes = batch.author_h_indexes :: int4[],
-          author_reputation = batch.author_reputation,
+          s2_citation_count = batch.citation_count,
+          s2_author_h_indexes = batch.author_h_indexes :: int4[],
           enriched_at = now()
       from batch
       where papers.id = batch.id
@@ -386,19 +569,17 @@ saveCitations batch =
     ( Vector.fromList (map fst batch),
       Vector.fromList (map (fmap (.citationCount) . snd) batch),
       Vector.fromList (map ((>>= (.venue)) . snd) batch),
-      Vector.fromList (map (fmap (intArrayLiteral . (.authorHIndexes)) . snd) batch),
-      Vector.fromList (map (fmap (weightedHIndex . (.authorHIndexes)) . snd) batch)
+      Vector.fromList (map (fmap (intArrayLiteral . (.authorHIndexes)) . snd) batch)
     )
     [resultlessStatement|
       update papers
-      set citation_count = coalesce(batch.citation_count, papers.citation_count),
+      set s2_citation_count = coalesce(batch.citation_count, papers.s2_citation_count),
           venue = coalesce(papers.venue, batch.venue),
           s2_venue = coalesce(batch.venue, papers.s2_venue),
-          author_h_indexes = coalesce(batch.author_h_indexes :: int4[], papers.author_h_indexes),
-          author_reputation = coalesce(batch.author_reputation, papers.author_reputation),
+          s2_author_h_indexes = coalesce(batch.author_h_indexes :: int4[], papers.s2_author_h_indexes),
           refreshed_at = now()
-      from unnest($1 :: int8[], $2 :: int4?[], $3 :: text?[], $4 :: text?[], $5 :: float8?[])
-        as batch (id, citation_count, venue, author_h_indexes, author_reputation)
+      from unnest($1 :: int8[], $2 :: int4?[], $3 :: text?[], $4 :: text?[])
+        as batch (id, citation_count, venue, author_h_indexes)
       where papers.id = batch.id
     |]
 
