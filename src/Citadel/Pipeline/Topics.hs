@@ -62,8 +62,8 @@ prepareSeed paperId = traced "prepare_seed" $ do
   attempt "Embedding" $ do
     model <- asks envEmbedder >>= liftIO . Embedder.currentModel
     runDb (Papers.unembeddedPaper model paperId) >>= traverse_ (embedBatch . pure)
-  ref <- runDb (Papers.unenrichedRef paperId)
-  for_ ref $ \r -> attempt "Enriching" (void (enrichBatch [(paperId, r)]))
+  unenriched <- runDb (Papers.unenrichedPaper paperId)
+  for_ unenriched $ \paper -> attempt "Enriching" (void (enrichBatch [paper]))
   where
     attempt what action =
       tryAny action >>= either (\err -> logError (what <> " seed " <> Text.pack (show paperId) <> " failed: " <> Text.pack (displayException err))) pure

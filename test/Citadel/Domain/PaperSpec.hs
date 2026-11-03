@@ -22,15 +22,15 @@ spec = do
       map parsePaperRef ["", "attention is all you need", "https://example.org/paper/1"] `shouldBe` [Nothing, Nothing, Nothing]
 
   describe "semanticScholarRef"
-    $ it "prefers the arXiv id, then the Anthology id, then the corpus id"
+    $ it "prefers the corpus id once known, then the arXiv id, then the Anthology id"
     $ map
       semanticScholarRef
-      [ PaperIds {arxivId = parseArxivId "2605.19196", aclId = parseAclId "2024.acl-long.1", corpusId = Just 1},
-        PaperIds {arxivId = Nothing, aclId = parseAclId "2024.acl-long.1", corpusId = Just 1},
-        PaperIds {arxivId = Nothing, aclId = Nothing, corpusId = Just 288654441},
+      [ PaperIds {arxivId = parseArxivId "2605.19196", aclId = parseAclId "2024.acl-long.1", corpusId = Just 288654441},
+        PaperIds {arxivId = parseArxivId "2605.19196", aclId = parseAclId "2024.acl-long.1", corpusId = Nothing},
+        PaperIds {arxivId = Nothing, aclId = parseAclId "2024.acl-long.1", corpusId = Nothing},
         PaperIds {arxivId = Nothing, aclId = Nothing, corpusId = Nothing}
       ]
-      `shouldBe` [Just "ARXIV:2605.19196", Just "ACL:2024.acl-long.1", Just "CorpusId:288654441", Nothing]
+      `shouldBe` [Just "CorpusId:288654441", Just "ARXIV:2605.19196", Just "ACL:2024.acl-long.1", Nothing]
 
   describe "derive" $ do
     let reported citations hIndexes = Reported {citations, hIndexes, venueName = Nothing}

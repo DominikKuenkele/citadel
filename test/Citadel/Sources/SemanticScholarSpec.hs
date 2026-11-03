@@ -19,6 +19,10 @@ spec = do
                      Nothing
                    ]
 
+    it "matches an answer to a paper asked for by DOI, whatever the DOI's case" $ do
+      results <- either (fail . show) pure . parseEnrichments ["DOI:10.48550/arxiv.2605.19196"] =<< batchFixture
+      map (fmap (.corpusId)) results `shouldBe` [Just 288654441]
+
     it "matches answers to their papers when S2 leaves one out" $ do
       results <- either (fail . show) pure . parseEnrichments ["ARXIV:2605.19220", "ARXIV:2605.00002", "ACL:2026.acl-long.12", "ARXIV:2605.00001"] =<< batchFixture
       map (fmap (.corpusId)) results `shouldBe` [Just 288656271, Nothing, Just 288654441, Nothing]

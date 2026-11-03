@@ -39,7 +39,7 @@ whatever is due and run continuously:
 | Anthology | hourly check, at most daily import | imports the ACL Anthology's full dump when its ETag changed |
 | Venue harvest | hourly, each venue daily | harvests the venues included in Settings from Semantic Scholar's venue search, all years once and then from last year on |
 | Embedding | continuously | embeds papers from title and abstract with SPECTER2 (`services/embedder`, at a pinned model revision), newest first, so new papers rank by topic as soon as they arrive |
-| Semantic Scholar lookup | continuously | fetches citations, venue and author h-indexes, and merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers it doesn't know yet are asked about again a day later |
+| Semantic Scholar lookup | continuously | fetches citations, venue and author h-indexes (asking by DOI for papers it doesn't know by their arXiv or Anthology id), and merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers it doesn't know yet are asked about again a day later |
 | OpenAlex lookup | continuously | fetches citations, venue and author h-indexes by DOI (arXiv papers by their arXiv DOI), and merges papers OpenAlex files as one work; found papers are asked about again after a week, unknown ones after a day |
 | Citation refresh | continuously, each paper daily | refreshes Semantic Scholar's citation counts and venues |
 

@@ -10,7 +10,7 @@ module Citadel.Db.Papers
     insertVenuePapers,
     mergeDuplicates,
     findPaper,
-    unenrichedRef,
+    unenrichedPaper,
     countUnembedded,
     unembedded,
     unembeddedPaper,
@@ -36,7 +36,7 @@ where
 
 import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive, semanticScholarRef)
+import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
 import Citadel.Domain.User (UserId (..))
@@ -313,13 +313,14 @@ findPaper = \case
   ByAcl aclId -> Session.statement (aclIdText aclId) [maybeStatement| select id :: int8 from papers where acl_id = $1 :: text |]
 
 -- How to look a paper up on Semantic Scholar, if it isn't enriched yet.
-unenrichedRef :: Int64 -> Session (Maybe Text)
-unenrichedRef paperId = do
+-- A paper as Semantic Scholar is asked about it, if it isn't enriched yet.
+unenrichedPaper :: Int64 -> Session (Maybe (Int64, PaperIds, Maybe Text))
+unenrichedPaper paperId = do
   row <-
     Session.statement
       paperId
-      [maybeStatement| select arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers where id = $1 :: int8 and enriched_at is null |]
-  pure (row >>= \(arxivId, aclId, corpusId) -> semanticScholarRef (paperIds arxivId aclId corpusId))
+      [maybeStatement| select arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, doi :: text? from papers where id = $1 :: int8 and enriched_at is null |]
+  pure ((\(arxivId, aclId, corpusId, doi) -> (paperId, paperIds arxivId aclId corpusId, doi)) <$> row)
 
 -- A paper whose vector came from another model than the given one counts as unembedded,
 -- so a model change re-embeds everything instead of mixing old and new vectors.
@@ -372,18 +373,18 @@ countDueForLookup =
       where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
     |]
 
-dueForLookup :: Int64 -> Int32 -> Session [(Int64, PaperIds)]
+dueForLookup :: Int64 -> Int32 -> Session [(Int64, (PaperIds, Maybe Text))]
 dueForLookup after limit = do
   rows <-
     Session.statement
       (after, limit)
       [vectorStatement|
-        select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers
+        select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, doi :: text? from papers
         where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
           and id > $1 :: int8
         order by id limit $2 :: int4
       |]
-  pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
+  pure [(paperId, (paperIds arxivId aclId corpusId, doi)) | (paperId, arxivId, aclId, corpusId, doi) <- toList rows]
 
 -- Recomputes the values ranking uses from what both sources report, after either changed.
 -- The rows stay locked while the derived values are computed, so two sources saving the

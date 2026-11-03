@@ -186,10 +186,13 @@ answeredRefs = withObject "paper" $ \paper -> do
   corpusId <- ids .: "CorpusId"
   arxivId <- (>>= parseArxivId) <$> ids .:? "ArXiv"
   aclId <- (>>= parseAclId) <$> ids .:? "ACL"
+  doi <- ids .:? "DOI"
   pure $
     ("CorpusId:" <> Text.pack (show (corpusId :: Int64)))
       : ["ARXIV:" <> arxivIdText a | Just a <- [arxivId]]
         <> ["ACL:" <> aclIdText a | Just a <- [aclId]]
+        -- DOIs are case-insensitive, and S2 writes arXiv's as 10.48550/arXiv.….
+        <> ["DOI:" <> Text.toLower d | Just d <- [doi]]
 
 enrichment :: Value -> Parser Enrichment
 enrichment = withObject "paper" $ \paper -> do

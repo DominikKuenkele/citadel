@@ -26,6 +26,8 @@ spec = around withCitadel $ describe "the hourly run" $ do
     paper "2610.37068" "s2_corpus_id || ' ' || citation_count" `shouldReturn` "1001 5"
     queryText c "select s2_corpus_id::text from papers where acl_id = '2026.wslp-1.1'" `shouldReturn` "1003"
     queryText c "select count(*)::text from papers where acl_id = '2024.stil-1.1' and enriched_at is null" `shouldReturn` "1"
+    -- S2 doesn't know it by its Anthology id, but by its DOI.
+    queryText c "select s2_corpus_id::text from papers where acl_id = '2026.surgellm-1.17'" `shouldReturn` "1005"
 
     -- One row for the preprint and its Anthology version, rated by the Anthology venue.
     queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
@@ -150,9 +152,11 @@ knownPapers linked =
     s2 1002 (Just "2601.08892") Nothing 7 "arXiv.org",
     s2 1003 Nothing (Just "2026.wslp-1.1") 2 "WSLP",
     s2 1004 (Just "cmp-lg/9710001") Nothing 30 "arXiv.org",
-    s2 278905343 (Just "2505.19437") Nothing 3 "Interspeech"
+    s2 278905343 (Just "2505.19437") Nothing 3 "Interspeech",
+    -- Known to S2 only by its DOI, not by its Anthology id.
+    (s2 1005 Nothing Nothing 4 "SURGeLLM") {doi = Just "10.18653/V1/2026.surgellm-1.17"}
   ]
   where
     s2 :: Int -> Maybe Text -> Maybe Text -> Int -> Text -> S2Paper
     s2 corpusId arxivId aclId citationCount venue =
-      S2Paper {corpusId, arxivId, aclId, citationCount, venue, hIndexes = [10, 3]}
+      S2Paper {corpusId, arxivId, aclId, doi = Nothing, citationCount, venue, hIndexes = [10, 3]}

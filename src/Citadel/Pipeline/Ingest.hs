@@ -6,7 +6,7 @@ import Citadel.Db.Papers (OpenAlexRow (..))
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
-import Citadel.Domain.Paper (AnthologyPaper, semanticScholarRef)
+import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
 import Citadel.Pipeline.Venues (harvestVenues)
 import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
@@ -194,15 +194,20 @@ enrichPending :: App ()
 enrichPending =
   traced "enrich_pending" $
     inBatches "Semantic Scholar lookup" Papers.countDueForLookup Papers.dueForLookup SemanticScholar.batchLimit $ \papers ->
-      enrichBatch [(paperId, ref) | (paperId, ids) <- papers, Just ref <- [semanticScholarRef ids]]
+      enrichBatch [(paperId, ids, doi) | (paperId, (ids, doi)) <- papers]
 
--- Returns how many of the papers Semantic Scholar knew.
-enrichBatch :: [(Int64, Text)] -> App Int
+-- Papers S2 doesn't know by their arXiv or Anthology id are asked about again by DOI: it
+-- links far from every Anthology paper to its Anthology id. Returns how many it knew.
+enrichBatch :: [(Int64, PaperIds, Maybe Text)] -> App Int
 enrichBatch papers = do
   semanticScholar <- asks envSemanticScholar
-  results <- liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd papers))
-  runDb (Papers.markLookedUp (map fst papers))
-  let found = [(paperId, enrichment) | (paperId, Just enrichment) <- zip (map fst papers) results]
+  let byId = [(paperId, ref) | (paperId, ids, _) <- papers, Just ref <- [semanticScholarRef ids]]
+      lookUp refs = zip (map fst refs) <$> liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd refs))
+  first <- lookUp byId
+  let unknown = [paperId | (paperId, Nothing) <- first]
+  byDoi <- lookUp [(paperId, "DOI:" <> doi) | (paperId, _, Just doi) <- papers, paperId `elem` unknown]
+  runDb (Papers.markLookedUp [paperId | (paperId, _, _) <- papers])
+  let found = [(paperId, enrichment) | (paperId, Just enrichment) <- first <> byDoi]
   runDb (Papers.saveEnrichments found)
   merged <- mergeDuplicates
   runDb (Papers.refreshDerived (nub (map fst found <> merged)))

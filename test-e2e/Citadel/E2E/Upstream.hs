@@ -29,6 +29,7 @@ data S2Paper = S2Paper
   { corpusId :: Int,
     arxivId :: Maybe Text,
     aclId :: Maybe Text,
+    doi :: Maybe Text,
     citationCount :: Int,
     venue :: Text,
     hIndexes :: [Int]
@@ -153,13 +154,14 @@ refsOf p =
   ("CorpusId:" <> Text.pack (show p.corpusId))
     : ["ARXIV:" <> a | Just a <- [p.arxivId]]
       <> ["ACL:" <> a | Just a <- [p.aclId]]
+      <> ["DOI:" <> Text.toLower d | Just d <- [p.doi]]
 
 paperJson :: S2Paper -> Value
 paperJson p =
   object
     [ "paperId" .= ("s2-" <> show p.corpusId),
       "corpusId" .= p.corpusId,
-      "externalIds" .= object (("CorpusId" .= p.corpusId) : ["ArXiv" .= a | Just a <- [p.arxivId]] <> ["ACL" .= a | Just a <- [p.aclId]]),
+      "externalIds" .= object (("CorpusId" .= p.corpusId) : ["ArXiv" .= a | Just a <- [p.arxivId]] <> ["ACL" .= a | Just a <- [p.aclId]] <> ["DOI" .= d | Just d <- [p.doi]]),
       "venue" .= p.venue,
       "citationCount" .= p.citationCount,
       "authors" .= [object ["hIndex" .= h] | h <- p.hIndexes]

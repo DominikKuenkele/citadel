@@ -78,13 +78,14 @@ data PaperIds = PaperIds
   }
   deriving stock (Eq, Show)
 
--- Semantic Scholar resolves all three; the source ids come first because the corpus id
--- is only known after a first lookup.
+-- Semantic Scholar's own corpus id comes first once a lookup found it, since it resolves
+-- whichever id the paper was found by (an Anthology paper S2 only knows by its DOI, say);
+-- before that, the source ids.
 semanticScholarRef :: PaperIds -> Maybe Text
 semanticScholarRef ids
+  | Just c <- ids.corpusId = Just ("CorpusId:" <> Text.pack (show c))
   | Just a <- ids.arxivId = Just ("ARXIV:" <> arxivIdText a)
   | Just a <- ids.aclId = Just ("ACL:" <> aclIdText a)
-  | Just c <- ids.corpusId = Just ("CorpusId:" <> Text.pack (show c))
   | otherwise = Nothing
 
 -- A paper as someone refers to it: by its arXiv or Anthology id, or a link to either.
