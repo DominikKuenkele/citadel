@@ -3,28 +3,28 @@ module Citadel.Web.Server (application) where
 import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
-import Citadel.Db.ReadingList qualified as ReadingList
 import Citadel.Db.Runs qualified as Runs
-import Citadel.Db.Stars qualified as Stars
 import Citadel.Db.Topics qualified as Topics
 import Citadel.Db.Users qualified as Users
 import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
+import Citadel.Domain.Library (ReadStatus (..), Shelf (..), parseStatus, withNote, withStar, withStatus)
 import Citadel.Domain.Paper (PaperRef (..), parsePaperRef)
-import Citadel.Domain.Scoring (ListQuery (..), Shelf (..), Weights (..))
+import Citadel.Domain.Scoring (ListQuery (..), Weights (..))
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (parseTier)
+import Citadel.Pipeline.Library (changeEntry)
 import Citadel.Pipeline.Papers (listPapers)
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Api, MergeForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
-import Citadel.Web.Controls (readingControl, seedControls, seededAs, starControl)
+import Citadel.Web.Api (Api, MergeForm (..), NoteForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
+import Citadel.Web.Controls (libraryControls, seedControls, seededAs)
 import Citadel.Web.ListQuery (parseListQuery)
-import Citadel.Web.Pages.Library (libraryPage, shelfPath)
+import Citadel.Web.Pages.Library (libraryPage, shelfPath, shelves)
 import Citadel.Web.Pages.Papers (papersPage)
 import Citadel.Web.Pages.Settings (settingsPage, tierRow, tierTable, venuesSection, weightsForm)
 import Citadel.Web.Pages.Status (statusPage)
@@ -44,7 +44,7 @@ import Data.Text.Encoding (encodeUtf8)
 import Lucid (Html)
 import Network.Wai (Application)
 import Network.Wai.Application.Static (defaultWebAppSettings)
-import Servant (Handler (..), ServerError, err401, hoistServer, serve, serveDirectoryWith)
+import Servant (Handler (..), ServerError, err400, err401, hoistServer, serve, serveDirectoryWith)
 import Servant.Server.Generic (AsServerT)
 import UnliftIO.Exception (throwIO, try, tryAny)
 import WaiAppStatic.Types (MaxAge (..), StaticSettings (..))
@@ -65,8 +65,10 @@ server subject username =
         topics <- runDb (Topics.listTopics user)
         (total, rows) <- listPapers user Nothing q
         pure (papersPage viewer topics q total rows),
-      toRead = shelfList ToRead,
-      starred = shelfList Starred,
+      library = shelfList WholeLibrary,
+      readingList = shelfList (WithStatus ToRead),
+      readPapers = shelfList (WithStatus HaveRead),
+      starred = shelfList StarredOnly,
       topics = do
         setHttpRoute "/topics"
         User user viewer <- signedIn
@@ -104,26 +106,21 @@ server subject username =
         setHttpRoute "/papers/{paperId}/seed"
         User user _ <- signedIn
         maybe mempty (seededAs . (.name)) <$> Pipeline.seedPaper user form.topic paperId Positive,
-      readLater = \paperId -> do
-        setHttpRoute "/library/to-read/{paperId}"
+      setStatus = \paperId form -> do
+        setHttpRoute "/papers/{paperId}/status"
         User user _ <- signedIn
-        runDb (ReadingList.add user paperId)
-        pure (readingControl paperId True),
-      doneReading = \paperId -> do
-        setHttpRoute "/library/to-read/{paperId}"
+        -- Only an empty status clears it; an unknown one must not.
+        status <- maybe (throwIO err400) pure (if Text.null form.status then Just Nothing else Just <$> parseStatus form.status)
+        libraryControls paperId <$> changeEntry user paperId (withStatus status),
+      setStar = \paperId form -> do
+        setHttpRoute "/papers/{paperId}/star"
         User user _ <- signedIn
-        runDb (ReadingList.remove user paperId)
-        pure (readingControl paperId False),
-      star = \paperId -> do
-        setHttpRoute "/library/starred/{paperId}"
+        libraryControls paperId <$> changeEntry user paperId (withStar form.starred),
+      saveNote = \paperId form -> do
+        setHttpRoute "/papers/{paperId}/note"
         User user _ <- signedIn
-        runDb (Stars.add user paperId)
-        pure (starControl paperId True),
-      unstar = \paperId -> do
-        setHttpRoute "/library/starred/{paperId}"
-        User user _ <- signedIn
-        runDb (Stars.remove user paperId)
-        pure (starControl paperId False),
+        _ <- changeEntry user paperId (withNote form.note)
+        pure "Saved",
       status = do
         setHttpRoute "/status"
         User _ viewer <- signedIn
@@ -176,7 +173,7 @@ server subject username =
         setHttpRoute "/venue-suggestions"
         _ <- signedIn
         let q = parseListQuery query
-            path = fromMaybe "/" (find (\p -> Just (encodeUtf8 p) == join (lookup "path" query)) ["/", shelfPath ToRead, shelfPath Starred])
+            path = fromMaybe "/" (find (\p -> Just (encodeUtf8 p) == join (lookup "path" query)) ("/" : map shelfPath shelves))
         rows <- maybe (pure []) (runDb . VenueTiers.venuesMatching) q.venue
         pure (PaperList.venueSuggestions path q [(venue, example, fromIntegral papers) | (venue, example, papers) <- rows]),
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}

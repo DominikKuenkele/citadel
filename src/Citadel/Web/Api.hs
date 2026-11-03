@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Api, Routes (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
+module Citadel.Web.Api (Api, Routes (..), StatusForm (..), StarForm (..), NoteForm (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
@@ -15,7 +15,9 @@ data Routes mode = Routes
   { papers ::
       mode
         :- QueryString :> Get '[HTML] (Html ()),
-    toRead :: mode :- "library" :> "to-read" :> ShelfList,
+    library :: mode :- "library" :> ShelfList,
+    readingList :: mode :- "library" :> "reading-list" :> ShelfList,
+    readPapers :: mode :- "library" :> "read" :> ShelfList,
     starred :: mode :- "library" :> "starred" :> ShelfList,
     topics :: mode :- "topics" :> Get '[HTML] (Html ()),
     createTopic :: mode :- "topics" :> ReqBody '[FormUrlEncoded] TopicForm :> Post '[HTML] (Html ()),
@@ -25,10 +27,9 @@ data Routes mode = Routes
     less :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "less" :> Post '[HTML] (Html ()),
     clearSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> Delete '[HTML] (Html ()),
     seedPaper :: mode :- "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[FormUrlEncoded] SeedTopicForm :> Post '[HTML] (Html ()),
-    readLater :: mode :- "library" :> "to-read" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
-    doneReading :: mode :- "library" :> "to-read" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
-    star :: mode :- "library" :> "starred" :> Capture "paperId" Int64 :> Post '[HTML] (Html ()),
-    unstar :: mode :- "library" :> "starred" :> Capture "paperId" Int64 :> Delete '[HTML] (Html ()),
+    setStatus :: mode :- "papers" :> Capture "paperId" Int64 :> "status" :> ReqBody '[FormUrlEncoded] StatusForm :> Post '[HTML] (Html ()),
+    setStar :: mode :- "papers" :> Capture "paperId" Int64 :> "star" :> ReqBody '[FormUrlEncoded] StarForm :> Post '[HTML] (Html ()),
+    saveNote :: mode :- "papers" :> Capture "paperId" Int64 :> "note" :> ReqBody '[FormUrlEncoded] NoteForm :> Post '[HTML] (Html ()),
     status :: mode :- "status" :> Get '[HTML] (Html ()),
     settings :: mode :- "settings" :> Get '[HTML] (Html ()),
     saveSettings :: mode :- "settings" :> ReqBody '[FormUrlEncoded] WeightsForm :> Post '[HTML] (Html ()),
@@ -45,6 +46,22 @@ data Routes mode = Routes
   deriving stock (Generic)
 
 type ShelfList = QueryString :> Get '[HTML] (Html ())
+
+-- An empty status takes the paper off the reading list and the read papers.
+newtype StatusForm = StatusForm {status :: Text}
+  deriving stock (Generic)
+
+instance FromForm StatusForm
+
+newtype StarForm = StarForm {starred :: Bool}
+  deriving stock (Generic)
+
+instance FromForm StarForm
+
+newtype NoteForm = NoteForm {note :: Text}
+  deriving stock (Generic)
+
+instance FromForm NoteForm
 
 newtype TopicForm = TopicForm {name :: Text}
   deriving stock (Generic)

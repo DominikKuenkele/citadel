@@ -29,11 +29,10 @@ library
     Citadel.App
     Citadel.Config
     Citadel.Db
+    Citadel.Db.Library
     Citadel.Db.Papers
     Citadel.Db.Runs
     Citadel.Db.SourceStates
-    Citadel.Db.ReadingList
-    Citadel.Db.Stars
     Citadel.Db.Topics
     Citadel.Db.Users
     Citadel.Db.VenueAliases
@@ -43,12 +42,14 @@ library
     Citadel.Domain.AclId
     Citadel.Domain.ArxivId
     Citadel.Domain.Latex
+    Citadel.Domain.Library
     Citadel.Domain.Paper
     Citadel.Domain.Scoring
     Citadel.Domain.Topic
     Citadel.Domain.User
     Citadel.Domain.Venue
     Citadel.Pipeline.Ingest
+    Citadel.Pipeline.Library
     Citadel.Pipeline.Papers
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues

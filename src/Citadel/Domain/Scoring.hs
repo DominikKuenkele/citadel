@@ -10,7 +10,6 @@ module Citadel.Domain.Scoring
     ListQuery (..),
     pageSize,
     selectionFor,
-    Shelf (..),
     relevance,
     score,
     selects,
@@ -19,6 +18,7 @@ module Citadel.Domain.Scoring
   )
 where
 
+import Citadel.Domain.Library (Entry, Shelf, onShelf)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.Venue (Tier, ratedTier, tierValue)
 import Data.Int (Int32, Int64)
@@ -44,8 +44,7 @@ data Signals = Signals
     authorReputation :: Maybe Double,
     similarity :: Maybe Similarity,
     verdict :: Maybe Polarity,
-    onReadingList :: Bool,
-    starred :: Bool,
+    entry :: Maybe Entry,
     tier :: Maybe Tier,
     inAnthology :: Bool,
     venueKey :: Maybe Text,
@@ -117,9 +116,6 @@ selectionFor today shelf q =
       minFit = q.topicId *> q.minRelevance,
       inVenue = q.venue
     }
-
-data Shelf = ToRead | Starred
-  deriving stock (Eq, Show)
 
 data Selection = Selection
   { publishedFrom :: Maybe Day,
@@ -200,14 +196,12 @@ selects :: Selection -> Scored -> Bool
 selects selection scored =
   maybe True (s.publishedOn >=) selection.publishedFrom
     && maybe True (s.publishedOn <=) selection.publishedTo
-    && maybe True onShelf selection.shelf
+    && maybe True (`onShelf` s.entry) selection.shelf
     && (not selection.searching || isJust s.textRank)
     && maybe True reachesTopic selection.minFit
     && maybe True atVenue selection.inVenue
   where
     s = scored.signals
-    onShelf ToRead = s.onReadingList
-    onShelf Starred = s.starred
     atVenue venue = (Text.toCaseFold <$> s.venueKey) == Just (Text.toCaseFold venue)
     reachesTopic minimum' = s.verdict == Just Positive || maybe False ((>= minimum') . relevance) s.similarity
 

@@ -78,7 +78,7 @@ withCitadel test = do
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.
 reset :: Text
 reset =
-  "truncate papers, users, topics, topic_seeds, reading_list, stars, score_weights, source_states, venues, venue_aliases, pipeline_runs restart identity cascade;\
+  "truncate papers, users, topics, topic_seeds, library_entries, score_weights, source_states, venues, venue_aliases, pipeline_runs restart identity cascade;\
   \ delete from venue_tiers where venue not in ('acl', 'emnlp', 'naacl', 'tacl', 'cl', 'eacl', 'aacl', 'coling', 'findings', 'conll');"
 
 data Response = Response

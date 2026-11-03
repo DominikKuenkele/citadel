@@ -115,8 +115,8 @@ spec = around withCitadel $ describe "the hourly run" $ do
     _ <- post c alice "/topics" [("name", "Topic")]
     topicId <- queryText c "select id::text from topics"
     _ <- post c alice ("/topics/" <> topicId <> "/seeds") [("paper", "2026.trustnlp-main.4")]
-    _ <- post c alice ("/library/to-read/" <> anthologyPaper) []
-    _ <- post c alice ("/library/starred/" <> anthologyPaper) []
+    _ <- post c alice ("/papers/" <> anthologyPaper <> "/status") [("status", "to-read")]
+    _ <- post c alice ("/papers/" <> anthologyPaper <> "/star") [("starred", "true")]
     eventually (("" /=) <$> queryText c ("select looked_up_at::text from papers where id = " <> anthologyPaper))
 
     writeIORef c.upstream.s2Papers (knownPapers True)
@@ -126,8 +126,8 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
     let markedPaper table = queryText c ("select string_agg(p.arxiv_id, ',') from " <> table <> " m join papers p on p.id = m.paper_id")
     markedPaper "topic_seeds" `shouldReturn` "2610.37068"
-    markedPaper "reading_list" `shouldReturn` "2610.37068"
-    markedPaper "stars" `shouldReturn` "2610.37068"
+    queryText c "select p.arxiv_id || ' ' || e.status || ' ' || e.starred from library_entries e join papers p on p.id = e.paper_id"
+      `shouldReturn` "2610.37068 to-read true"
   where
     alice = Just "alice"
 

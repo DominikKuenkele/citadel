@@ -13,7 +13,7 @@ spec = around withCitadel $ describe "users" $ do
     (.status) <$> get c Nothing "/static/logo.png" `shouldReturn` 200
 
   it "shows who is signed in" $ \c ->
-    get c (Just "alice") "/library/to-read" >>= (`shouldSatisfy` has ">alice</span>")
+    get c (Just "alice") "/library" >>= (`shouldSatisfy` has ">alice</span>")
 
   it "hands the data from before there were users to the first user who signs in" $ \c -> do
     exec c "insert into users (subject) values (null); insert into topics (user_id, name) values (1, 'From before')"
@@ -31,6 +31,6 @@ spec = around withCitadel $ describe "users" $ do
     queryText c "select count(*)::text from topic_seeds" `shouldReturn` "0"
     get c (Just "bob") "/topics" >>= (`shouldNotSatisfy` has "Alice topic")
 
-    _ <- post c (Just "bob") ("/library/starred/" <> showText paperId) []
+    _ <- post c (Just "bob") ("/papers/" <> showText paperId <> "/star") [("starred", "true")]
     get c (Just "bob") "/library/starred" >>= (`shouldSatisfy` has "Shared paper")
     get c (Just "alice") "/library/starred" >>= (`shouldNotSatisfy` has "Shared paper")

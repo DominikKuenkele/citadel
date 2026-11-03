@@ -1,11 +1,13 @@
 module Citadel.Web.PaperCard (Detail (..), paperCard) where
 
+import Citadel.Domain.Library (noEntry)
 import Citadel.Domain.Paper (DatePrecision (..), StoredPaper (..))
 import Citadel.Domain.Scoring (Signals (..))
 import Citadel.Domain.Venue (Tier (..), ratedTier, tierLabel)
-import Citadel.Web.Controls (readingControl, starControl)
+import Citadel.Web.Controls (libraryControls)
 import Citadel.Web.Links (paperUrl, pdfUrl)
 import Data.Foldable (for_)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (defaultTimeLocale, formatTime)
@@ -23,9 +25,7 @@ paperCard detail signals paper extra =
       div_ [class_ "min-w-0"] $ do
         tierBadge
         for_ paper.venue $ span_ [class_ "text-xs text-slate-500 dark:text-slate-400"] . toHtml
-      div_ [class_ "flex gap-1.5"] $ do
-        starControl paper.paperId signals.starred
-        readingControl paper.paperId signals.onReadingList
+      libraryControls paper.paperId (fromMaybe noEntry signals.entry)
     h3_ [class_ "mb-1 text-[15px] font-semibold"] $
       maybe (toHtml paper.title) (\url -> a_ [href_ url, target_ "_blank", rel_ "noopener noreferrer", class_ "text-blue-600 hover:underline dark:text-blue-400"] (toHtml paper.title)) (paperUrl paper.ids)
     div_ [class_ "mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400"] $ do

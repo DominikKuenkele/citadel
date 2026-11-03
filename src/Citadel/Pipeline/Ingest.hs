@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch) where
+module Citadel.Pipeline.Ingest (runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)

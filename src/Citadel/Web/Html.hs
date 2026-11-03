@@ -66,7 +66,7 @@ layout viewer active title content = doctypehtml_ $ do
 
 navigation :: Tab -> Html ()
 navigation active = do
-  for_ [(PapersTab, "/", "Papers"), (LibraryTab, "/library/to-read", "Library")] (tab primary)
+  for_ [(PapersTab, "/", "Papers"), (LibraryTab, "/library", "Library")] (tab primary)
   span_ [class_ "mx-2 hidden h-5 w-px bg-slate-300 md:block dark:bg-slate-700", makeAttributes "aria-hidden" "true"] ""
   for_ [(TopicsTab, "/topics", "Topics"), (SettingsTab, "/settings", "Settings"), (StatusTab, "/status", "Status")] (tab secondary)
   where

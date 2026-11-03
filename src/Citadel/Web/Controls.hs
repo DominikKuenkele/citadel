@@ -1,5 +1,6 @@
-module Citadel.Web.Controls (seedControls, seedPicker, seededAs, readingControl, starControl) where
+module Citadel.Web.Controls (seedControls, seedPicker, seededAs, libraryControls) where
 
+import Citadel.Domain.Library (Entry (..), ReadStatus (..), statusText)
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Web.Html (hxDelete, hxPost, hxSwap, hxTarget)
 import Data.Foldable (for_)
@@ -41,34 +42,42 @@ seedPicker topics paperId =
 seededAs :: Text -> Html ()
 seededAs topicName = span_ [class_ "inline-block rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300"] (toHtml ("✓ Seed of " <> topicName))
 
-readingControl :: Int64 -> Bool -> Html ()
-readingControl paperId onList =
-  toggle "reading" ("/library/to-read/" <> showText paperId) onList (if onList then "Done reading" else "Read later") activeClass (bookmarkIcon onList)
+-- Each control answers with all of them, since putting a paper on the reading list takes it
+-- off the read papers and the other way round.
+libraryControls :: Int64 -> Entry -> Html ()
+libraryControls paperId entry = span_ [class_ "library flex gap-1.5"] $ do
+  toggle "star" "starred" (if entry.starred then "false" else "true") entry.starred (if entry.starred then "Unstar" else "Star: worth keeping") amber (starIcon entry.starred)
+  statusToggle ToRead (if onList ToRead then "Take off the reading list" else "Put on the reading list") blue (bookmarkIcon (onList ToRead))
+  statusToggle HaveRead (if onList HaveRead then "Mark as not read" else "Mark as read") emerald (checkIcon (onList HaveRead))
   where
-    activeClass = "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
+    onList status = entry.status == Just status
+    statusToggle status label = toggle "status" "status" (if onList status then "" else statusText status) (onList status) label
+    toggle :: Text -> Text -> Text -> Bool -> Text -> Text -> Html () -> Html ()
+    toggle path field value on label activeClass icon =
+      form_ [hxPost ("/papers/" <> showText paperId <> "/" <> path), hxTarget "closest .library", hxSwap "outerHTML"] $ do
+        input_ [type_ "hidden", name_ field, value_ value]
+        button_
+          [ type_ "submit",
+            title_ label,
+            makeAttributes "aria-label" label,
+            makeAttributes "aria-pressed" (if on then "true" else "false"),
+            class_ $
+              "h-8 w-8 rounded-md border leading-none "
+                <> if on
+                  then activeClass
+                  else "border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+          ]
+          icon
+    amber = "border-amber-300 bg-amber-50 text-amber-600 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300"
+    blue = "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
+    emerald = "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
 
-starControl :: Int64 -> Bool -> Html ()
-starControl paperId starred =
-  toggle "star" ("/library/starred/" <> showText paperId) starred (if starred then "Unstar" else "Star: worth keeping") activeClass (starIcon starred)
-  where
-    activeClass = "border-amber-300 bg-amber-50 text-amber-600 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300"
-
-toggle :: Text -> Text -> Bool -> Text -> Text -> Html () -> Html ()
-toggle name url on label activeClass icon =
-  span_ [class_ name] $
-    button_
-      [ if on then hxDelete url else hxPost url,
-        hxTarget ("closest ." <> name),
-        hxSwap "outerHTML",
-        title_ label,
-        makeAttributes "aria-label" label,
-        class_ $
-          "h-8 w-8 rounded-md border leading-none "
-            <> if on
-              then activeClass
-              else "border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
-      ]
-      icon
+checkIcon :: Bool -> Html ()
+checkIcon done =
+  toHtmlRaw @Text $
+    "<svg viewBox=\"0 0 20 20\" class=\"mx-auto h-4 w-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\""
+      <> (if done then "2.4" else "1.8")
+      <> "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 10.5l4 4 8-9\"/></svg>"
 
 bookmarkIcon :: Bool -> Html ()
 bookmarkIcon filled =

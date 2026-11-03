@@ -1,5 +1,6 @@
 module Citadel.Domain.ScoringSpec (spec) where
 
+import Citadel.Domain.Library (Entry (..), ReadStatus (..), Shelf (..), noEntry)
 import Citadel.Domain.Scoring
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.Venue (Tier (..))
@@ -73,14 +74,16 @@ spec = do
         (\(selection, p) -> any (selects selection) (scored [p]))
         [ (everything {publishedFrom = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
           (everything {publishedTo = Just (addDays (-2) today)}, (paper 6 Nothing) {publishedOn = addDays (-1) today}),
-          (everything {shelf = Just ToRead}, (paper 2 Nothing) {onReadingList = True}),
-          (everything {shelf = Just Starred}, (paper 3 Nothing) {onReadingList = True}),
-          (everything {shelf = Just Starred}, (paper 4 Nothing) {starred = True}),
+          (everything {shelf = Just (WithStatus ToRead)}, (paper 2 Nothing) {entry = Just noEntry {status = Just ToRead}}),
+          (everything {shelf = Just StarredOnly}, (paper 3 Nothing) {entry = Just noEntry {status = Just ToRead}}),
+          (everything {shelf = Just StarredOnly}, (paper 4 Nothing) {entry = Just noEntry {starred = True}}),
           (everything {searching = True}, paper 5 Nothing),
           (everything {inVenue = Just "EMNLP"}, (paper 7 Nothing) {venueKey = Just "emnlp"}),
-          (everything {inVenue = Just "emnlp"}, (paper 8 Nothing) {venueKey = Just "acl"})
+          (everything {inVenue = Just "emnlp"}, (paper 8 Nothing) {venueKey = Just "acl"}),
+          (everything {shelf = Just WholeLibrary}, (paper 9 Nothing) {entry = Just noEntry {note = Just "Compare with §3"}}),
+          (everything {shelf = Just WholeLibrary}, paper 10 Nothing)
         ]
-        `shouldBe` [False, False, True, False, True, False, True, False]
+        `shouldBe` [False, False, True, False, True, False, True, False, True, False]
 
     it "requires the minimum topic fit, except for positive seeds" $
       map
@@ -98,8 +101,7 @@ spec = do
           authorReputation = Nothing,
           similarity = (\f -> Similarity {positive = f, negative = Nothing}) <$> topicFit,
           verdict = Nothing,
-          onReadingList = False,
-          starred = False,
+          entry = Nothing,
           tier = Nothing,
           inAnthology = False,
           venueKey = Nothing,

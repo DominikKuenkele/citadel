@@ -37,6 +37,7 @@ where
 
 import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
+import Citadel.Domain.Library (Entry (..), parseStatus)
 import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
 import Citadel.Domain.Topic (parsePolarity)
@@ -245,7 +246,9 @@ insertVenuePapers batch =
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
 -- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
 -- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
--- but takes over the Anthology id and venue; seeds and library entries move along.
+-- but takes over the Anthology id and venue; seeds and library entries move along. A user's
+-- entries for all versions become one, grouped first since several duplicates can merge into
+-- one paper at once: read if any version was read, starred if any was, every distinct note.
 -- One statement, so the move and the delete happen together. Pairs are matched by two
 -- joins rather than one on either id, since an OR keeps Postgres from hash joining.
 mergeDuplicates :: Session [Int64]
@@ -274,15 +277,21 @@ mergeDuplicates =
         from topic_seeds s join pairs on s.paper_id = pairs.dup_id
         on conflict do nothing
       ),
-      moved_reading as (
-        insert into reading_list (user_id, paper_id, added_at)
-        select r.user_id, pairs.keep_id, r.added_at from reading_list r join pairs on r.paper_id = pairs.dup_id
-        on conflict do nothing
-      ),
-      moved_stars as (
-        insert into stars (user_id, paper_id, starred_at)
-        select s.user_id, pairs.keep_id, s.starred_at from stars s join pairs on s.paper_id = pairs.dup_id
-        on conflict do nothing
+      moved_entries as (
+        insert into library_entries (user_id, paper_id, status, starred, note, added_at)
+        select e.user_id, pairs.keep_id,
+               case when bool_or(e.status = 'read') then 'read' else max(e.status) end,
+               bool_or(e.starred), string_agg(distinct e.note, chr(10) || chr(10)), min(e.added_at)
+        from library_entries e join pairs on e.paper_id = pairs.dup_id
+        group by e.user_id, pairs.keep_id
+        on conflict (user_id, paper_id) do update
+        set status = case when 'read' in (library_entries.status, excluded.status) then 'read'
+                          else coalesce(library_entries.status, excluded.status) end,
+            starred = library_entries.starred or excluded.starred,
+            note = case when excluded.note is null or library_entries.note = excluded.note then library_entries.note
+                        when library_entries.note is null then excluded.note
+                        else library_entries.note || chr(10) || chr(10) || excluded.note end,
+            added_at = least(library_entries.added_at, excluded.added_at)
       ),
       removed as (
         delete from papers using pairs where papers.id = pairs.dup_id
@@ -625,12 +634,12 @@ signals (UserId userId) topicId search = do
         select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
                sims.positive :: float8?, sims.negative :: float8?,
                (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
-               exists (select 1 from reading_list r where r.user_id = $1 :: int8 and r.paper_id = p.id) :: bool,
-               exists (select 1 from stars s where s.user_id = $1 :: int8 and s.paper_id = p.id) :: bool,
+               (le.paper_id is not null) :: bool, le.status :: text?, coalesce(le.starred, false) :: bool, le.note :: text?,
                vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?,
                (case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end) :: float4?
         from papers p
         left join venue_tiers vt on vt.venue = p.venue_key
+        left join library_entries le on le.user_id = $1 :: int8 and le.paper_id = p.id
         left join lateral (
           select max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
                  max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
@@ -645,14 +654,13 @@ signals (UserId userId) topicId search = do
           authorReputation,
           similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
           verdict = verdict >>= parsePolarity,
-          onReadingList,
-          starred,
+          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, note} else Nothing,
           tier = tier >>= parseTier,
           inAnthology,
           venueKey,
           textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, onReadingList, starred, tier, inAnthology, venueKey, textRank) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, note, tier, inAnthology, venueKey, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]

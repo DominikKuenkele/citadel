@@ -4,8 +4,9 @@ import Citadel.App (App)
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Weights qualified as Weights
+import Citadel.Domain.Library (Shelf)
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Shelf, Signals (..), pageSize, score, selectionFor, selects, sortScored)
+import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Signals (..), pageSize, score, selectionFor, selects, sortScored)
 import Citadel.Domain.User (UserId)
 import Citadel.Telemetry (traced)
 import Control.Monad.Reader (liftIO)
