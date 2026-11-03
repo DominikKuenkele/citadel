@@ -67,6 +67,16 @@ spec = around withCitadel $ describe "the paper list" $ do
     _ <- insertPaper c (fixture "Unreviewed" day) {arxivId = Just "2605.00002"}
     forM_ [("Mainconf", "Tier 1"), ("Oldmain", "Tier 1"), ("Workshopped", "Workshop"), ("Unreviewed", "Preprint")] $ \(title, tier) ->
       get c alice ("/?days=&q=" <> title) >>= (`shouldSatisfy` has (">" <> tier <> "</span>"))
+  it "filters by venue and suggests venues by key or proceedings title" $ \c -> do
+    _ <- insertPaper c (fixture "At ACL" day) {aclId = Just "2024.acl-long.1"}
+    _ <- insertPaper c (fixture "At Interspeech" day) {s2Venue = Just "Interspeech"}
+    page <- get c alice "/?venue=acl"
+    page `shouldSatisfy` has "At ACL"
+    page `shouldNotSatisfy` has "At Interspeech"
+    suggestions <- get c alice "/venue-suggestions?path=/&venue=speech&q=transl"
+    suggestions `shouldSatisfy` has "href=\"/?q=transl&amp;"
+    suggestions `shouldSatisfy` has "venue=Interspeech&amp;"
+    suggestions `shouldNotSatisfy` has "acl"
   where
     alice = Just "alice"
     day = fromGregorian 2026 3 1

@@ -12,7 +12,7 @@ import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.Paper (PaperRef (..), parsePaperRef)
-import Citadel.Domain.Scoring (Shelf (..), Weights (..))
+import Citadel.Domain.Scoring (ListQuery (..), Shelf (..), Weights (..))
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (parseTier)
@@ -29,15 +29,18 @@ import Citadel.Web.Pages.Papers (papersPage)
 import Citadel.Web.Pages.Settings (settingsPage, tierRow, tierTable, venuesSection, weightsForm)
 import Citadel.Web.Pages.Status (statusPage)
 import Citadel.Web.Pages.Topics (topicsList, topicsPage)
+import Citadel.Web.PaperList qualified as PaperList
 import Control.Applicative ((<|>))
-import Control.Monad (mfilter)
+import Control.Monad (join, mfilter)
 import Control.Monad.Except (ExceptT (..))
 import Control.Monad.Reader (asks, liftIO)
+import Data.Foldable (find)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Text.Encoding (encodeUtf8)
 import Lucid (Html)
 import Network.Wai (Application)
 import Network.Wai.Application.Static (defaultWebAppSettings)
@@ -168,6 +171,14 @@ server subject username =
         setHttpRoute "/settings/tiers/unmerge"
         Pipeline.Venues.unmergeVenue form.source form.sourceId
         tierTable Nothing <$> runDb (VenueTiers.tierRows (searchTerm form.q)),
+      -- `path` is the list the suggestions link back to.
+      venueSuggestions = \query -> do
+        setHttpRoute "/venue-suggestions"
+        _ <- signedIn
+        let q = parseListQuery query
+            path = fromMaybe "/" (find (\p -> Just (encodeUtf8 p) == join (lookup "path" query)) ["/", shelfPath ToRead, shelfPath Starred])
+        rows <- maybe (pure []) (runDb . VenueTiers.venuesMatching) q.venue
+        pure (PaperList.venueSuggestions path q [(venue, example, fromIntegral papers) | (venue, example, papers) <- rows]),
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where

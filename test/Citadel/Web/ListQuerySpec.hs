@@ -25,5 +25,5 @@ spec = describe "parseListQuery" $ do
     ((parse "sort=recency&dir=asc").sortBy, (parse "sort=recency&dir=asc").direction) `shouldBe` (ByRecency, Ascending)
 
   it "reads back the links it builds" $ do
-    let q = parse "q=machine%20translation&from=2024-05-01&topic=3&min=0.4&sort=citations&dir=asc&page=2"
+    let q = parse "q=machine%20translation&from=2024-05-01&topic=3&min=0.4&venue=Annual%20Meeting%2C%20ACL&sort=citations&dir=asc&page=2"
     parse (encodeUtf8 (Text.dropWhile (/= '?') (listUrl "/" q))) `shouldBe` q

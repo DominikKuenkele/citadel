@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.VenueTiers (TierRow (..), SourceVenue (..), tierRows, mergeTargets, isVenue, isAnthologyVenue, setTier) where
+module Citadel.Db.VenueTiers (TierRow (..), SourceVenue (..), tierRows, venuesMatching, mergeTargets, isVenue, isAnthologyVenue, setTier) where
 
 import Citadel.Domain.Venue (Tier, parseTier, tierText)
 import Data.Foldable (toList)
@@ -70,6 +70,22 @@ tierRows search = do
     [ TierRow {venue, example, papers, inAnthology, tier = tier >>= parseTier, aliases = Map.findWithDefault [] venue aliases}
     | (venue, example, papers, inAnthology, tier) <- toList rows
     ]
+
+-- The venues with the most papers whose key or proceedings title contains the text, with
+-- one title and their number of papers.
+venuesMatching :: Text -> Session [(Text, Maybe Text, Int64)]
+venuesMatching text =
+  toList
+    <$> Session.statement
+      text
+      [vectorStatement|
+        select venue_key :: text, min(venue) :: text?, count(*) :: int8
+        from papers
+        where venue_key ilike '%' || $1 :: text || '%' or venue ilike '%' || $1 :: text || '%'
+        group by venue_key
+        order by (venue_key ilike $1 :: text || '%') desc, count(*) desc
+        limit 20
+      |]
 
 -- What a venue can be marked the same as: the Anthology's venues and the rated ones.
 mergeTargets :: Session [Text]

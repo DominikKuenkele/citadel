@@ -627,7 +627,7 @@ signals (UserId userId) topicId search = do
                (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
                exists (select 1 from reading_list r where r.user_id = $1 :: int8 and r.paper_id = p.id) :: bool,
                exists (select 1 from stars s where s.user_id = $1 :: int8 and s.paper_id = p.id) :: bool,
-               vt.tier :: text?, (p.acl_id is not null) :: bool,
+               vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?,
                (case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end) :: float4?
         from papers p
         left join venue_tiers vt on vt.venue = p.venue_key
@@ -649,9 +649,10 @@ signals (UserId userId) topicId search = do
           starred,
           tier = tier >>= parseTier,
           inAnthology,
+          venueKey,
           textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, onReadingList, starred, tier, inAnthology, textRank) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, onReadingList, starred, tier, inAnthology, venueKey, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]

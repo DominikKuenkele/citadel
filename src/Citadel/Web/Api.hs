@@ -39,6 +39,7 @@ data Routes mode = Routes
     setTier :: mode :- "settings" :> "tiers" :> ReqBody '[FormUrlEncoded] TierForm :> Post '[HTML] (Html ()),
     mergeVenue :: mode :- "settings" :> "tiers" :> "merge" :> ReqBody '[FormUrlEncoded] MergeForm :> Post '[HTML] (Html ()),
     unmergeVenue :: mode :- "settings" :> "tiers" :> "unmerge" :> ReqBody '[FormUrlEncoded] UnmergeForm :> Post '[HTML] (Html ()),
+    venueSuggestions :: mode :- "venue-suggestions" :> QueryString :> Get '[HTML] (Html ()),
     static :: mode :- "static" :> Raw
   }
   deriving stock (Generic)

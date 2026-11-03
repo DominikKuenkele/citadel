@@ -50,7 +50,7 @@ spec = do
       (order Descending, order Ascending) `shouldBe` ([2, 1], [1, 2])
 
   describe "selectionFor" $ do
-    let query = ListQuery {search = Nothing, days = Nothing, from = Nothing, to = Nothing, topicId = Nothing, minRelevance = Nothing, sortBy = ByTotal, direction = Descending, page = 1}
+    let query = ListQuery {search = Nothing, days = Nothing, from = Nothing, to = Nothing, topicId = Nothing, minRelevance = Nothing, venue = Nothing, sortBy = ByTotal, direction = Descending, page = 1}
         since q = (selectionFor today Nothing q).publishedFrom
 
     it "counts a period back from today and lets the later start win against a start date" $
@@ -65,10 +65,10 @@ spec = do
 
   describe "selects" $ do
     let scored = score today weights True
-        withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minFit = minimum'}
+        withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minFit = minimum', inVenue = Nothing}
         everything = withMinimum Nothing
 
-    it "filters by publication date, shelf and search hits" $
+    it "filters by publication date, shelf, search hits and venue, whatever its case" $
       map
         (\(selection, p) -> any (selects selection) (scored [p]))
         [ (everything {publishedFrom = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
@@ -76,9 +76,11 @@ spec = do
           (everything {shelf = Just ToRead}, (paper 2 Nothing) {onReadingList = True}),
           (everything {shelf = Just Starred}, (paper 3 Nothing) {onReadingList = True}),
           (everything {shelf = Just Starred}, (paper 4 Nothing) {starred = True}),
-          (everything {searching = True}, paper 5 Nothing)
+          (everything {searching = True}, paper 5 Nothing),
+          (everything {inVenue = Just "EMNLP"}, (paper 7 Nothing) {venueKey = Just "emnlp"}),
+          (everything {inVenue = Just "emnlp"}, (paper 8 Nothing) {venueKey = Just "acl"})
         ]
-        `shouldBe` [False, False, True, False, True, False]
+        `shouldBe` [False, False, True, False, True, False, True, False]
 
     it "requires the minimum topic fit, except for positive seeds" $
       map
@@ -100,6 +102,7 @@ spec = do
           starred = False,
           tier = Nothing,
           inAnthology = False,
+          venueKey = Nothing,
           textRank = Nothing
         }
     componentValue name scored = sum [c.value | c <- scored.components, c.name == name]

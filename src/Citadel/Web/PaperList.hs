@@ -1,14 +1,14 @@
-module Citadel.Web.PaperList (filterForm, scoreBar, pagination, emptyState) where
+module Citadel.Web.PaperList (filterForm, venueSuggestions, scoreBar, pagination, emptyState) where
 
 import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), SortBy (..), pageSize)
 import Citadel.Domain.Topic (Topic (..))
 import Citadel.Domain.Venue (tierLabel)
 import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget)
 import Citadel.Web.ListQuery (listUrl, sortName)
-import Control.Monad (when)
+import Control.Monad (unless, when)
 import Data.Foldable (for_)
 import Data.Int (Int32)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time.Format.ISO8601 (iso8601Show)
@@ -19,7 +19,8 @@ import Numeric (showFFloat)
 -- Topic chips are plain links so that picking a topic applies immediately. The form
 -- reloads the results while typing: only #results is swapped so the search field
 -- keeps focus, and the chips come along out of band so their links carry the query.
--- Without JavaScript, pressing Enter still submits it as a plain GET.
+-- Without JavaScript, pressing Enter still submits it as a plain GET. A partly typed venue
+-- matches no papers, so the venue field suggests venues instead of reloading the results.
 filterForm :: Text -> Bool -> [Topic] -> ListQuery -> Html ()
 filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
   div_ [id_ "topic-chips", class_ "-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible"] $ do
@@ -30,28 +31,40 @@ filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
     [ method_ "get",
       action_ path,
       hxGet path,
-      makeAttributes "hx-trigger" "input delay:350ms, submit",
+      makeAttributes "hx-trigger" "input[target.name!='venue'] delay:350ms, submit",
       makeAttributes "hx-sync" "this:replace",
       hxTarget "#results",
       makeAttributes "hx-select" "#results",
-      makeAttributes "hx-select-oob" "#topic-chips",
+      makeAttributes "hx-select-oob" "#topic-chips, #filter-count",
       hxSwap "outerHTML",
       makeAttributes "hx-push-url" "true",
       class_ "rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
     ]
     $ do
       for_ q.topicId $ \topicId -> input_ [type_ "hidden", name_ "topic", value_ (showText topicId)]
-      label_ [class_ "flex items-center gap-2.5 px-3.5"] $ do
-        searchIcon
-        input_
-          [ type_ "search",
-            name_ "q",
-            placeholder_ "Search title, abstract, authors…",
-            value_ (fromMaybe "" q.search),
-            makeAttributes "aria-label" "Search",
-            class_ "w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+      div_ [class_ "flex items-center gap-2 pr-2"] $ do
+        label_ [class_ "flex min-w-0 flex-1 items-center gap-2.5 pl-3.5"] $ do
+          searchIcon
+          input_
+            [ type_ "search",
+              name_ "q",
+              placeholder_ "Search title, abstract, authors…",
+              value_ (fromMaybe "" q.search),
+              makeAttributes "aria-label" "Search",
+              class_ "w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+            ]
+        -- Small screens fold the controls away; the count tells which are in effect.
+        button_
+          [ type_ "button",
+            makeAttributes "aria-controls" "filter-controls",
+            makeAttributes "aria-expanded" "false",
+            makeAttributes "onclick" "var open = document.getElementById('filter-controls').toggleAttribute('data-open'); this.setAttribute('aria-expanded', open)",
+            class_ "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 sm:hidden dark:bg-slate-800 dark:text-slate-200"
           ]
-      div_ [class_ "flex flex-wrap items-center gap-2 border-t border-slate-100 px-2.5 py-2 dark:border-slate-800"] $ do
+          $ do
+            "Filters"
+            span_ [id_ "filter-count", class_ "text-blue-600 dark:text-blue-400"] (when (activeFilters > 0) (toHtml ("· " <> showText activeFilters)))
+      div_ [id_ "filter-controls", class_ "hidden flex-wrap items-center gap-2 border-t border-slate-100 px-2.5 py-2 data-open:flex sm:flex dark:border-slate-800"] $ do
         when withDays
           $ segments "Period"
           $ [ segment "days" "" "All" (q.days == Nothing && q.from == Nothing && q.to == Nothing) clearRange,
@@ -65,6 +78,23 @@ filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
           input_ [type_ "date", name_ "from", value_ (foldMap (Text.pack . iso8601Show) q.from), makeAttributes "aria-label" "Published from", clearPeriod, class_ dateClass]
           span_ [class_ "text-slate-400"] "–"
           input_ [type_ "date", name_ "to", value_ (foldMap (Text.pack . iso8601Show) q.to), makeAttributes "aria-label" "Published until", clearPeriod, class_ dateClass]
+        pill $ do
+          span_ [class_ "text-slate-500 dark:text-slate-400"] "Venue"
+          input_
+            [ type_ "search",
+              name_ "venue",
+              placeholder_ "any",
+              autocomplete_ "off",
+              value_ (fromMaybe "" q.venue),
+              makeAttributes "aria-label" "Venue",
+              hxGet "/venue-suggestions",
+              makeAttributes "hx-trigger" "input changed delay:200ms",
+              makeAttributes "hx-include" "closest form",
+              makeAttributes "hx-vals" ("{\"path\": \"" <> path <> "\"}"),
+              hxTarget "#venue-suggestions",
+              hxSwap "innerHTML",
+              class_ "w-28 border-0 bg-transparent p-0 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
+            ]
         for_ q.topicId $ \_ -> pill $ do
           span_ [class_ "text-slate-500 dark:text-slate-400"] "Min. fit"
           input_ [type_ "number", name_ "min", step_ "0.01", min_ "0", max_ "1", placeholder_ "any", value_ (foldMap (fixed 2) q.minRelevance), class_ "w-14 border-0 bg-transparent p-0 text-xs text-slate-900 focus:outline-none dark:text-slate-100"]
@@ -75,7 +105,16 @@ filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
               for_ [minBound .. maxBound] $ \by ->
                 option_ (value_ (sortName by) : [selected_ "selected" | by == q.sortBy]) (toHtml (sortLabel by))
           segments "Sort direction" [segment "dir" "desc" "↓" (q.direction == Descending) mempty, segment "dir" "asc" "↑" (q.direction == Ascending) mempty]
+      div_ [id_ "venue-suggestions"] mempty
   where
+    activeFilters =
+      length . filter id $
+        [ isJust q.days,
+          isJust q.from || isJust q.to,
+          isJust q.venue,
+          isJust (q.topicId *> q.minRelevance),
+          q.sortBy /= ByTotal || q.direction /= Descending
+        ]
     -- A period and a date range would contradict each other, so setting one empties the other.
     clearRange = makeAttributes "oninput" "this.form.elements.from.value='';this.form.elements.to.value='';"
     clearPeriod = makeAttributes "oninput" (if withDays then "this.form.querySelectorAll('[name=days]').forEach(function(r){r.checked=false});" else "")
@@ -111,6 +150,18 @@ filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
       ByCitations -> "Citations"
       ByAuthors -> "Author reputation"
       ByVenue -> "Venue tier"
+
+-- Links rather than values for the field, so picking one applies it at once; long names
+-- wrap instead of widening the list.
+venueSuggestions :: Text -> ListQuery -> [(Text, Maybe Text, Int)] -> Html ()
+venueSuggestions path q venues =
+  unless (null venues) $
+    ul_ [class_ "max-h-72 overflow-y-auto border-t border-slate-100 py-1 dark:border-slate-800"] $
+      for_ venues $ \(venue, example, papers) -> li_ $
+        a_ [href_ (listUrl path q {venue = Just venue, page = 1}), class_ "flex items-baseline gap-2 px-3.5 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800"] $ do
+          span_ [class_ "font-medium text-slate-900 dark:text-slate-100"] (toHtml venue)
+          for_ example $ \e -> when (e /= venue) $ span_ [class_ "min-w-0 text-slate-500 dark:text-slate-400"] (toHtml e)
+          span_ [class_ "ml-auto shrink-0 tabular-nums text-slate-400"] (toHtml (showText papers))
 
 searchIcon :: Html ()
 searchIcon = toHtmlRaw @Text "<svg viewBox=\"0 0 20 20\" class=\"h-4 w-4 shrink-0 text-slate-400\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"9\" r=\"6\"/><path d=\"m14 14 4 4\"/></svg>"

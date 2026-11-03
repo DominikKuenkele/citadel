@@ -26,6 +26,7 @@ import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ord (Down (..))
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Time (Day, addDays, diffDays, toModifiedJulianDay)
 
 -- Cosine similarities to the closest positive and negative seed of the topic.
@@ -47,6 +48,7 @@ data Signals = Signals
     starred :: Bool,
     tier :: Maybe Tier,
     inAnthology :: Bool,
+    venueKey :: Maybe Text,
     textRank :: Maybe Double
   }
   deriving stock (Eq, Show)
@@ -94,6 +96,7 @@ data ListQuery = ListQuery
     to :: Maybe Day,
     topicId :: Maybe Int64,
     minRelevance :: Maybe Double,
+    venue :: Maybe Text,
     sortBy :: SortBy,
     direction :: Direction,
     page :: Int
@@ -111,7 +114,8 @@ selectionFor today shelf q =
       publishedTo = q.to,
       shelf,
       searching = isJust q.search,
-      minFit = q.topicId *> q.minRelevance
+      minFit = q.topicId *> q.minRelevance,
+      inVenue = q.venue
     }
 
 data Shelf = ToRead | Starred
@@ -122,7 +126,8 @@ data Selection = Selection
     publishedTo :: Maybe Day,
     shelf :: Maybe Shelf,
     searching :: Bool,
-    minFit :: Maybe Double
+    minFit :: Maybe Double,
+    inVenue :: Maybe Text
   }
   deriving stock (Eq, Show)
 
@@ -198,10 +203,12 @@ selects selection scored =
     && maybe True onShelf selection.shelf
     && (not selection.searching || isJust s.textRank)
     && maybe True reachesTopic selection.minFit
+    && maybe True atVenue selection.inVenue
   where
     s = scored.signals
     onShelf ToRead = s.onReadingList
     onShelf Starred = s.starred
+    atVenue venue = (Text.toCaseFold <$> s.venueKey) == Just (Text.toCaseFold venue)
     reachesTopic minimum' = s.verdict == Just Positive || maybe False ((>= minimum') . relevance) s.similarity
 
 data Direction = Descending | Ascending
