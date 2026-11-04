@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.Library (change, assignKeys, lookUpKeys, listGroups, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
+module Citadel.Db.Library (change, assignKeys, lookUpKeys, adoptKey, listGroups, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
 
 import Citadel.Domain.Library (Entry (..), Group (..), holdsAnything, noEntry, parseStatus, statusText)
 import Citadel.Domain.User (UserId (..))
@@ -147,3 +147,10 @@ lookUpKeys (UserId userId) papers = do
         [vectorStatement| select paper_id :: int8 from library_entries where user_id = $1 :: int8 and paper_id = any ($2 :: int8[]) |]
   existing <- Map.fromList . toList <$> Session.statement userId [vectorStatement| select paper_id :: int8, key :: text from citation_keys where user_id = $1 :: int8 |]
   pure (Set.fromList (Map.elems existing), [(p, Map.lookup p existing) | p <- papers, p `Set.member` inLibrary])
+
+-- A key the user brought, for a paper that has none yet; the caller checks it is free.
+adoptKey :: UserId -> Int64 -> Text -> Session ()
+adoptKey (UserId userId) paperId key =
+  Session.statement
+    (userId, paperId, key)
+    [resultlessStatement| insert into citation_keys (user_id, paper_id, key) values ($1 :: int8, $2 :: int8, $3 :: text) on conflict (user_id, paper_id) do nothing |]

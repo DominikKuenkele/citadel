@@ -31,15 +31,16 @@ spec = do
       uniqueKey (Set.insert "lovelace-2026-parsing-grammars" taken) candidates `shouldBe` "lovelace-2026-parsing-grammars-2"
 
   describe "sources" $ do
-    let paper aclId aclBibtex arxivId = CitedPaper {aclId, aclBibtex, arxivId, title = "T", authors = [], year = 2026, venue = Nothing, doi = Nothing}
+    let paper aclId aclBibtex arxivId = CitedPaper {importedBibtex = Nothing, aclId, aclBibtex, arxivId, title = "T", authors = [], year = 2026, venue = Nothing, doi = Nothing}
         kind = \case
-          FromAnthology _ -> "anthology" :: Text
+          FromImport _ -> "import" :: Text
+          FromAnthology _ -> "anthology"
           FromArxiv {} -> "arxiv"
           FromOwnData {} -> "own"
 
-    it "prefer the Anthology's entry, then arXiv's form, then Citadel's own data" $
-      map (kind . sourceOf) [paper Nothing (Just "@a{k,\n}") (Just "2601.08892"), paper Nothing Nothing (Just "2601.08892"), paper Nothing Nothing Nothing]
-        `shouldBe` ["anthology", "arxiv", "own"]
+    it "prefer the user's imported entry, then the Anthology's, then arXiv's form, then Citadel's own data" $
+      map (kind . sourceOf) [(paper Nothing (Just "@a{k,\n}") Nothing) {importedBibtex = Just "@article{mine,\n}"}, paper Nothing (Just "@a{k,\n}") (Just "2601.08892"), paper Nothing Nothing (Just "2601.08892"), paper Nothing Nothing Nothing]
+        `shouldBe` ["import", "anthology", "arxiv", "own"]
 
     it "only settle a key once an Anthology paper's own entry is there" $
       map settled [paper Nothing Nothing Nothing, paper (Just "2026.acl-long.1") Nothing Nothing, paper (Just "2026.acl-long.1") (Just "@a{k,\n}") Nothing]

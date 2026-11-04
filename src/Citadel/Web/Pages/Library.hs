@@ -35,6 +35,13 @@ libraryPage viewer shelf topics groups q total papers = layout viewer LibraryTab
             ]
             (toHtml (shelfLabel s))
       div_ [class_ "mb-1.5 flex shrink-0 gap-2"] $ do
+        label_
+          [ title_ "Import a .bib file; or paste BibTeX anywhere on this page. With a group open, the entries go into it.",
+            class_ "cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          ]
+          $ do
+            "Import BibTeX"
+            input_ [type_ "file", accept_ ".bib,text/x-bibtex,text/plain", makeAttributes "data-import-bibtex" "", class_ "sr-only"]
         button_
           [ type_ "button",
             title_ "Copy the BibTeX of the papers listed here",
@@ -52,6 +59,7 @@ libraryPage viewer shelf topics groups q total papers = layout viewer LibraryTab
                   else "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
           ]
           "Groups"
+    script_ [src_ "/static/import.js"] ("" :: Text)
     if q.groupView
       then div_ [class_ "grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]"] $ do
         aside_ [class_ "lg:sticky lg:top-4 lg:self-start"] (groupTreePanel path groups q)

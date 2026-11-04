@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Api, Routes (..), StatusForm (..), StarForm (..), NoteForm (..), GroupForm (..), RenameForm (..), MoveForm (..), MembershipForm (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
+module Citadel.Web.Api (Api, Routes (..), StatusForm (..), StarForm (..), NoteForm (..), ImportForm (..), GroupForm (..), RenameForm (..), MoveForm (..), MembershipForm (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
 
 import Citadel.Web.Html (HTML, PDF)
 import Data.ByteString.Lazy qualified as LBS
@@ -40,6 +40,7 @@ data Routes mode = Routes
     uploadPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> ReqBody '[PDF, OctetStream] LBS.ByteString :> Put '[HTML] (Html ()),
     removePdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Delete '[HTML] (Html ()),
     paperBibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text,
+    importBibtex :: mode :- "library" :> "import" :> ReqBody '[FormUrlEncoded] ImportForm :> Post '[PlainText] Text,
     -- `shelf` picks the library tab; the other parameters are the list's filters.
     exportBibtex :: mode :- "library" :> "export.bib" :> QueryString :> Get '[PlainText] Text,
     setMembership :: mode :- "papers" :> Capture "paperId" Int64 :> "groups" :> ReqBody '[FormUrlEncoded] MembershipForm :> Post '[HTML] (Html ()),
@@ -76,6 +77,12 @@ newtype NoteForm = NoteForm {note :: Text}
   deriving stock (Generic)
 
 instance FromForm NoteForm
+
+-- `group` is the group open when importing, empty for none.
+data ImportForm = ImportForm {bibtex :: Text, group :: Text}
+  deriving stock (Generic)
+
+instance FromForm ImportForm
 
 -- An empty parent puts the group at the top.
 data GroupForm = GroupForm {name :: Text, parent :: Text}

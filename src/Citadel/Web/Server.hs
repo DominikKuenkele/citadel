@@ -17,6 +17,8 @@ import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (parseTier)
 import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
+import Citadel.Pipeline.Import (ImportSummary (..))
+import Citadel.Pipeline.Import qualified as Pipeline.Import
 import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (listPapers, selectedPapers)
 import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
@@ -24,7 +26,7 @@ import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Api, GroupForm (..), MembershipForm (..), MergeForm (..), MoveForm (..), NoteForm (..), RenameForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
+import Citadel.Web.Api (Api, GroupForm (..), ImportForm (..), MembershipForm (..), MergeForm (..), MoveForm (..), NoteForm (..), RenameForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (groupChips, libraryControls, seedControls, seededAs)
 import Citadel.Web.ListQuery (parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfName, shelfPath, shelves)
@@ -123,6 +125,11 @@ server subject username =
         setHttpRoute "/papers/{paperId}/star"
         User user _ <- signedIn
         libraryControls paperId <$> Pipeline.Library.changeEntry user paperId (withStar form.starred),
+      importBibtex = \form -> do
+        setHttpRoute "/library/import"
+        User user _ <- signedIn
+        result <- Pipeline.Import.importBibtex user (readMaybe (Text.unpack form.group)) form.bibtex
+        either refuse (pure . importSummary) result,
       paperPdf = \paperId -> do
         setHttpRoute "/papers/{paperId}/pdf"
         User user _ <- signedIn
@@ -239,6 +246,12 @@ server subject username =
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
+    importSummary summary =
+      Text.unlines $
+        [ "Imported " <> count (summary.matched + summary.created) "entry" "entries" <> ": " <> showText summary.matched <> " already in Citadel, " <> showText summary.created <> " new" <> (if summary.withoutIdentifier > 0 then " (" <> showText summary.withoutIdentifier <> " without an Anthology id, arXiv id or DOI)" else "") <> "."
+        ]
+          <> [count (length summary.unreadable) "entry" "entries" <> " couldn't be read: " <> Text.intercalate ", " (take 10 summary.unreadable) <> (if length summary.unreadable > 10 then ", …" else "") | not (null summary.unreadable)]
+    count n one many = showText n <> " " <> (if n == 1 then one else many)
     refuse message = throwIO err409 {errBody = LBS.fromStrict (encodeUtf8 message)}
     -- The name as it is where the browser can take it, in ASCII where it can't.
     inlineAs name =
@@ -271,3 +284,6 @@ setSeed :: UserId -> Int64 -> Int64 -> Polarity -> App (Html ())
 setSeed user topicId paperId polarity = do
   _ <- Pipeline.seedPaper user topicId paperId polarity
   pure (seedControls topicId paperId (Just polarity))
+
+showText :: (Show a) => a -> Text
+showText = Text.pack . show

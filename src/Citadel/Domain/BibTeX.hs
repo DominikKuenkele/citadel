@@ -21,7 +21,9 @@ import Data.Text.Normalize (NormalizationMode (NFD), normalize)
 
 -- What Citadel knows of a paper to cite it.
 data CitedPaper = CitedPaper
-  { aclId :: Maybe Text,
+  { -- The user's own entry, if they imported one.
+    importedBibtex :: Maybe Text,
+    aclId :: Maybe Text,
     aclBibtex :: Maybe Text,
     arxivId :: Maybe Text,
     title :: Text,
@@ -32,10 +34,15 @@ data CitedPaper = CitedPaper
   }
   deriving stock (Eq, Show)
 
--- Where a paper's entry comes from, by preference: the Anthology's own entry, arXiv's form
--- for preprints, or else one built from what Citadel knows.
+-- Where a paper's entry comes from, by preference: the user's own imported entry, the
+-- Anthology's, arXiv's form for preprints, or else one built from what Citadel knows.
 sourceOf :: CitedPaper -> Source
-sourceOf p = case (p.aclBibtex, p.arxivId) of
+sourceOf p = case p.importedBibtex of
+  Just written -> FromImport written
+  Nothing -> published p
+
+published :: CitedPaper -> Source
+published p = case (p.aclBibtex, p.arxivId) of
   (Just written, _) -> FromAnthology written
   (Nothing, Just arxiv) -> FromArxiv {arxivId = arxiv, title = p.title, authors = p.authors, year = p.year}
   (Nothing, Nothing) -> FromOwnData {title = p.title, authors = p.authors, year = p.year, venue = p.venue, doi = p.doi}
@@ -43,14 +50,15 @@ sourceOf p = case (p.aclBibtex, p.arxivId) of
 -- An Anthology paper whose entry isn't imported yet would get a key other than the
 -- Anthology's, so its key isn't kept until the entry is there.
 settled :: CitedPaper -> Bool
-settled p = isNothing p.aclId || isJust p.aclBibtex
+settled p = isJust p.importedBibtex || isNothing p.aclId || isJust p.aclBibtex
 
 -- An entry under a key that may still change.
 provisionalEntry :: Text -> Source -> Text
 provisionalEntry key source = "% The Anthology's entry isn't imported yet; this key may still change.\n" <> entryFor key source
 
 data Source
-  = FromAnthology Text
+  = FromImport Text
+  | FromAnthology Text
   | FromArxiv {arxivId :: Text, title :: Text, authors :: [Text], year :: Integer}
   | FromOwnData {title :: Text, authors :: [Text], year :: Integer, venue :: Maybe Text, doi :: Maybe Text}
   deriving stock (Eq, Show)
@@ -58,6 +66,7 @@ data Source
 -- The entry under the paper's citation key.
 entryFor :: Text -> Source -> Text
 entryFor key = \case
+  FromImport written -> withKey key written
   FromAnthology written -> withKey key written
   FromArxiv {arxivId, title, authors, year} ->
     entry
@@ -109,6 +118,7 @@ withKey key written =
 -- words that say something. The Anthology's own key, where there is one, comes first.
 keyCandidates :: Source -> [Text]
 keyCandidates source = case source of
+  FromImport written -> [officialKey written]
   FromAnthology written -> [officialKey written]
   FromArxiv {title, authors, year} -> generated title authors year
   FromOwnData {title, authors, year} -> generated title authors year

@@ -162,9 +162,9 @@ insertPapers batch =
         from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[])
           as batch (arxiv_id, title, abstract, authors, comment, published_on)
         on conflict (arxiv_id) do update
-          set title = excluded.title, abstract = excluded.abstract, authors = excluded.authors, comment = excluded.comment
-          where (papers.title, papers.abstract, papers.authors, papers.comment)
-            is distinct from (excluded.title, excluded.abstract, excluded.authors, excluded.comment)
+          set title = excluded.title, abstract = excluded.abstract, authors = excluded.authors, comment = excluded.comment, imported = false
+          where (papers.title, papers.abstract, papers.authors, papers.comment, papers.imported)
+            is distinct from (excluded.title, excluded.abstract, excluded.authors, excluded.comment, false)
         returning xmax = 0 as inserted
       )
       select count(*) filter (where inserted) :: int8 from upserted
@@ -198,14 +198,16 @@ insertAnthologyPapers batch =
         on conflict (acl_id) do update
           set doi = coalesce(excluded.doi, papers.doi),
               acl_bibtex = excluded.acl_bibtex,
+              imported = false,
               title = case when papers.arxiv_id is null then excluded.title else papers.title end,
               abstract = case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
               authors = case when papers.arxiv_id is null then excluded.authors else papers.authors end,
               published_on = case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
               date_precision = case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end,
               venue = excluded.venue
-          where (papers.doi, papers.venue, papers.acl_bibtex, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
+          where (papers.imported, papers.doi, papers.venue, papers.acl_bibtex, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
             is distinct from (
+              false,
               coalesce(excluded.doi, papers.doi),
               excluded.venue,
               excluded.acl_bibtex,
@@ -237,10 +239,17 @@ insertVenuePapers batch =
         Vector.fromList (map (precisionText . (.precision)) batch)
       )
       [vectorStatement|
+      with batch as (
+        select * from unnest($1 :: int8[], $2 :: text?[], $3 :: text?[], $4 :: text?[], $5 :: text[], $6 :: text[], $7 :: text[], $8 :: text[], $9 :: date[], $10 :: text[])
+          as batch (corpus_id, arxiv_id, acl_id, doi, title, abstract, authors, venue, published_on, date_precision)
+      ),
+      shared as (
+        update papers p set imported = false from batch
+        where p.imported and (p.s2_corpus_id = batch.corpus_id or p.arxiv_id = batch.arxiv_id or p.acl_id = batch.acl_id or p.doi = batch.doi)
+      )
       insert into papers (s2_corpus_id, arxiv_id, acl_id, doi, title, abstract, authors, venue, s2_venue, published_on, date_precision)
       select corpus_id, arxiv_id, acl_id, doi, title, abstract, string_to_array(authors, chr(31)), venue, venue, published_on, date_precision
-      from unnest($1 :: int8[], $2 :: text?[], $3 :: text?[], $4 :: text?[], $5 :: text[], $6 :: text[], $7 :: text[], $8 :: text[], $9 :: date[], $10 :: text[])
-        as batch (corpus_id, arxiv_id, acl_id, doi, title, abstract, authors, venue, published_on, date_precision)
+      from batch
       where not exists (
         select 1 from papers p
         where p.s2_corpus_id = batch.corpus_id or p.arxiv_id = batch.arxiv_id or p.acl_id = batch.acl_id or p.doi = batch.doi
@@ -252,11 +261,12 @@ insertVenuePapers batch =
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
 -- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
 -- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
--- but takes over the Anthology id and venue; seeds, library entries, their files and keys move along. A user's
--- files move along, a live one winning over a removed one, and the user's library
--- entries for all versions become one, grouped first since several duplicates can merge into
+-- but takes over the Anthology id and venue. Seeds, files (a live one winning over a removed
+-- one), imported entries and citation keys move along, and a user's library entries for all
+-- versions become one, grouped first since several duplicates can merge into
 -- one paper at once: read if any version was read, starred if any was, every distinct note,
 -- and the kept version's citation key, or else a removed one's, so \cite keeps working.
+-- Pairs known otherwise wait in merge_requests and are merged the same way.
 -- One statement, so the move and the delete happen together. Pairs are matched by two
 -- joins rather than one on either id, since an OR keeps Postgres from hash joining.
 mergeDuplicates :: Session [Int64]
@@ -273,9 +283,11 @@ mergeDuplicates =
         select dup.id, keep.id
         from papers dup join papers keep on keep.oa_work_id = dup.oa_work_id and keep.arxiv_id is not null
         where dup.arxiv_id is null
+        union all
+        select dup_id, keep_id from merge_requests
       ),
       pairs as (
-        select distinct on (matches.dup_id) matches.dup_id, matches.keep_id, dup.acl_id, dup.doi, dup.venue, dup.acl_bibtex
+        select distinct on (matches.dup_id) matches.dup_id, matches.keep_id, dup.acl_id, dup.doi, dup.venue, dup.acl_bibtex, dup.imported
         from matches join papers dup on dup.id = matches.dup_id
         order by matches.dup_id, matches.keep_id
       ),
@@ -312,6 +324,13 @@ mergeDuplicates =
             added_at = excluded.added_at, deleted = false, revision = nextval('paper_file_revisions')
         where paper_files.deleted and not excluded.deleted
       ),
+      moved_imports as (
+        insert into imported_entries (user_id, paper_id, bibtex, imported_at)
+        select distinct on (i.user_id, pairs.keep_id) i.user_id, pairs.keep_id, i.bibtex, i.imported_at
+        from imported_entries i join pairs on i.paper_id = pairs.dup_id
+        order by i.user_id, pairs.keep_id, i.imported_at desc
+        on conflict (user_id, paper_id) do nothing
+      ),
       moved_keys as (
         insert into citation_keys (user_id, paper_id, key)
         select k.user_id, pairs.keep_id, min(k.key) from citation_keys k join pairs on k.paper_id = pairs.dup_id
@@ -325,13 +344,14 @@ mergeDuplicates =
       ),
       removed as (
         delete from papers using pairs where papers.id = pairs.dup_id
-        returning pairs.keep_id, pairs.acl_id, pairs.doi, pairs.venue, pairs.acl_bibtex
+        returning pairs.keep_id, pairs.acl_id, pairs.doi, pairs.venue, pairs.acl_bibtex, pairs.imported
       )
       update papers
       set acl_id = coalesce(papers.acl_id, removed.acl_id),
           doi = coalesce(papers.doi, removed.doi),
           venue = coalesce(removed.venue, papers.venue),
-          acl_bibtex = coalesce(removed.acl_bibtex, papers.acl_bibtex)
+          acl_bibtex = coalesce(removed.acl_bibtex, papers.acl_bibtex),
+          imported = papers.imported and not exists (select from removed r where r.keep_id = papers.id and not r.imported)
       from removed
       where papers.id = removed.keep_id
       returning papers.id :: int8
@@ -649,6 +669,7 @@ saveCitations batch =
 -- because joining them per row looked each seed up again for every paper. A paper is
 -- never compared with itself, so making it a seed doesn't inflate its own score, and only
 -- with seeds embedded by the same model, since vectors of different models don't compare.
+-- Papers only someone's import knows are shown to those who have them in their library.
 signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
 signals (UserId userId) topicId search = do
   rows <-
@@ -678,6 +699,7 @@ signals (UserId userId) topicId search = do
                  max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
           from seeds where seeds.id <> p.id and seeds.embedding_model is not distinct from p.embedding_model
         ) sims on true
+        where not p.imported or le.paper_id is not null
       |]
   pure
     [ Signals
@@ -735,18 +757,19 @@ intArrayLiteral values = "{" <> Text.intercalate "," (map (maybe "NULL" (Text.pa
 vectorLiteral :: [Float] -> Text
 vectorLiteral values = "[" <> Text.intercalate "," (map (Text.pack . show) values) <> "]"
 
--- What Citadel knows of each paper to cite it.
-citedPapers :: [Int64] -> Session [(Int64, CitedPaper)]
-citedPapers ids = do
+-- What Citadel and the user know of each paper to cite it.
+citedPapers :: UserId -> [Int64] -> Session [(Int64, CitedPaper)]
+citedPapers (UserId userId) ids = do
   rows <-
     Session.statement
-      (Vector.fromList ids)
+      (userId, Vector.fromList ids)
       [vectorStatement|
-        select id :: int8, acl_id :: text?, acl_bibtex :: text?, arxiv_id :: text?, title :: text, authors :: text[],
-               extract(year from published_on) :: int8, venue :: text?, doi :: text?
-        from papers where id = any ($1 :: int8[])
+        select p.id :: int8, i.bibtex :: text?, p.acl_id :: text?, p.acl_bibtex :: text?, p.arxiv_id :: text?, p.title :: text, p.authors :: text[],
+               extract(year from p.published_on) :: int8, p.venue :: text?, p.doi :: text?
+        from papers p left join imported_entries i on i.user_id = $1 :: int8 and i.paper_id = p.id
+        where p.id = any ($2 :: int8[])
       |]
   pure
-    [ (paperId, CitedPaper {aclId, aclBibtex, arxivId, title, authors = Vector.toList authors, year = fromIntegral year, venue, doi})
-    | (paperId, aclId, aclBibtex, arxivId, title, authors, year, venue, doi) <- toList rows
+    [ (paperId, CitedPaper {importedBibtex, aclId, aclBibtex, arxivId, title, authors = Vector.toList authors, year = fromIntegral year, venue, doi})
+    | (paperId, importedBibtex, aclId, aclBibtex, arxivId, title, authors, year, venue, doi) <- toList rows
     ]

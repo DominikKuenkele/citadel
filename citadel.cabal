@@ -30,6 +30,7 @@ library
     Citadel.Config
     Citadel.Db
     Citadel.Db.Files
+    Citadel.Db.Imports
     Citadel.Db.Library
     Citadel.Db.Papers
     Citadel.Db.Runs
@@ -42,7 +43,9 @@ library
     Citadel.Db.Weights
     Citadel.Domain.AclId
     Citadel.Domain.ArxivId
+    Citadel.Domain.BibFile
     Citadel.Domain.BibTeX
+    Citadel.Domain.Import
     Citadel.Domain.Latex
     Citadel.Domain.Library
     Citadel.Domain.Paper
@@ -53,6 +56,7 @@ library
     Citadel.Domain.Venue
     Citadel.Files
     Citadel.Pipeline.BibTeX
+    Citadel.Pipeline.Import
     Citadel.Pipeline.Ingest
     Citadel.Pipeline.Library
     Citadel.Pipeline.Papers
@@ -132,6 +136,7 @@ test-suite citadel-test
   other-modules:
     Citadel.Domain.ArxivIdSpec
     Citadel.Domain.BibTeXSpec
+    Citadel.Domain.ImportSpec
     Citadel.Domain.LatexSpec
     Citadel.Domain.LibrarySpec
     Citadel.Domain.PaperSpec
@@ -163,6 +168,7 @@ test-suite citadel-e2e
   ghc-options:        -threaded
   other-modules:
     Citadel.E2E.Harness
+    Citadel.E2E.ImportSpec
     Citadel.E2E.IngestSpec
     Citadel.E2E.LibrarySpec
     Citadel.E2E.PapersSpec

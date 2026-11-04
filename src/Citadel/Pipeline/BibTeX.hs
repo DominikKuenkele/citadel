@@ -30,16 +30,16 @@ data Key = Key {text :: Text, kept :: Bool}
 -- its key the first time it is asked for and keeps it; one still waiting for its Anthology
 -- entry gets a provisional key that isn't kept.
 keysFor :: UserId -> [Int64] -> App [(Int64, Key, CitedPaper)]
-keysFor user = keysWith (Library.assignKeys user)
+keysFor user = keysWith user (Library.assignKeys user)
 
 -- The keys papers have, or would get, without giving any out; for reading, like opening a
 -- PDF.
 currentKeys :: UserId -> [Int64] -> App [(Int64, Key, CitedPaper)]
-currentKeys user = keysWith (\papers _ -> Library.lookUpKeys user papers)
+currentKeys user = keysWith user (\papers _ -> Library.lookUpKeys user papers)
 
-keysWith :: ([Int64] -> (Set Text -> [Int64] -> [(Int64, Text)]) -> Session (Set Text, [(Int64, Maybe Text)])) -> [Int64] -> App [(Int64, Key, CitedPaper)]
-keysWith keysOf papers = do
-  cited <- Map.fromList <$> runDb (Papers.citedPapers papers)
+keysWith :: UserId -> ([Int64] -> (Set Text -> [Int64] -> [(Int64, Text)]) -> Session (Set Text, [(Int64, Maybe Text)])) -> [Int64] -> App [(Int64, Key, CitedPaper)]
+keysWith user keysOf papers = do
+  cited <- Map.fromList <$> runDb (Papers.citedPapers user papers)
   let keyFor used paper = uniqueKey used (keyCandidates (sourceOf paper))
       give used (paperId, paper) = let key = keyFor used paper in (Set.insert key used, (paperId, key))
       choose taken missing = snd (mapAccumL give taken [(paperId, paper) | paperId <- missing, Just paper <- [Map.lookup paperId cited], settled paper])

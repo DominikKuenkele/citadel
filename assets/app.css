@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "../src";
 @source "../static/tree.js";
+@source "../static/import.js";
 
 /* Dark mode follows the `dark` class on <html>, set from the saved choice or the system setting. */
 @custom-variant dark (&:where(.dark, .dark *));
