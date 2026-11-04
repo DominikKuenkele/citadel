@@ -33,6 +33,9 @@ data Routes mode = Routes
     seedPaper :: mode :- "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[FormUrlEncoded] SeedTopicForm :> Post '[HTML] (Html ()),
     setStatus :: mode :- "papers" :> Capture "paperId" Int64 :> "status" :> ReqBody '[FormUrlEncoded] StatusForm :> Post '[HTML] (Html ()),
     setStar :: mode :- "papers" :> Capture "paperId" Int64 :> "star" :> ReqBody '[FormUrlEncoded] StarForm :> Post '[HTML] (Html ()),
+    paperBibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text,
+    -- `shelf` picks the library tab; the other parameters are the list's filters.
+    exportBibtex :: mode :- "library" :> "export.bib" :> QueryString :> Get '[PlainText] Text,
     setMembership :: mode :- "papers" :> Capture "paperId" Int64 :> "groups" :> ReqBody '[FormUrlEncoded] MembershipForm :> Post '[HTML] (Html ()),
     saveNote :: mode :- "papers" :> Capture "paperId" Int64 :> "note" :> ReqBody '[FormUrlEncoded] NoteForm :> Post '[HTML] (Html ()),
     status :: mode :- "status" :> Get '[HTML] (Html ()),

@@ -106,6 +106,43 @@ spec = around withCitadel $
       treeView `shouldSatisfy` has ("name=\"group\" value=\"" <> thesis <> "\"")
       treeView `shouldSatisfy` has "name=\"tree\" value=\"on\""
 
+    it "exports the BibTeX of the library or a group, keeping each paper's citation key" $ \c -> do
+      anthology <- insertPaper c (fixture "Second Workshop on Sign Language Processing" day) {aclId = Just "2026.wslp-1.1"}
+      exec c ("update papers set acl_bibtex = '@inproceedings{singh-etal-2026-second,\n    month = oct\n}' where id = " <> showText anthology)
+      preprint <- insertPaper c (fixture "Parsing with Grammars" day) {arxivId = Just "2601.08892", authors = ["Ada Lovelace"]}
+      _ <- insertPaper c (fixture "Not in the library" day)
+      forM_ [anthology, preprint] $ \paper -> post c alice ("/papers/" <> showText paper <> "/star") [("starred", "true")]
+
+      library <- get c alice "/library/export.bib?shelf=starred"
+      library `shouldSatisfy` has "@inproceedings{singh-etal-2026-second,\n    month = oct\n}"
+      library `shouldSatisfy` has "@misc{lovelace-2026-parsing,"
+      library `shouldSatisfy` has "eprint = {2601.08892}"
+      library `shouldNotSatisfy` has "Not in the library"
+      queryText c "select string_agg(key, ' ' order by key) from citation_keys" `shouldReturn` "lovelace-2026-parsing singh-etal-2026-second"
+
+      _ <- post c alice "/library/groups" [("name", "Thesis"), ("parent", "")]
+      thesis <- queryText c "select id::text from library_groups"
+      _ <- post c alice ("/papers/" <> showText preprint <> "/groups") [("group", thesis), ("member", "true")]
+      byGroup <- get c alice ("/library/export.bib?group=" <> thesis)
+      byGroup `shouldSatisfy` has "@misc{lovelace-2026-parsing,"
+      byGroup `shouldNotSatisfy` has "singh-etal"
+
+      -- A key stays once given, even if the paper's data would make another one now, and
+      -- even if the paper leaves the library and comes back.
+      exec c ("update papers set title = 'Grammars Revisited' where id = " <> showText preprint)
+      _ <- post c alice ("/papers/" <> showText preprint <> "/star") [("starred", "false")]
+      _ <- post c alice ("/papers/" <> showText preprint <> "/groups") [("group", thesis), ("member", "false")]
+      queryText c ("select count(*)::text from library_entries where paper_id = " <> showText preprint) `shouldReturn` "0"
+      _ <- post c alice ("/papers/" <> showText preprint <> "/star") [("starred", "true")]
+      get c alice ("/papers/" <> showText preprint <> "/bibtex") >>= (`shouldSatisfy` has "@misc{lovelace-2026-parsing,")
+
+      -- Until its Anthology entry is imported, an Anthology paper's key isn't kept.
+      waiting <- insertPaper c (fixture "Waiting for the Anthology" day) {aclId = Just "2026.acl-long.7"}
+      _ <- post c alice ("/papers/" <> showText waiting <> "/star") [("starred", "true")]
+      get c alice ("/papers/" <> showText waiting <> "/bibtex") >>= (`shouldSatisfy` has "this key may still change")
+      queryText c ("select count(*)::text from citation_keys where paper_id = " <> showText waiting) `shouldReturn` "0"
+      (.status) <$> get c (Just "bob") ("/papers/" <> showText preprint <> "/bibtex") `shouldReturn` 404
+
     it "only puts papers into the user's own groups" $ \c -> do
       paper <- insertPaper c (fixture "Some paper" day)
       _ <- post c alice "/library/groups" [("name", "Alice's group"), ("parent", "")]

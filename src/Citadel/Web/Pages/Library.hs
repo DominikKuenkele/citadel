@@ -1,4 +1,4 @@
-module Citadel.Web.Pages.Library (libraryPage, shelfPath, shelves) where
+module Citadel.Web.Pages.Library (libraryPage, shelfPath, shelves, shelfName) where
 
 import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupPath, groupTree, noEntry)
 import Citadel.Domain.Paper (StoredPaper (..))
@@ -34,16 +34,24 @@ libraryPage viewer shelf topics groups q total papers = layout viewer LibraryTab
                     else "border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
             ]
             (toHtml (shelfLabel s))
-      a_
-        [ href_ (listUrl path q {groupView = not q.groupView, page = 1}),
-          makeAttributes "aria-pressed" (if q.groupView then "true" else "false"),
-          class_ $
-            "mb-1.5 shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium "
-              <> if q.groupView
-                then "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
-                else "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-        ]
-        "Groups"
+      div_ [class_ "mb-1.5 flex shrink-0 gap-2"] $ do
+        button_
+          [ type_ "button",
+            title_ "Copy the BibTeX of the papers listed here",
+            makeAttributes "onclick" ("copyFrom(this, '" <> listUrl "/library/export.bib" q {page = 1} <> "&shelf=" <> shelfName shelf <> "')"),
+            class_ "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 data-copied:border-emerald-300 data-copied:text-emerald-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          ]
+          "Copy BibTeX"
+        a_
+          [ href_ (listUrl path q {groupView = not q.groupView, page = 1}),
+            makeAttributes "aria-pressed" (if q.groupView then "true" else "false"),
+            class_ $
+              "rounded-md border px-2.5 py-1 text-xs font-medium "
+                <> if q.groupView
+                  then "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                  else "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          ]
+          "Groups"
     if q.groupView
       then div_ [class_ "grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]"] $ do
         aside_ [class_ "lg:sticky lg:top-4 lg:self-start"] (groupTreePanel path groups q)
@@ -133,6 +141,14 @@ noteField paperId note =
 
 shelves :: [Shelf]
 shelves = [WholeLibrary, WithStatus ToRead, WithStatus HaveRead, StarredOnly]
+
+-- The shelf as the export names it.
+shelfName :: Shelf -> Text
+shelfName = \case
+  WholeLibrary -> ""
+  WithStatus ToRead -> "reading-list"
+  WithStatus HaveRead -> "read"
+  StarredOnly -> "starred"
 
 shelfPath :: Shelf -> Text
 shelfPath = \case

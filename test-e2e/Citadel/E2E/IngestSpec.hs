@@ -32,6 +32,8 @@ spec = around withCitadel $ describe "the hourly run" $ do
     -- One row for the preprint and its Anthology version, rated by the Anthology venue.
     queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
     paper "2610.37068" "acl_id || ' | ' || venue || ' | ' || venue_key" `shouldReturn` "2026.trustnlp-main.4 | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) | trustnlp"
+    -- The Anthology's entry, for citing, comes along too.
+    paper "2610.37068" "split_part(acl_bibtex, chr(10), 1)" `shouldReturn` "@inproceedings{chen-etal-2026-uncertainty-aware-proxy,"
 
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
       `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok openalex=ok venue-aliases=ok venues=ok"

@@ -50,7 +50,9 @@ data AnthologyPaper = AnthologyPaper
     authors :: [Text],
     venue :: Maybe Text,
     publishedOn :: Day,
-    precision :: DatePrecision
+    precision :: DatePrecision,
+    -- The entry as the Anthology publishes it, for citing, without the abstract.
+    bibtex :: Text
   }
   deriving stock (Eq, Show)
 

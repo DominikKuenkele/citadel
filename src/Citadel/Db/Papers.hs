@@ -32,11 +32,13 @@ module Citadel.Db.Papers
     saveCitations,
     signals,
     papersByIds,
+    citedPapers,
   )
 where
 
 import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
+import Citadel.Domain.BibTeX (CitedPaper (..))
 import Citadel.Domain.Library (Entry (..), parseStatus)
 import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive)
 import Citadel.Domain.Scoring (Signals (..), Similarity (..))
@@ -185,25 +187,28 @@ insertAnthologyPapers batch =
         Vector.fromList (map (Text.intercalate authorSeparator . (.authors)) batch),
         Vector.fromList (map (.venue) batch),
         Vector.fromList (map (.publishedOn) batch),
-        Vector.fromList (map (precisionText . (.precision)) batch)
+        Vector.fromList (map (precisionText . (.precision)) batch),
+        Vector.fromList (map (.bibtex) batch)
       )
       [vectorStatement|
-        insert into papers (acl_id, doi, title, abstract, authors, venue, published_on, date_precision)
-        select distinct on (acl_id) acl_id, doi, title, abstract, string_to_array(authors, chr(31)), venue, published_on, date_precision
-        from unnest($1 :: text[], $2 :: text?[], $3 :: text[], $4 :: text[], $5 :: text[], $6 :: text?[], $7 :: date[], $8 :: text[])
-          as batch (acl_id, doi, title, abstract, authors, venue, published_on, date_precision)
+        insert into papers (acl_id, doi, title, abstract, authors, venue, published_on, date_precision, acl_bibtex)
+        select distinct on (acl_id) acl_id, doi, title, abstract, string_to_array(authors, chr(31)), venue, published_on, date_precision, acl_bibtex
+        from unnest($1 :: text[], $2 :: text?[], $3 :: text[], $4 :: text[], $5 :: text[], $6 :: text?[], $7 :: date[], $8 :: text[], $9 :: text[])
+          as batch (acl_id, doi, title, abstract, authors, venue, published_on, date_precision, acl_bibtex)
         on conflict (acl_id) do update
           set doi = coalesce(excluded.doi, papers.doi),
+              acl_bibtex = excluded.acl_bibtex,
               title = case when papers.arxiv_id is null then excluded.title else papers.title end,
               abstract = case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
               authors = case when papers.arxiv_id is null then excluded.authors else papers.authors end,
               published_on = case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
               date_precision = case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end,
               venue = excluded.venue
-          where (papers.doi, papers.venue, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
+          where (papers.doi, papers.venue, papers.acl_bibtex, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
             is distinct from (
               coalesce(excluded.doi, papers.doi),
               excluded.venue,
+              excluded.acl_bibtex,
               case when papers.arxiv_id is null then excluded.title else papers.title end,
               case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
               case when papers.arxiv_id is null then excluded.authors else papers.authors end,
@@ -249,7 +254,8 @@ insertVenuePapers batch =
 -- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
 -- but takes over the Anthology id and venue; seeds and library entries move along. A user's
 -- entries for all versions become one, grouped first since several duplicates can merge into
--- one paper at once: read if any version was read, starred if any was, every distinct note.
+-- one paper at once: read if any version was read, starred if any was, every distinct note,
+-- and the kept version's citation key, or else a removed one's, so \cite keeps working.
 -- One statement, so the move and the delete happen together. Pairs are matched by two
 -- joins rather than one on either id, since an OR keeps Postgres from hash joining.
 mergeDuplicates :: Session [Int64]
@@ -268,7 +274,7 @@ mergeDuplicates =
         where dup.arxiv_id is null
       ),
       pairs as (
-        select distinct on (matches.dup_id) matches.dup_id, matches.keep_id, dup.acl_id, dup.doi, dup.venue
+        select distinct on (matches.dup_id) matches.dup_id, matches.keep_id, dup.acl_id, dup.doi, dup.venue, dup.acl_bibtex
         from matches join papers dup on dup.id = matches.dup_id
         order by matches.dup_id, matches.keep_id
       ),
@@ -294,6 +300,12 @@ mergeDuplicates =
                         else library_entries.note || chr(10) || chr(10) || excluded.note end,
             added_at = least(library_entries.added_at, excluded.added_at)
       ),
+      moved_keys as (
+        insert into citation_keys (user_id, paper_id, key)
+        select k.user_id, pairs.keep_id, min(k.key) from citation_keys k join pairs on k.paper_id = pairs.dup_id
+        group by k.user_id, pairs.keep_id
+        on conflict (user_id, paper_id) do nothing
+      ),
       moved_groups as (
         insert into entry_groups (user_id, paper_id, group_id)
         select g.user_id, pairs.keep_id, g.group_id from entry_groups g join pairs on g.paper_id = pairs.dup_id
@@ -301,12 +313,13 @@ mergeDuplicates =
       ),
       removed as (
         delete from papers using pairs where papers.id = pairs.dup_id
-        returning pairs.keep_id, pairs.acl_id, pairs.doi, pairs.venue
+        returning pairs.keep_id, pairs.acl_id, pairs.doi, pairs.venue, pairs.acl_bibtex
       )
       update papers
       set acl_id = coalesce(papers.acl_id, removed.acl_id),
           doi = coalesce(papers.doi, removed.doi),
-          venue = coalesce(removed.venue, papers.venue)
+          venue = coalesce(removed.venue, papers.venue),
+          acl_bibtex = coalesce(removed.acl_bibtex, papers.acl_bibtex)
       from removed
       where papers.id = removed.keep_id
       returning papers.id :: int8
@@ -708,3 +721,19 @@ intArrayLiteral values = "{" <> Text.intercalate "," (map (maybe "NULL" (Text.pa
 
 vectorLiteral :: [Float] -> Text
 vectorLiteral values = "[" <> Text.intercalate "," (map (Text.pack . show) values) <> "]"
+
+-- What Citadel knows of each paper to cite it.
+citedPapers :: [Int64] -> Session [(Int64, CitedPaper)]
+citedPapers ids = do
+  rows <-
+    Session.statement
+      (Vector.fromList ids)
+      [vectorStatement|
+        select id :: int8, acl_id :: text?, acl_bibtex :: text?, arxiv_id :: text?, title :: text, authors :: text[],
+               extract(year from published_on) :: int8, venue :: text?, doi :: text?
+        from papers where id = any ($1 :: int8[])
+      |]
+  pure
+    [ (paperId, CitedPaper {aclId, aclBibtex, arxivId, title, authors = Vector.toList authors, year = fromIntegral year, venue, doi})
+    | (paperId, aclId, aclBibtex, arxivId, title, authors, year, venue, doi) <- toList rows
+    ]

@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Papers (listPapers) where
+module Citadel.Pipeline.Papers (listPapers, selectedPapers) where
 
 import Citadel.App (App)
 import Citadel.Db (runDb)
@@ -11,6 +11,7 @@ import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Signals (..), pageSi
 import Citadel.Domain.User (UserId)
 import Citadel.Telemetry (traced)
 import Control.Monad.Reader (liftIO)
+import Data.Int (Int64)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Time (getCurrentTime, utctDay)
@@ -19,13 +20,21 @@ import Data.Time (getCurrentTime, utctDay)
 -- to the whole collection; only the requested page is sorted and loaded in full.
 listPapers :: UserId -> Maybe Shelf -> ListQuery -> App (Int, [(Scored, StoredPaper)])
 listPapers user shelf q = traced "list_papers" $ do
+  selected <- selection user shelf q
+  -- The lazy merge sort only orders as far as the requested page needs.
+  let visible = take pageSize (drop ((q.page - 1) * pageSize) (sortScored q.sortBy q.direction selected))
+  details <- runDb (Papers.papersByIds (map (.signals.paperId) visible))
+  let byId = Map.fromList [(p.paperId, p) | p <- details]
+  pure (length selected, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])
+
+-- All papers a list shows, in its order, without paging.
+selectedPapers :: UserId -> Maybe Shelf -> ListQuery -> App [Int64]
+selectedPapers user shelf q = traced "selected_papers" $ map (.signals.paperId) . sortScored q.sortBy q.direction <$> selection user shelf q
+
+selection :: UserId -> Maybe Shelf -> ListQuery -> App [Scored]
+selection user shelf q = do
   today <- utctDay <$> liftIO getCurrentTime
   weights <- runDb (Weights.loadWeights user)
   everything <- runDb (Papers.signals user q.topicId q.search)
   groups <- maybe (pure []) (const (runDb (Library.listGroups user))) q.group
-  let selected = filter (selects (selectionFor today shelf groups q)) (score today weights (isJust q.topicId) everything)
-      -- The lazy merge sort only orders as far as the requested page needs.
-      visible = take pageSize (drop ((q.page - 1) * pageSize) (sortScored q.sortBy q.direction selected))
-  details <- runDb (Papers.papersByIds (map (.signals.paperId) visible))
-  let byId = Map.fromList [(p.paperId, p) | p <- details]
-  pure (length selected, [(s, p) | s <- visible, Just p <- [Map.lookup s.signals.paperId byId]])
+  pure (filter (selects (selectionFor today shelf groups q)) (score today weights (isJust q.topicId) everything))

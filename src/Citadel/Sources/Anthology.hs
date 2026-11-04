@@ -38,31 +38,32 @@ fetchIfChanged endpoint lastEtag = traced "anthology.fetch" $ do
 -- Nothing so they can be counted.
 parseBibTeX :: Lazy.Text.Text -> [Maybe AnthologyPaper]
 parseBibTeX input = case Lazy.parse (A.skipSpace *> entry) input of
-  Lazy.Done rest (kind, fields)
-    | kind `elem` ["inproceedings", "article"] -> paper fields : parseBibTeX rest
+  Lazy.Done rest (kind, key, fields)
+    | kind `elem` ["inproceedings", "article"] -> paper kind key fields : parseBibTeX rest
     | otherwise -> parseBibTeX rest
   Lazy.Fail rest _ _
     | Lazy.Text.null (Lazy.Text.strip rest) -> []
     | otherwise -> Nothing : parseBibTeX (Lazy.Text.dropWhile (/= '@') (Lazy.Text.drop 1 rest))
 
-entry :: A.Parser (Text, [(Text, Text)])
+-- A field is its name, its value read and its value as written, to cite with.
+entry :: A.Parser (Text, Text, [(Text, Text, Text)])
 entry = do
   _ <- A.char '@'
   kind <- Text.toLower <$> A.takeWhile1 isAlpha
-  _ <- A.char '{' *> A.takeTill (== ',') *> A.char ','
+  key <- A.char '{' *> (Text.strip <$> A.takeTill (== ',')) <* A.char ','
   fields <- A.many' field
-  A.skipSpace *> A.char '}' $> (kind, fields)
+  A.skipSpace *> A.char '}' $> (kind, key, fields)
   where
     p $> x = p >> pure x
 
-field :: A.Parser (Text, Text)
+field :: A.Parser (Text, Text, Text)
 field = do
   A.skipSpace
   name <- Text.toLower <$> A.takeWhile1 (\c -> isAlphaNum c || c == '_' || c == '-')
   A.skipSpace *> A.char '=' *> A.skipSpace
   -- Parts can be concatenated, e.g. month = "16--21" # aug for a date range.
-  parts <- part `A.sepBy1` (A.skipSpace *> A.char '#' <* A.skipSpace)
-  A.skipSpace *> A.option ',' (A.char ',') >> pure (name, Text.unwords parts)
+  (raw, parts) <- A.match (part `A.sepBy1` (A.skipSpace *> A.char '#' <* A.skipSpace))
+  A.skipSpace *> A.option ',' (A.char ',') >> pure (name, Text.unwords parts, raw)
   where
     part = quoted <|> braced <|> A.takeWhile1 isAlphaNum
     quoted = A.char '"' *> balanced '"' <* A.char '"'
@@ -74,8 +75,8 @@ field = do
       _ | c == close && depth == 0 -> Nothing
       _ -> Just depth
 
-paper :: [(Text, Text)] -> Maybe AnthologyPaper
-paper fields = do
+paper :: Text -> Text -> [(Text, Text, Text)] -> Maybe AnthologyPaper
+paper kind key entryFields = do
   url <- get "url"
   aclId <- parseAclId (Text.dropWhileEnd (== '/') (snd (Text.breakOnEnd "aclanthology.org/" url)))
   title <- fromLatex <$> get "title"
@@ -91,9 +92,11 @@ paper fields = do
         authors = maybe [] authorNames (get "author"),
         venue = fromLatex <$> (get "booktitle" <|> get "journal"),
         publishedOn = fromGregorian year (maybe 1 id month) 1,
-        precision = if isNothing month then YearPrecision else MonthPrecision
+        precision = if isNothing month then YearPrecision else MonthPrecision,
+        bibtex = "@" <> kind <> "{" <> key <> Text.concat [",\n    " <> name <> " = " <> raw | (name, _, raw) <- entryFields, name /= "abstract"] <> "\n}"
       }
   where
+    fields = [(name, value) | (name, value, _) <- entryFields]
     get name = lookup name fields
     mfilter' = \case
       Just t | not (Text.null t) -> Just t

@@ -41,6 +41,7 @@ library
     Citadel.Db.Weights
     Citadel.Domain.AclId
     Citadel.Domain.ArxivId
+    Citadel.Domain.BibTeX
     Citadel.Domain.Latex
     Citadel.Domain.Library
     Citadel.Domain.Paper
@@ -48,6 +49,7 @@ library
     Citadel.Domain.Topic
     Citadel.Domain.User
     Citadel.Domain.Venue
+    Citadel.Pipeline.BibTeX
     Citadel.Pipeline.Ingest
     Citadel.Pipeline.Library
     Citadel.Pipeline.Papers
@@ -121,6 +123,7 @@ test-suite citadel-test
   main-is:            Main.hs
   other-modules:
     Citadel.Domain.ArxivIdSpec
+    Citadel.Domain.BibTeXSpec
     Citadel.Domain.LatexSpec
     Citadel.Domain.LibrarySpec
     Citadel.Domain.PaperSpec

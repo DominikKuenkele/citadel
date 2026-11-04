@@ -1,11 +1,12 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.Library (change, listGroups, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
+module Citadel.Db.Library (change, assignKeys, listGroups, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
 
 import Citadel.Domain.Library (Entry (..), Group (..), holdsAnything, noEntry, parseStatus, statusText)
 import Citadel.Domain.User (UserId (..))
 import Data.Foldable (toList)
 import Data.Int (Int64)
+import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -109,3 +110,25 @@ papersInGroups (UserId userId) groups =
     <$> Session.statement
       (userId, Vector.fromList (Set.toList groups))
       [vectorStatement| select distinct paper_id :: int8 from entry_groups where user_id = $1 :: int8 and group_id = any ($2 :: int8[]) |]
+
+-- Of the given papers, those in the user's library with their citation keys, in the given
+-- order. Papers without a key get the ones `choose` picks, given the keys the user already
+-- has, and keep them. One serializable transaction, so two requests at once can't hand out
+-- keys that aren't the stored ones.
+assignKeys :: UserId -> [Int64] -> (Set Text -> [Int64] -> [(Int64, Text)]) -> Session (Set Text, [(Int64, Maybe Text)])
+assignKeys (UserId userId) papers choose = Transaction.transaction Transaction.Serializable Transaction.Write $ do
+  inLibrary <-
+    Set.fromList . toList
+      <$> Transaction.statement
+        (userId, Vector.fromList papers)
+        [vectorStatement| select paper_id :: int8 from library_entries where user_id = $1 :: int8 and paper_id = any ($2 :: int8[]) |]
+  existing <-
+    Map.fromList . toList
+      <$> Transaction.statement userId [vectorStatement| select paper_id :: int8, key :: text from citation_keys where user_id = $1 :: int8 |]
+  let wanted = filter (`Set.member` inLibrary) papers
+      given = choose (Set.fromList (Map.elems existing)) [p | p <- wanted, p `Map.notMember` existing]
+      keys = Map.union existing (Map.fromList given)
+  Transaction.statement
+    (userId, Vector.fromList (map fst given), Vector.fromList (map snd given))
+    [resultlessStatement| insert into citation_keys (user_id, paper_id, key) select $1 :: int8, paper, key from unnest($2 :: int8[], $3 :: text[]) as given (paper, key) |]
+  pure (Set.fromList (Map.elems keys), [(p, Map.lookup p keys) | p <- wanted])

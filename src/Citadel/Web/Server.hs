@@ -16,8 +16,9 @@ import Citadel.Domain.Scoring (ListQuery (..), Weights (..))
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (parseTier)
+import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
 import Citadel.Pipeline.Library qualified as Pipeline.Library
-import Citadel.Pipeline.Papers (listPapers)
+import Citadel.Pipeline.Papers (listPapers, selectedPapers)
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
@@ -25,7 +26,7 @@ import Citadel.Telemetry (setHttpRoute)
 import Citadel.Web.Api (Api, GroupForm (..), MembershipForm (..), MergeForm (..), MoveForm (..), NoteForm (..), RenameForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (groupChips, libraryControls, seedControls, seededAs)
 import Citadel.Web.ListQuery (parseListQuery)
-import Citadel.Web.Pages.Library (libraryPage, shelfPath, shelves)
+import Citadel.Web.Pages.Library (libraryPage, shelfName, shelfPath, shelves)
 import Citadel.Web.Pages.Papers (papersPage)
 import Citadel.Web.Pages.Settings (settingsPage, tierRow, tierTable, venuesSection, weightsForm)
 import Citadel.Web.Pages.Status (statusPage)
@@ -38,7 +39,7 @@ import Control.Monad.Reader (asks, liftIO)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Foldable (find)
 import Data.Int (Int64)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -120,6 +121,18 @@ server subject username =
         setHttpRoute "/papers/{paperId}/star"
         User user _ <- signedIn
         libraryControls paperId <$> Pipeline.Library.changeEntry user paperId (withStar form.starred),
+      paperBibtex = \paperId -> do
+        setHttpRoute "/papers/{paperId}/bibtex"
+        User user _ <- signedIn
+        entries <- Pipeline.BibTeX.bibtexFor user [paperId]
+        maybe (throwIO err404) pure (listToMaybe entries),
+      exportBibtex = \query -> do
+        setHttpRoute "/library/export.bib"
+        User user _ <- signedIn
+        let q = parseListQuery query
+            shelf = fromMaybe WholeLibrary (find ((== join (lookup "shelf" query)) . Just . encodeUtf8 . shelfName) shelves)
+        entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (Just shelf) q
+        pure (Text.intercalate "\n\n" entries <> "\n"),
       setMembership = \paperId form -> do
         setHttpRoute "/papers/{paperId}/groups"
         User user _ <- signedIn

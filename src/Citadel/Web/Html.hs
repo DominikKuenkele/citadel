@@ -46,6 +46,7 @@ layout viewer active title content = doctypehtml_ $ do
     -- Runs before the stylesheet applies, so a saved dark choice never flashes light first.
     script_ [] themeScript
     script_ [] filterScript
+    script_ [] copyScript
     link_ [rel_ "stylesheet", href_ "/static/app.css"]
     -- htmx 4.0.1, served from here rather than a CDN.
     script_ [src_ "/static/htmx.min.js", defer_ "defer"] ("" :: Text)
@@ -102,6 +103,13 @@ filterScript =
   \try{sessionStorage.setItem('filters:'+location.pathname,location.search);\
   \var path=new URL(a.href).pathname,saved=sessionStorage.getItem('filters:'+path);\
   \if(saved)a.href=path+saved}catch(x){}})"
+
+-- Copying needs a secure context, which the deployment behind TLS and localhost both are.
+copyScript :: Text
+copyScript =
+  "function copyFrom(button,url){fetch(url).then(function(r){if(!r.ok)throw r;return r.text()})\
+  \.then(function(t){return navigator.clipboard.writeText(t)})\
+  \.then(function(){button.dataset.copied='';setTimeout(function(){delete button.dataset.copied},1200)},function(){alert('The BibTeX could not be copied.')})}"
 
 themeToggle :: Html ()
 themeToggle =

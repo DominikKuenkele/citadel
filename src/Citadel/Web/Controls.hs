@@ -1,9 +1,9 @@
 module Citadel.Web.Controls (seedControls, seedPicker, seededAs, libraryControls, groupChips) where
 
-import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), groupPath, groupTree, statusText)
+import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), groupPath, groupTree, holdsAnything, statusText)
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Web.Html (hxDelete, hxPost, hxSwap, hxTarget)
-import Control.Monad (unless)
+import Control.Monad (unless, when)
 import Data.Foldable (for_)
 import Data.Int (Int64)
 import Data.Set qualified as Set
@@ -51,6 +51,16 @@ libraryControls paperId entry = span_ [class_ "library flex gap-1.5"] $ do
   toggle "star" "starred" (if entry.starred then "false" else "true") entry.starred (if entry.starred then "Unstar" else "Star: worth keeping") amber (starIcon entry.starred)
   statusToggle ToRead (if onList ToRead then "Take off the reading list" else "Put on the reading list") blue (bookmarkIcon (onList ToRead))
   statusToggle HaveRead (if onList HaveRead then "Mark as not read" else "Mark as read") emerald (checkIcon (onList HaveRead))
+  -- Only papers in the library have a citation key.
+  when (holdsAnything entry) $
+    button_
+      [ type_ "button",
+        title_ "Copy the BibTeX entry",
+        makeAttributes "aria-label" "Copy the BibTeX entry",
+        makeAttributes "onclick" ("copyFrom(this, '/papers/" <> showText paperId <> "/bibtex')"),
+        class_ "h-8 w-8 rounded-md border border-slate-300 bg-white font-mono text-xs leading-none text-slate-500 hover:bg-slate-50 data-copied:border-emerald-300 data-copied:text-emerald-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+      ]
+      "{}"
   where
     onList status = entry.status == Just status
     statusToggle status label = toggle "status" "status" (if onList status then "" else statusText status) (onList status) label
