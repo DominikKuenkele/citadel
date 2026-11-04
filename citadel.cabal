@@ -29,6 +29,7 @@ library
     Citadel.App
     Citadel.Config
     Citadel.Db
+    Citadel.Db.Files
     Citadel.Db.Library
     Citadel.Db.Papers
     Citadel.Db.Runs
@@ -45,20 +46,24 @@ library
     Citadel.Domain.Latex
     Citadel.Domain.Library
     Citadel.Domain.Paper
+    Citadel.Domain.Pdf
     Citadel.Domain.Scoring
     Citadel.Domain.Topic
     Citadel.Domain.User
     Citadel.Domain.Venue
+    Citadel.Files
     Citadel.Pipeline.BibTeX
     Citadel.Pipeline.Ingest
     Citadel.Pipeline.Library
     Citadel.Pipeline.Papers
+    Citadel.Pipeline.Pdfs
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues
     Citadel.Sources.Anthology
     Citadel.Sources.Arxiv
     Citadel.Sources.Embedder
     Citadel.Sources.OpenAlex
+    Citadel.Sources.Pdfs
     Citadel.Sources.Http
     Citadel.Sources.SemanticScholar
     Citadel.Telemetry
@@ -79,6 +84,9 @@ library
   build-depends:
     , aeson
     , attoparsec
+    , cryptohash-sha256
+    , directory
+    , filepath
     , unicode-transforms
     , zlib
     , bytestring
@@ -127,6 +135,7 @@ test-suite citadel-test
     Citadel.Domain.LatexSpec
     Citadel.Domain.LibrarySpec
     Citadel.Domain.PaperSpec
+    Citadel.Domain.PdfSpec
     Citadel.Domain.ScoringSpec
     Citadel.Domain.VenueSpec
     Citadel.Sources.AnthologySpec
@@ -168,10 +177,14 @@ test-suite citadel-e2e
   build-depends:
     , aeson
     , bytestring
+    , case-insensitive
     , citadel
+    , directory
+    , filepath
     , hasql
     , hasql-pool
     , hspec
+    , temporary
     , http-client
     , http-types
     , text

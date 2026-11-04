@@ -19,6 +19,7 @@ import Citadel.Domain.Venue (parseTier)
 import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
 import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (listPapers, selectedPapers)
+import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
@@ -43,11 +44,12 @@ import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Text.Encoding (encodeUtf8)
+import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Lucid (Html)
+import Network.HTTP.Types.URI (urlEncode)
 import Network.Wai (Application)
 import Network.Wai.Application.Static (defaultWebAppSettings)
-import Servant (Handler (..), ServerError (..), err400, err401, err404, err409, hoistServer, serve, serveDirectoryWith)
+import Servant (Handler (..), ServerError (..), addHeader, err400, err401, err404, err409, hoistServer, serve, serveDirectoryWith)
 import Servant.Server.Generic (AsServerT)
 import Text.Read (readMaybe)
 import UnliftIO.Exception (throwIO, try, tryAny)
@@ -121,6 +123,23 @@ server subject username =
         setHttpRoute "/papers/{paperId}/star"
         User user _ <- signedIn
         libraryControls paperId <$> Pipeline.Library.changeEntry user paperId (withStar form.starred),
+      paperPdf = \paperId -> do
+        setHttpRoute "/papers/{paperId}/pdf"
+        User user _ <- signedIn
+        (content, name) <- maybe (throwIO err404) pure =<< Pipeline.Pdfs.openPdf user paperId
+        pure (addHeader (inlineAs name) content),
+      importPdf = \paperId -> do
+        setHttpRoute "/papers/{paperId}/pdf/import"
+        User user _ <- signedIn
+        either refuse (pure . libraryControls paperId) =<< Pipeline.Pdfs.importPdf user paperId,
+      uploadPdf = \paperId content -> do
+        setHttpRoute "/papers/{paperId}/pdf"
+        User user _ <- signedIn
+        either refuse (pure . libraryControls paperId) =<< Pipeline.Pdfs.uploadPdf user paperId content,
+      removePdf = \paperId -> do
+        setHttpRoute "/papers/{paperId}/pdf"
+        User user _ <- signedIn
+        libraryControls paperId <$> Pipeline.Pdfs.removePdf user paperId,
       paperBibtex = \paperId -> do
         setHttpRoute "/papers/{paperId}/bibtex"
         User user _ <- signedIn
@@ -220,7 +239,11 @@ server subject username =
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
-    refusedWith = either (\message -> throwIO err409 {errBody = LBS.fromStrict (encodeUtf8 message)}) (const (pure mempty))
+    refuse message = throwIO err409 {errBody = LBS.fromStrict (encodeUtf8 message)}
+    -- The name as it is where the browser can take it, in ASCII where it can't.
+    inlineAs name =
+      "inline; filename=\"" <> Text.map (\c -> if c < ' ' || c > '~' || c == '"' || c == '\\' then '_' else c) name <> "\"; filename*=UTF-8''" <> decodeUtf8 (urlEncode False (encodeUtf8 name))
+    refusedWith = either refuse (const (pure mempty))
     searchTerm search = mfilter (not . Text.null) (Text.strip <$> search)
     shelfList shelf query = do
       setHttpRoute (shelfPath shelf)

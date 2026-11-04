@@ -89,6 +89,7 @@ statusPage viewer importLimit model stats runs venues = layout viewer StatusTab 
         ("anthology", "Anthology", "checked hourly, imported when the dump changed, at most daily"),
         ("venues", "Venue harvest", "hourly, each venue once a day"),
         ("venue-aliases", "Venue aliases", "daily, learned from papers placed by more than one source"),
+        ("file-cleanup", "File cleanup", "daily, stored files no PDF refers to any more"),
         ("embeddings", "Embedding", "continuously, newest papers first"),
         ("enrichment", "Semantic Scholar lookup", "continuously, unknown papers again a day later"),
         ("openalex", "OpenAlex lookup", "continuously, found papers again after a week, unknown ones after a day"),

@@ -11,11 +11,14 @@ data Env = Env
   { envPool :: Pool,
     envArxiv :: Endpoint,
     envAnthology :: Endpoint,
+    -- arXiv serves its PDFs from another host than its OAI interface.
+    envArxivPdf :: Endpoint,
     envEmbedder :: Endpoint,
     envSemanticScholar :: SemanticScholar.Client,
     envOpenAlex :: OpenAlex.Client,
     envDevUser :: Maybe Text,
-    envImportLimit :: Maybe Int
+    envImportLimit :: Maybe Int,
+    envPdfDir :: FilePath
   }
 
 type App = ReaderT Env IO

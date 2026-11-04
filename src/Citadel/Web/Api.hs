@@ -1,6 +1,7 @@
 module Citadel.Web.Api (Api, Routes (..), StatusForm (..), StarForm (..), NoteForm (..), GroupForm (..), RenameForm (..), MoveForm (..), MembershipForm (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
 
-import Citadel.Web.Html (HTML)
+import Citadel.Web.Html (HTML, PDF)
+import Data.ByteString.Lazy qualified as LBS
 import Data.Int (Int64)
 import Data.Text (Text)
 import GHC.Generics (Generic)
@@ -33,6 +34,11 @@ data Routes mode = Routes
     seedPaper :: mode :- "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[FormUrlEncoded] SeedTopicForm :> Post '[HTML] (Html ()),
     setStatus :: mode :- "papers" :> Capture "paperId" Int64 :> "status" :> ReqBody '[FormUrlEncoded] StatusForm :> Post '[HTML] (Html ()),
     setStar :: mode :- "papers" :> Capture "paperId" Int64 :> "star" :> ReqBody '[FormUrlEncoded] StarForm :> Post '[HTML] (Html ()),
+    -- Served under its name, e.g. "<key> - <title>.pdf".
+    paperPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Get '[PDF] (Headers '[Header "Content-Disposition" Text] LBS.ByteString),
+    importPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> "import" :> Post '[HTML] (Html ()),
+    uploadPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> ReqBody '[PDF, OctetStream] LBS.ByteString :> Put '[HTML] (Html ()),
+    removePdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Delete '[HTML] (Html ()),
     paperBibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text,
     -- `shelf` picks the library tab; the other parameters are the list's filters.
     exportBibtex :: mode :- "library" :> "export.bib" :> QueryString :> Get '[PlainText] Text,

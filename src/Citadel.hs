@@ -50,9 +50,11 @@ withEnv action = do
           { envPool = pool,
             envArxiv = Endpoint http "https://oaipmh.arxiv.org",
             envAnthology = Endpoint http "https://aclanthology.org",
+            envArxivPdf = Endpoint http "https://arxiv.org",
             envEmbedder = Endpoint http config.embedderUrl,
             envSemanticScholar = semanticScholar,
             envOpenAlex = OpenAlex.newClient http "https://api.openalex.org" config.oaApiKey,
             envDevUser = config.devUser,
-            envImportLimit = config.importLimit
+            envImportLimit = config.importLimit,
+            envPdfDir = config.pdfDir
           }

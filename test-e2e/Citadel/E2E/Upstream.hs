@@ -21,8 +21,8 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Text.Encoding (decodeUtf8)
-import Network.HTTP.Types (hContentType, status200, status304, status400, status403, status404)
+import Data.Text.Encoding (decodeUtf8, encodeUtf8)
+import Network.HTTP.Types (hContentType, status200, status304, status400, status403, status404, status503)
 import Network.Wai (Application, pathInfo, queryString, requestHeaders, responseLBS, strictRequestBody)
 
 data S2Paper = S2Paper
@@ -99,6 +99,11 @@ upstreamApp upstream request respond = case pathInfo request of
     works <- readIORef upstream.oaWorks
     let asked = maybe [] (Text.splitOn "|") (param "filter" >>= Text.stripPrefix "ids.openalex:")
     json (object ["results" .= [object ["id" .= ("https://openalex.org/" <> a), "summary_stats" .= object ["h_index" .= h]] | w <- works, (a, h) <- w.oaAuthors, a `elem` asked]])
+  -- PDFs as the Anthology and arXiv serve them; arXiv names the file with its version.
+  ["pdf", arxivId] -> respond (responseLBS status200 [(hContentType, "application/pdf"), ("Content-Disposition", "inline; filename=\"" <> encodeUtf8 arxivId <> "v2.pdf\"")] ("%PDF-1.7 arXiv " <> LBS.fromStrict (encodeUtf8 arxivId)))
+  [file]
+    | Just aclId <- Text.stripSuffix ".pdf" file, "unavailable" `Text.isInfixOf` aclId -> respond (responseLBS status503 [] "")
+    | Just aclId <- Text.stripSuffix ".pdf" file -> respond (responseLBS status200 [(hContentType, "application/pdf")] ("%PDF-1.7 Anthology " <> LBS.fromStrict (encodeUtf8 aclId)))
   ["health"] -> respond (responseLBS status200 [(hContentType, "application/json")] (Aeson.encode (object ["model" .= ("fake-embedder" :: Text)])))
   -- One direction per title, so equal papers get equal vectors.
   ["embed"] -> do

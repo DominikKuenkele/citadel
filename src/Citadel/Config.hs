@@ -1,5 +1,6 @@
 module Citadel.Config (Config (..), loadConfig) where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import System.Environment (lookupEnv)
@@ -14,7 +15,9 @@ data Config = Config
     devUser :: Maybe Text,
     -- Keeps a local database small: each source imports at most this many papers per run.
     importLimit :: Maybe Int,
-    embedderUrl :: Text
+    embedderUrl :: Text,
+    -- Where PDFs are kept; back it up with the database.
+    pdfDir :: FilePath
   }
 
 loadConfig :: IO Config
@@ -26,7 +29,8 @@ loadConfig = do
   devUser <- fmap Text.pack <$> lookupEnv "DEV_USER"
   importLimit <- lookupEnv "IMPORT_LIMIT" >>= traverse (\raw -> maybe (fail ("IMPORT_LIMIT is not a number: " <> raw)) pure (readMaybe raw))
   embedderUrl <- maybe "http://localhost:8000" Text.pack <$> lookupEnv "EMBEDDER_URL"
-  pure (Config url port apiKey oaApiKey devUser importLimit embedderUrl)
+  pdfDir <- fromMaybe "data/pdfs" <$> lookupEnv "PDF_DIR"
+  pure (Config url port apiKey oaApiKey devUser importLimit embedderUrl pdfDir)
   where
     parsePort raw = maybe (fail ("PORT is not a number: " <> raw)) pure (readMaybe raw)
 

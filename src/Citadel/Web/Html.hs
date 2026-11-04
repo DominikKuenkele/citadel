@@ -1,5 +1,6 @@
 module Citadel.Web.Html
   ( HTML,
+    PDF,
     Tab (..),
     layout,
     pageHeader,
@@ -17,11 +18,12 @@ module Citadel.Web.Html
   )
 where
 
+import Data.ByteString.Lazy qualified as LBS
 import Data.Foldable (for_)
 import Data.Text (Text)
 import Lucid hiding (for_)
 import Lucid.Base (makeAttributes)
-import Servant.API (Accept (..), MimeRender (..))
+import Servant.API (Accept (..), MimeRender (..), MimeUnrender (..))
 
 data HTML
 
@@ -30,6 +32,18 @@ instance Accept HTML where
 
 instance MimeRender HTML (Html ()) where
   mimeRender _ = renderBS
+
+data PDF
+
+instance Accept PDF where
+  contentType _ = "application/pdf"
+
+instance MimeRender PDF LBS.ByteString where
+  mimeRender _ = id
+
+-- Browsers send an uploaded file with its own type.
+instance MimeUnrender PDF LBS.ByteString where
+  mimeUnrender _ = Right
 
 data Tab = PapersTab | LibraryTab | TopicsTab | SettingsTab | StatusTab
   deriving stock (Eq)
@@ -47,6 +61,8 @@ layout viewer active title content = doctypehtml_ $ do
     script_ [] themeScript
     script_ [] filterScript
     script_ [] copyScript
+    script_ [] pdfScript
+    script_ [] menuScript
     link_ [rel_ "stylesheet", href_ "/static/app.css"]
     -- htmx 4.0.1, served from here rather than a CDN.
     script_ [src_ "/static/htmx.min.js", defer_ "defer"] ("" :: Text)
@@ -57,7 +73,7 @@ layout viewer active title content = doctypehtml_ $ do
         nav_ [class_ "hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1"] (navigation active)
         span_ [class_ "hidden truncate text-sm text-slate-500 md:block dark:text-slate-400"] (toHtml viewer)
         themeToggle
-        details_ [class_ "relative md:hidden"] $ do
+        details_ [class_ "relative md:hidden", makeAttributes "data-menu" ""] $ do
           summary_
             [ class_ "flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 [&::-webkit-details-marker]:hidden dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
               makeAttributes "aria-label" "Navigation"
@@ -103,6 +119,22 @@ filterScript =
   \try{sessionStorage.setItem('filters:'+location.pathname,location.search);\
   \var path=new URL(a.href).pathname,saved=sessionStorage.getItem('filters:'+path);\
   \if(saved)a.href=path+saved}catch(x){}})"
+
+-- Menus are <details data-menu>; a click outside one or Escape closes it.
+menuScript :: Text
+menuScript =
+  "(function(){function close(except){document.querySelectorAll('details[data-menu][open]').forEach(function(d){if(!d.contains(except))d.open=false})}\
+  \document.addEventListener('click',function(e){close(e.target)});\
+  \document.addEventListener('contextmenu',function(e){close(e.target)});\
+  \document.addEventListener('keydown',function(e){if(e.key==='Escape')close(null)})})()"
+
+-- The PDF actions answer with the paper's controls; a refusal answers with its reason.
+pdfScript :: Text
+pdfScript =
+  "function pdfAction(el,id,method,body){fetch('/papers/'+id+'/pdf'+(method==='POST'?'/import':''),{method:method,body:body})\
+  \.then(function(r){return r.text().then(function(t){if(!r.ok){alert(t);return}\
+  \var controls=el.closest('.library');controls.outerHTML=t;htmx.process(document.querySelector('.library[data-paper-id=\"'+id+'\"]'))})})\
+  \.catch(function(){alert('Citadel could not be reached; try again.')})}"
 
 -- Copying needs a secure context, which the deployment behind TLS and localhost both are.
 copyScript :: Text

@@ -34,7 +34,9 @@ data Entry = Entry
   { status :: Maybe ReadStatus,
     starred :: Bool,
     note :: Maybe Text,
-    groups :: Set Int64
+    groups :: Set Int64,
+    -- Stored apart from the entry, but keeps the paper in the library like the marks do.
+    hasPdf :: Bool
   }
   deriving stock (Eq, Show)
 
@@ -43,7 +45,7 @@ data ReadStatus = ToRead | HaveRead
 
 -- What a paper outside the library is marked with.
 noEntry :: Entry
-noEntry = Entry {status = Nothing, starred = False, note = Nothing, groups = Set.empty}
+noEntry = Entry {status = Nothing, starred = False, note = Nothing, groups = Set.empty, hasPdf = False}
 
 -- An entry that holds nothing is removed, so clearing the last mark takes a paper out of
 -- the library.

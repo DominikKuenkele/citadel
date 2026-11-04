@@ -252,7 +252,8 @@ insertVenuePapers batch =
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
 -- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
 -- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
--- but takes over the Anthology id and venue; seeds and library entries move along. A user's
+-- but takes over the Anthology id and venue; seeds, library entries, their files and keys move along. A user's
+-- files move along, a live one winning over a removed one, and the user's library
 -- entries for all versions become one, grouped first since several duplicates can merge into
 -- one paper at once: read if any version was read, starred if any was, every distinct note,
 -- and the kept version's citation key, or else a removed one's, so \cite keeps working.
@@ -299,6 +300,17 @@ mergeDuplicates =
                         when library_entries.note is null then excluded.note
                         else library_entries.note || chr(10) || chr(10) || excluded.note end,
             added_at = least(library_entries.added_at, excluded.added_at)
+      ),
+      moved_files as (
+        insert into paper_files (user_id, paper_id, kind, sha256, size, source, detail, added_at, deleted)
+        select distinct on (f.user_id, pairs.keep_id, f.kind)
+               f.user_id, pairs.keep_id, f.kind, f.sha256, f.size, f.source, f.detail, f.added_at, f.deleted
+        from paper_files f join pairs on f.paper_id = pairs.dup_id
+        order by f.user_id, pairs.keep_id, f.kind, f.deleted, f.added_at desc
+        on conflict (user_id, paper_id, kind) do update
+        set sha256 = excluded.sha256, size = excluded.size, source = excluded.source, detail = excluded.detail,
+            added_at = excluded.added_at, deleted = false, revision = nextval('paper_file_revisions')
+        where paper_files.deleted and not excluded.deleted
       ),
       moved_keys as (
         insert into citation_keys (user_id, paper_id, key)
@@ -655,6 +667,7 @@ signals (UserId userId) topicId search = do
                (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
                (le.paper_id is not null) :: bool, le.status :: text?, coalesce(le.starred, false) :: bool, le.note :: text?,
                (case when le.paper_id is not null then coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = $1 :: int8 and eg.paper_id = p.id), '{}') else '{}' end) :: int8[],
+               (le.paper_id is not null and exists (select from paper_files pf where pf.user_id = $1 :: int8 and pf.paper_id = p.id and pf.kind = 'pdf' and not pf.deleted)) :: bool,
                vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?,
                (case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end) :: float4?
         from papers p
@@ -674,13 +687,13 @@ signals (UserId userId) topicId search = do
           authorReputation,
           similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
           verdict = verdict >>= parsePolarity,
-          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, note, groups = Set.fromList (Vector.toList groups)} else Nothing,
+          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, note, groups = Set.fromList (Vector.toList groups), hasPdf} else Nothing,
           tier = tier >>= parseTier,
           inAnthology,
           venueKey,
           textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, note, groups, tier, inAnthology, venueKey, textRank) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, note, groups, hasPdf, tier, inAnthology, venueKey, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]

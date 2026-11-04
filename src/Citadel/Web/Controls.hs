@@ -47,7 +47,8 @@ seededAs topicName = span_ [class_ "inline-block rounded border border-blue-200 
 -- Each control answers with all of them, since putting a paper on the reading list takes it
 -- off the read papers and the other way round.
 libraryControls :: Int64 -> Entry -> Html ()
-libraryControls paperId entry = span_ [class_ "library flex gap-1.5"] $ do
+libraryControls paperId entry = span_ [class_ "library flex gap-1.5", makeAttributes "data-paper-id" (showText paperId)] $ do
+  pdfMenu paperId entry.hasPdf
   toggle "star" "starred" (if entry.starred then "false" else "true") entry.starred (if entry.starred then "Unstar" else "Star: worth keeping") amber (starIcon entry.starred)
   statusToggle ToRead (if onList ToRead then "Take off the reading list" else "Put on the reading list") blue (bookmarkIcon (onList ToRead))
   statusToggle HaveRead (if onList HaveRead then "Mark as not read" else "Mark as read") emerald (checkIcon (onList HaveRead))
@@ -94,7 +95,7 @@ groupChips groups paperId entry =
         toHtml (Text.intercalate " / " (groupPath groups g.groupId))
         membership g False [title_ ("Take out of " <> g.name), makeAttributes "aria-label" ("Take out of " <> g.name), class_ "ml-0.5 rounded-full px-1.5 text-slate-400 hover:text-red-600"] "×"
     unless (null groups) $
-      details_ [class_ "relative"] $ do
+      details_ [class_ "relative", makeAttributes "data-menu" ""] $ do
         summary_ [class_ "inline-flex cursor-pointer list-none rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-slate-500 hover:border-slate-400 hover:text-slate-700 [&::-webkit-details-marker]:hidden dark:border-slate-700 dark:text-slate-400 dark:hover:text-slate-200", title_ "Add to a group", makeAttributes "aria-label" "Add to a group"] "+"
         div_ [class_ "absolute left-0 z-10 mt-1 max-h-72 w-64 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-800 dark:bg-slate-900"] $
           for_ tree $ \(depth, g) ->
@@ -116,6 +117,37 @@ groupChips groups paperId entry =
         input_ [type_ "hidden", name_ "group", value_ (showText g.groupId)]
         input_ [type_ "hidden", name_ "member", value_ (if member then "true" else "false")]
         button_ (type_ "submit" : attributes) label
+
+-- Open, import, upload or remove the paper's PDF; importing or uploading one puts the paper
+-- into the library. A click opens a stored PDF, a right-click (a long press on touch
+-- screens) the menu.
+pdfMenu :: Int64 -> Bool -> Html ()
+pdfMenu paperId stored =
+  details_ [class_ "relative", makeAttributes "data-menu" ""] $ do
+    summary_
+      ( [ title_ (if stored then "Open the PDF; right-click for more" else "Add a PDF"),
+          makeAttributes "aria-label" (if stored then "PDF" else "Add a PDF"),
+          makeAttributes "oncontextmenu" "event.preventDefault(); this.parentNode.open = !this.parentNode.open",
+          class_ $
+            "flex h-8 cursor-pointer list-none items-center rounded-md border px-2 text-xs font-medium [&::-webkit-details-marker]:hidden "
+              <> if stored
+                then "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300"
+                else "border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+        ]
+          -- With a PDF, a click opens it and the menu is a right-click away.
+          <> [makeAttributes "onclick" ("event.preventDefault(); window.open('" <> url "" <> "', '_blank', 'noopener')") | stored]
+      )
+      "PDF"
+    div_ [class_ "absolute right-0 z-10 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg dark:border-slate-800 dark:bg-slate-900"] $ do
+      when stored $ a_ [href_ (url ""), target_ "_blank", rel_ "noopener", class_ item] "Open"
+      button_ [type_ "button", makeAttributes "onclick" ("pdfAction(this, " <> showText paperId <> ", 'POST')"), class_ item] (if stored then "Import again from the source" else "Import from the Anthology or arXiv")
+      label_ [class_ (item <> " cursor-pointer")] $ do
+        if stored then "Replace with a file…" else "Upload a file…"
+        input_ [type_ "file", accept_ "application/pdf", class_ "sr-only", makeAttributes "onchange" ("this.files[0] && pdfAction(this, " <> showText paperId <> ", 'PUT', this.files[0])")]
+      when stored $ button_ [type_ "button", makeAttributes "onclick" ("confirm('Remove the stored PDF?') && pdfAction(this, " <> showText paperId <> ", 'DELETE')"), class_ (item <> " text-red-600 dark:text-red-400")] "Remove"
+  where
+    url suffix = "/papers/" <> showText paperId <> "/pdf" <> suffix
+    item = "block w-full rounded px-2 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
 
 checkIcon :: Bool -> Html ()
 checkIcon done =

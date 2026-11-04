@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.Library (change, assignKeys, listGroups, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
+module Citadel.Db.Library (change, assignKeys, lookUpKeys, listGroups, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
 
 import Citadel.Domain.Library (Entry (..), Group (..), holdsAnything, noEntry, parseStatus, statusText)
 import Citadel.Domain.User (UserId (..))
@@ -13,7 +13,7 @@ import Data.Text (Text)
 import Data.Vector qualified as Vector
 import Hasql.Session (Session)
 import Hasql.Session qualified as Session
-import Hasql.TH (maybeStatement, resultlessStatement, rowsAffectedStatement, vectorStatement)
+import Hasql.TH (maybeStatement, resultlessStatement, rowsAffectedStatement, singletonStatement, vectorStatement)
 import Hasql.Transaction qualified as Transaction
 import Hasql.Transaction.Sessions qualified as Transaction
 
@@ -31,7 +31,11 @@ change (UserId userId) paperId f = Transaction.transaction Transaction.Serializa
                coalesce((select array_agg(group_id) from entry_groups where user_id = $1 :: int8 and paper_id = $2 :: int8), '{}') :: int8[]
         from library_entries where user_id = $1 :: int8 and paper_id = $2 :: int8
       |]
-  let entry = f (maybe noEntry (\(status, starred, note, groups) -> Entry {status = status >>= parseStatus, starred, note, groups = Set.fromList (Vector.toList groups)}) current)
+  hasPdf <-
+    Transaction.statement
+      (userId, paperId)
+      [singletonStatement| select exists (select from paper_files where user_id = $1 :: int8 and paper_id = $2 :: int8 and kind = 'pdf' and not deleted) :: bool |]
+  let entry = f (maybe noEntry {hasPdf} (\(status, starred, note, groups) -> Entry {status = status >>= parseStatus, starred, note, groups = Set.fromList (Vector.toList groups), hasPdf}) current)
   if holdsAnything entry
     then do
       Transaction.statement
@@ -132,3 +136,14 @@ assignKeys (UserId userId) papers choose = Transaction.transaction Transaction.S
     (userId, Vector.fromList (map fst given), Vector.fromList (map snd given))
     [resultlessStatement| insert into citation_keys (user_id, paper_id, key) select $1 :: int8, paper, key from unnest($2 :: int8[], $3 :: text[]) as given (paper, key) |]
   pure (Set.fromList (Map.elems keys), [(p, Map.lookup p keys) | p <- wanted])
+
+-- Like assignKeys, without giving out keys.
+lookUpKeys :: UserId -> [Int64] -> Session (Set Text, [(Int64, Maybe Text)])
+lookUpKeys (UserId userId) papers = do
+  inLibrary <-
+    Set.fromList . toList
+      <$> Session.statement
+        (userId, Vector.fromList papers)
+        [vectorStatement| select paper_id :: int8 from library_entries where user_id = $1 :: int8 and paper_id = any ($2 :: int8[]) |]
+  existing <- Map.fromList . toList <$> Session.statement userId [vectorStatement| select paper_id :: int8, key :: text from citation_keys where user_id = $1 :: int8 |]
+  pure (Set.fromList (Map.elems existing), [(p, Map.lookup p existing) | p <- papers, p `Set.member` inLibrary])

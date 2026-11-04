@@ -8,6 +8,8 @@ module Citadel.E2E.Harness
     get,
     post,
     delete,
+    putBytes,
+    header,
     has,
     appearsBefore,
     cards,
@@ -35,6 +37,7 @@ import Citadel.Web.Server (application)
 import Control.Concurrent (threadDelay)
 import Control.Exception (bracket, throwIO)
 import Data.ByteString.Lazy qualified as LBS
+import Data.CaseInsensitive qualified as CI
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -48,11 +51,12 @@ import Hasql.Pool (Pool)
 import Hasql.Pool qualified as Pool
 import Hasql.Session qualified as Session
 import Hasql.Statement qualified as Statement
-import Network.HTTP.Client (Manager, RequestBody (..), defaultManagerSettings, httpLbs, method, newManager, parseRequest, requestBody, requestHeaders, responseBody, responseStatus)
-import Network.HTTP.Types (statusCode)
+import Network.HTTP.Client (Manager, RequestBody (..), defaultManagerSettings, httpLbs, method, newManager, parseRequest, requestBody, requestHeaders, responseBody, responseHeaders, responseStatus)
+import Network.HTTP.Types (RequestHeaders, statusCode)
 import Network.HTTP.Types.URI (renderSimpleQuery)
 import Network.Wai.Handler.Warp qualified as Warp
 import System.Environment (lookupEnv)
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (expectationFailure)
 
 data Citadel = Citadel
@@ -69,21 +73,24 @@ withCitadel test = do
     use pool (Session.script reset)
     upstream <- newUpstream
     manager <- newManager defaultManagerSettings
-    Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
+    withSystemTempDirectory "citadel-pdfs" $ \pdfDir -> Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
       let base = "http://localhost:" <> Text.pack (show upstreamPort)
       semanticScholar <- SemanticScholar.newClient manager base "test-key"
-      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing}
+      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envPdfDir = pdfDir}
       Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
 
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.
 reset :: Text
 reset =
   "truncate papers, users, topics, topic_seeds, library_entries, score_weights, source_states, venues, venue_aliases, pipeline_runs restart identity cascade;\
+  \ alter sequence paper_file_revisions restart;\
   \ delete from venue_tiers where venue not in ('acl', 'emnlp', 'naacl', 'tacl', 'cl', 'eacl', 'aacl', 'coling', 'findings', 'conll');"
 
 data Response = Response
   { status :: Int,
-    body :: Text
+    headers :: [(Text, Text)],
+    body :: Text,
+    bytes :: LBS.ByteString
   }
   deriving stock (Show)
 
@@ -97,19 +104,34 @@ post c user = send c user "POST"
 delete :: Citadel -> Maybe Text -> Text -> IO Response
 delete c user path = send c user "DELETE" path []
 
+-- A request body that isn't a form, like an uploaded file.
+putBytes :: Citadel -> Maybe Text -> Text -> LBS.ByteString -> IO Response
+putBytes c user path content = sendBody c user "PUT" path [("Content-Type", "application/octet-stream")] (RequestBodyLBS content)
+
+header :: Text -> Response -> Maybe Text
+header name response = lookup (Text.toLower name) [(Text.toLower k, v) | (k, v) <- response.headers]
+
 send :: Citadel -> Maybe Text -> Text -> Text -> [(Text, Text)] -> IO Response
-send c user verb path form = do
+send c user verb path form =
+  sendBody c user verb path [("Content-Type", "application/x-www-form-urlencoded") | not (null form)] (RequestBodyBS (renderSimpleQuery False [(encodeUtf8 k, encodeUtf8 v) | (k, v) <- form]))
+
+sendBody :: Citadel -> Maybe Text -> Text -> Text -> RequestHeaders -> RequestBody -> IO Response
+sendBody c user verb path contentHeaders content = do
   base <- parseRequest ("http://localhost:" <> show c.port <> Text.unpack path)
   let request =
         base
           { method = encodeUtf8 verb,
-            requestHeaders =
-              [("X-authentik-uid", encodeUtf8 u) | Just u <- [user]]
-                <> [("Content-Type", "application/x-www-form-urlencoded") | not (null form)],
-            requestBody = RequestBodyBS (renderSimpleQuery False [(encodeUtf8 k, encodeUtf8 v) | (k, v) <- form])
+            requestHeaders = [("X-authentik-uid", encodeUtf8 u) | Just u <- [user]] <> contentHeaders,
+            requestBody = content
           }
   response <- httpLbs request c.manager
-  pure Response {status = statusCode (responseStatus response), body = decodeUtf8Lenient (LBS.toStrict (responseBody response))}
+  pure
+    Response
+      { status = statusCode (responseStatus response),
+        headers = [(decodeUtf8Lenient (CI.original k), decodeUtf8Lenient v) | (k, v) <- responseHeaders response],
+        body = decodeUtf8Lenient (LBS.toStrict (responseBody response)),
+        bytes = responseBody response
+      }
 
 has :: Text -> Response -> Bool
 has needle response = needle `Text.isInfixOf` response.body

@@ -7,6 +7,7 @@ import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
+import Citadel.Pipeline.Pdfs (cleanUpFiles)
 import Citadel.Pipeline.Venues (harvestVenues, learnVenueAliases)
 import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
@@ -55,6 +56,7 @@ steps =
     ("anthology", hour, syncAnthology),
     ("venues", hour, harvestVenues),
     ("venue-aliases", day, learnVenueAliases),
+    ("file-cleanup", day, cleanUpFiles),
     ("embeddings", minute, embedPending),
     ("enrichment", minute, enrichPending),
     ("openalex", minute, openAlexPending),
