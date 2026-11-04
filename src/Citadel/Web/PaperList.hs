@@ -42,6 +42,8 @@ filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
     ]
     $ do
       for_ q.topicId $ \topicId -> input_ [type_ "hidden", name_ "topic", value_ (showText topicId)]
+      for_ q.group $ \group -> input_ [type_ "hidden", name_ "group", value_ (showText group)]
+      when q.groupView $ input_ [type_ "hidden", name_ "tree", value_ "on"]
       div_ [class_ "flex items-center gap-2 pr-2"] $ do
         label_ [class_ "flex min-w-0 flex-1 items-center gap-2.5 pl-3.5"] $ do
           searchIcon
@@ -105,6 +107,9 @@ filterForm path withDays topics q = div_ [class_ "mb-5 space-y-3"] $ do
               for_ [minBound .. maxBound] $ \by ->
                 option_ (value_ (sortName by) : [selected_ "selected" | by == q.sortBy]) (toHtml (sortLabel by))
           segments "Sort direction" [segment "dir" "desc" "↓" (q.direction == Descending) mempty, segment "dir" "asc" "↑" (q.direction == Ascending) mempty]
+          -- The group view always folds the cards, to show many beside the tree.
+          unless q.groupView $
+            segments "View" [segment "view" "" "Cards" (not q.compact) mempty, segment "view" "compact" "Compact" q.compact mempty]
       div_ [id_ "venue-suggestions"] mempty
   where
     activeFilters =

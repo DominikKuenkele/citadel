@@ -1,4 +1,4 @@
-module Citadel.Web.Api (Api, Routes (..), StatusForm (..), StarForm (..), NoteForm (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
+module Citadel.Web.Api (Api, Routes (..), StatusForm (..), StarForm (..), NoteForm (..), GroupForm (..), RenameForm (..), MoveForm (..), MembershipForm (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
 
 import Citadel.Web.Html (HTML)
 import Data.Int (Int64)
@@ -19,6 +19,10 @@ data Routes mode = Routes
     readingList :: mode :- "library" :> "reading-list" :> ShelfList,
     readPapers :: mode :- "library" :> "read" :> ShelfList,
     starred :: mode :- "library" :> "starred" :> ShelfList,
+    createGroup :: mode :- "library" :> "groups" :> ReqBody '[FormUrlEncoded] GroupForm :> Post '[HTML] (Html ()),
+    renameGroup :: mode :- "library" :> "groups" :> Capture "groupId" Int64 :> ReqBody '[FormUrlEncoded] RenameForm :> Post '[HTML] (Html ()),
+    moveGroup :: mode :- "library" :> "groups" :> Capture "groupId" Int64 :> "move" :> ReqBody '[FormUrlEncoded] MoveForm :> Post '[HTML] (Html ()),
+    deleteGroup :: mode :- "library" :> "groups" :> Capture "groupId" Int64 :> Delete '[HTML] (Html ()),
     topics :: mode :- "topics" :> Get '[HTML] (Html ()),
     createTopic :: mode :- "topics" :> ReqBody '[FormUrlEncoded] TopicForm :> Post '[HTML] (Html ()),
     addSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> ReqBody '[FormUrlEncoded] SeedForm :> Post '[HTML] (Html ()),
@@ -29,6 +33,7 @@ data Routes mode = Routes
     seedPaper :: mode :- "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[FormUrlEncoded] SeedTopicForm :> Post '[HTML] (Html ()),
     setStatus :: mode :- "papers" :> Capture "paperId" Int64 :> "status" :> ReqBody '[FormUrlEncoded] StatusForm :> Post '[HTML] (Html ()),
     setStar :: mode :- "papers" :> Capture "paperId" Int64 :> "star" :> ReqBody '[FormUrlEncoded] StarForm :> Post '[HTML] (Html ()),
+    setMembership :: mode :- "papers" :> Capture "paperId" Int64 :> "groups" :> ReqBody '[FormUrlEncoded] MembershipForm :> Post '[HTML] (Html ()),
     saveNote :: mode :- "papers" :> Capture "paperId" Int64 :> "note" :> ReqBody '[FormUrlEncoded] NoteForm :> Post '[HTML] (Html ()),
     status :: mode :- "status" :> Get '[HTML] (Html ()),
     settings :: mode :- "settings" :> Get '[HTML] (Html ()),
@@ -62,6 +67,28 @@ newtype NoteForm = NoteForm {note :: Text}
   deriving stock (Generic)
 
 instance FromForm NoteForm
+
+-- An empty parent puts the group at the top.
+data GroupForm = GroupForm {name :: Text, parent :: Text}
+  deriving stock (Generic)
+
+instance FromForm GroupForm
+
+newtype RenameForm = RenameForm {name :: Text}
+  deriving stock (Generic)
+
+instance FromForm RenameForm
+
+-- Where a group was dropped: under which parent (empty for the top) and at which index.
+data MoveForm = MoveForm {parent :: Text, position :: Int}
+  deriving stock (Generic)
+
+instance FromForm MoveForm
+
+data MembershipForm = MembershipForm {group :: Int64, member :: Bool}
+  deriving stock (Generic)
+
+instance FromForm MembershipForm
 
 newtype TopicForm = TopicForm {name :: Text}
   deriving stock (Generic)

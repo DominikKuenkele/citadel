@@ -51,8 +51,8 @@ spec = do
       (order Descending, order Ascending) `shouldBe` ([2, 1], [1, 2])
 
   describe "selectionFor" $ do
-    let query = ListQuery {search = Nothing, days = Nothing, from = Nothing, to = Nothing, topicId = Nothing, minRelevance = Nothing, venue = Nothing, sortBy = ByTotal, direction = Descending, page = 1}
-        since q = (selectionFor today Nothing q).publishedFrom
+    let query = ListQuery {search = Nothing, days = Nothing, from = Nothing, to = Nothing, topicId = Nothing, minRelevance = Nothing, venue = Nothing, group = Nothing, compact = False, groupView = False, sortBy = ByTotal, direction = Descending, page = 1}
+        since q = (selectionFor today Nothing [] q).publishedFrom
 
     it "counts a period back from today and lets the later start win against a start date" $
       map since [query {days = Just 7}, query {days = Just 7, from = Just (fromGregorian 2026 1 1)}, query {days = Just 7, from = Just today}]
@@ -60,13 +60,13 @@ spec = do
 
     it "applies the minimum fit only when a topic is selected" $
       map
-        (\q -> (selectionFor today Nothing q).minFit)
+        (\q -> (selectionFor today Nothing [] q).minFit)
         [query {minRelevance = Just 0.5}, query {topicId = Just 1, minRelevance = Just 0.5}]
         `shouldBe` [Nothing, Just 0.5]
 
   describe "selects" $ do
     let scored = score today weights True
-        withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minFit = minimum', inVenue = Nothing}
+        withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minFit = minimum', inVenue = Nothing, inGroups = Nothing}
         everything = withMinimum Nothing
 
     it "filters by publication date, shelf, search hits and venue, whatever its case" $

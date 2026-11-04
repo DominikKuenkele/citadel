@@ -2,6 +2,7 @@ module Citadel.Web.Server (application) where
 
 import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (runDb)
+import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.Topics qualified as Topics
@@ -15,14 +16,14 @@ import Citadel.Domain.Scoring (ListQuery (..), Weights (..))
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (parseTier)
-import Citadel.Pipeline.Library (changeEntry)
+import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (listPapers)
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (setHttpRoute)
-import Citadel.Web.Api (Api, MergeForm (..), NoteForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
-import Citadel.Web.Controls (libraryControls, seedControls, seededAs)
+import Citadel.Web.Api (Api, GroupForm (..), MembershipForm (..), MergeForm (..), MoveForm (..), NoteForm (..), RenameForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
+import Citadel.Web.Controls (groupChips, libraryControls, seedControls, seededAs)
 import Citadel.Web.ListQuery (parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfPath, shelves)
 import Citadel.Web.Pages.Papers (papersPage)
@@ -34,6 +35,7 @@ import Control.Applicative ((<|>))
 import Control.Monad (join, mfilter)
 import Control.Monad.Except (ExceptT (..))
 import Control.Monad.Reader (asks, liftIO)
+import Data.ByteString.Lazy qualified as LBS
 import Data.Foldable (find)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
@@ -44,8 +46,9 @@ import Data.Text.Encoding (encodeUtf8)
 import Lucid (Html)
 import Network.Wai (Application)
 import Network.Wai.Application.Static (defaultWebAppSettings)
-import Servant (Handler (..), ServerError, err400, err401, hoistServer, serve, serveDirectoryWith)
+import Servant (Handler (..), ServerError (..), err400, err401, err404, err409, hoistServer, serve, serveDirectoryWith)
 import Servant.Server.Generic (AsServerT)
+import Text.Read (readMaybe)
 import UnliftIO.Exception (throwIO, try, tryAny)
 import WaiAppStatic.Types (MaxAge (..), StaticSettings (..))
 
@@ -63,8 +66,9 @@ server subject username =
         let q = parseListQuery query
         User user viewer <- signedIn
         topics <- runDb (Topics.listTopics user)
+        groups <- runDb (Library.listGroups user)
         (total, rows) <- listPapers user Nothing q
-        pure (papersPage viewer topics q total rows),
+        pure (papersPage viewer topics groups q total rows),
       library = shelfList WholeLibrary,
       readingList = shelfList (WithStatus ToRead),
       readPapers = shelfList (WithStatus HaveRead),
@@ -111,15 +115,39 @@ server subject username =
         User user _ <- signedIn
         -- Only an empty status clears it; an unknown one must not.
         status <- maybe (throwIO err400) pure (if Text.null form.status then Just Nothing else Just <$> parseStatus form.status)
-        libraryControls paperId <$> changeEntry user paperId (withStatus status),
+        libraryControls paperId <$> Pipeline.Library.changeEntry user paperId (withStatus status),
       setStar = \paperId form -> do
         setHttpRoute "/papers/{paperId}/star"
         User user _ <- signedIn
-        libraryControls paperId <$> changeEntry user paperId (withStar form.starred),
+        libraryControls paperId <$> Pipeline.Library.changeEntry user paperId (withStar form.starred),
+      setMembership = \paperId form -> do
+        setHttpRoute "/papers/{paperId}/groups"
+        User user _ <- signedIn
+        entry <- maybe (throwIO err404) pure =<< Pipeline.Library.setMembership user paperId form.group form.member
+        groups <- runDb (Library.listGroups user)
+        pure (groupChips groups paperId entry),
+      -- The tree changes in the browser, which reloads the page on success; a refusal answers
+      -- with its reason.
+      createGroup = \form -> do
+        setHttpRoute "/library/groups"
+        User user _ <- signedIn
+        refusedWith =<< Pipeline.Library.createGroup user (readMaybe (Text.unpack form.parent)) form.name,
+      renameGroup = \groupId form -> do
+        setHttpRoute "/library/groups/{groupId}"
+        User user _ <- signedIn
+        refusedWith =<< Pipeline.Library.renameGroup user groupId form.name,
+      moveGroup = \groupId form -> do
+        setHttpRoute "/library/groups/{groupId}/move"
+        User user _ <- signedIn
+        refusedWith =<< Pipeline.Library.moveGroup user groupId (readMaybe (Text.unpack form.parent)) form.position,
+      deleteGroup = \groupId -> do
+        setHttpRoute "/library/groups/{groupId}"
+        User user _ <- signedIn
+        mempty <$ Pipeline.Library.deleteGroup user groupId,
       saveNote = \paperId form -> do
         setHttpRoute "/papers/{paperId}/note"
         User user _ <- signedIn
-        _ <- changeEntry user paperId (withNote form.note)
+        _ <- Pipeline.Library.changeEntry user paperId (withNote form.note)
         pure "Saved",
       status = do
         setHttpRoute "/status"
@@ -179,14 +207,16 @@ server subject username =
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
+    refusedWith = either (\message -> throwIO err409 {errBody = LBS.fromStrict (encodeUtf8 message)}) (const (pure mempty))
     searchTerm search = mfilter (not . Text.null) (Text.strip <$> search)
     shelfList shelf query = do
       setHttpRoute (shelfPath shelf)
       let q = parseListQuery query
       User user viewer <- signedIn
       topics <- runDb (Topics.listTopics user)
+      groups <- runDb (Library.listGroups user)
       (total, rows) <- listPapers user (Just shelf) q
-      pure (libraryPage viewer shelf topics q total rows)
+      pure (libraryPage viewer shelf topics groups q total rows)
     signedIn = do
       devUser <- asks envDevUser
       case subject <|> devUser of

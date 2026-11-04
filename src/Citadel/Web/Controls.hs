@@ -1,10 +1,12 @@
-module Citadel.Web.Controls (seedControls, seedPicker, seededAs, libraryControls) where
+module Citadel.Web.Controls (seedControls, seedPicker, seededAs, libraryControls, groupChips) where
 
-import Citadel.Domain.Library (Entry (..), ReadStatus (..), statusText)
+import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), groupPath, groupTree, statusText)
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Web.Html (hxDelete, hxPost, hxSwap, hxTarget)
+import Control.Monad (unless)
 import Data.Foldable (for_)
 import Data.Int (Int64)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lucid hiding (for_)
@@ -71,6 +73,39 @@ libraryControls paperId entry = span_ [class_ "library flex gap-1.5"] $ do
     amber = "border-amber-300 bg-amber-50 text-amber-600 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300"
     blue = "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
     emerald = "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+
+-- The paper's groups as pills that take it out again, and a + pill to add it to another.
+-- Every change answers with the pills again.
+groupChips :: [Group] -> Int64 -> Entry -> Html ()
+groupChips groups paperId entry =
+  div_ [class_ "groups mt-1.5 flex flex-wrap items-center gap-1 text-xs", makeAttributes "data-groups-of" (showText paperId)] $ do
+    for_ [g | (_, g) <- tree, g.groupId `Set.member` entry.groups] $ \g ->
+      span_ [class_ "inline-flex items-center rounded-full bg-slate-100 py-0.5 pl-2 text-slate-700 dark:bg-slate-800 dark:text-slate-200"] $ do
+        toHtml (Text.intercalate " / " (groupPath groups g.groupId))
+        membership g False [title_ ("Take out of " <> g.name), makeAttributes "aria-label" ("Take out of " <> g.name), class_ "ml-0.5 rounded-full px-1.5 text-slate-400 hover:text-red-600"] "×"
+    unless (null groups) $
+      details_ [class_ "relative"] $ do
+        summary_ [class_ "inline-flex cursor-pointer list-none rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-slate-500 hover:border-slate-400 hover:text-slate-700 [&::-webkit-details-marker]:hidden dark:border-slate-700 dark:text-slate-400 dark:hover:text-slate-200", title_ "Add to a group", makeAttributes "aria-label" "Add to a group"] "+"
+        div_ [class_ "absolute left-0 z-10 mt-1 max-h-72 w-64 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-800 dark:bg-slate-900"] $
+          for_ tree $ \(depth, g) ->
+            if g.groupId `Set.member` entry.groups
+              then mempty
+              else
+                membership
+                  g
+                  True
+                  [ makeAttributes "style" ("padding-left:" <> showText (0.5 + fromIntegral depth * 0.9 :: Double) <> "rem"),
+                    class_ "block w-full rounded py-1 pr-2 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  ]
+                  (toHtml g.name)
+  where
+    tree = groupTree groups
+    membership :: Group -> Bool -> [Attributes] -> Html () -> Html ()
+    membership g member attributes label =
+      form_ [hxPost ("/papers/" <> showText paperId <> "/groups"), hxTarget "closest .groups", hxSwap "outerHTML", class_ "contents"] $ do
+        input_ [type_ "hidden", name_ "group", value_ (showText g.groupId)]
+        input_ [type_ "hidden", name_ "member", value_ (if member then "true" else "false")]
+        button_ (type_ "submit" : attributes) label
 
 checkIcon :: Bool -> Html ()
 checkIcon done =

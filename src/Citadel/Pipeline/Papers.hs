@@ -2,6 +2,7 @@ module Citadel.Pipeline.Papers (listPapers) where
 
 import Citadel.App (App)
 import Citadel.Db (runDb)
+import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.Library (Shelf)
@@ -21,7 +22,8 @@ listPapers user shelf q = traced "list_papers" $ do
   today <- utctDay <$> liftIO getCurrentTime
   weights <- runDb (Weights.loadWeights user)
   everything <- runDb (Papers.signals user q.topicId q.search)
-  let selected = filter (selects (selectionFor today shelf q)) (score today weights (isJust q.topicId) everything)
+  groups <- maybe (pure []) (const (runDb (Library.listGroups user))) q.group
+  let selected = filter (selects (selectionFor today shelf groups q)) (score today weights (isJust q.topicId) everything)
       -- The lazy merge sort only orders as far as the requested page needs.
       visible = take pageSize (drop ((q.page - 1) * pageSize) (sortScored q.sortBy q.direction selected))
   details <- runDb (Papers.papersByIds (map (.signals.paperId) visible))

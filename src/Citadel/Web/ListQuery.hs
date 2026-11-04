@@ -27,6 +27,9 @@ parseListQuery query =
       topicId = param "topic" >>= number,
       minRelevance = param "min" >>= number,
       venue = mfilter (not . Text.null) (Text.strip <$> param "venue"),
+      group = param "group" >>= number,
+      compact = param "view" == Just "compact",
+      groupView = param "tree" == Just "on",
       sortBy = fromMaybe ByTotal (param "sort" >>= \s -> lookup s [(sortName b, b) | b <- [minBound .. maxBound]]),
       direction = if param "dir" == Just "asc" then Ascending else Descending,
       page = max 1 (fromMaybe 1 (param "page" >>= number))
@@ -62,6 +65,9 @@ listUrl path q =
         "topic=" <> foldMap showText q.topicId,
         "min=" <> foldMap showText q.minRelevance,
         "venue=" <> foldMap encode q.venue,
+        "group=" <> foldMap showText q.group,
+        "view=" <> (if q.compact then "compact" else ""),
+        "tree=" <> (if q.groupView then "on" else ""),
         "sort=" <> sortName q.sortBy,
         "dir=" <> (if q.direction == Ascending then "asc" else "desc"),
         "page=" <> showText q.page

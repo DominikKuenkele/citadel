@@ -18,13 +18,15 @@ module Citadel.Domain.Scoring
   )
 where
 
-import Citadel.Domain.Library (Entry, Shelf, onShelf)
+import Citadel.Domain.Library (Entry (..), Group, Shelf, onShelf, withSubgroups)
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.Venue (Tier, ratedTier, tierValue)
 import Data.Int (Int32, Int64)
 import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ord (Down (..))
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day, addDays, diffDays, toModifiedJulianDay)
@@ -96,6 +98,11 @@ data ListQuery = ListQuery
     topicId :: Maybe Int64,
     minRelevance :: Maybe Double,
     venue :: Maybe Text,
+    group :: Maybe Int64,
+    -- Cards folded to their header, to browse faster.
+    compact :: Bool,
+    -- The library with its group tree beside the papers.
+    groupView :: Bool,
     sortBy :: SortBy,
     direction :: Direction,
     page :: Int
@@ -106,15 +113,17 @@ pageSize :: Int
 pageSize = 20
 
 -- A period counts back from today; with a start date as well, the later start wins.
-selectionFor :: Day -> Maybe Shelf -> ListQuery -> Selection
-selectionFor today shelf q =
+-- A group shows the papers of the groups below it too.
+selectionFor :: Day -> Maybe Shelf -> [Group] -> ListQuery -> Selection
+selectionFor today shelf groups q =
   Selection
     { publishedFrom = max ((\d -> addDays (1 - d) today) <$> q.days) q.from,
       publishedTo = q.to,
       shelf,
       searching = isJust q.search,
       minFit = q.topicId *> q.minRelevance,
-      inVenue = q.venue
+      inVenue = q.venue,
+      inGroups = withSubgroups groups <$> q.group
     }
 
 data Selection = Selection
@@ -123,7 +132,8 @@ data Selection = Selection
     shelf :: Maybe Shelf,
     searching :: Bool,
     minFit :: Maybe Double,
-    inVenue :: Maybe Text
+    inVenue :: Maybe Text,
+    inGroups :: Maybe (Set Int64)
   }
   deriving stock (Eq, Show)
 
@@ -200,6 +210,7 @@ selects selection scored =
     && (not selection.searching || isJust s.textRank)
     && maybe True reachesTopic selection.minFit
     && maybe True atVenue selection.inVenue
+    && maybe True (\groups -> maybe False (not . Set.disjoint groups . (.groups)) s.entry) selection.inGroups
   where
     s = scored.signals
     atVenue venue = (Text.toCaseFold <$> s.venueKey) == Just (Text.toCaseFold venue)

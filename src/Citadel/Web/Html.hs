@@ -34,7 +34,8 @@ instance MimeRender HTML (Html ()) where
 data Tab = PapersTab | LibraryTab | TopicsTab | SettingsTab | StatusTab
   deriving stock (Eq)
 
--- `viewer` is the name of the signed-in user.
+-- `viewer` is the name of the signed-in user. Wide enough that the library's papers keep a
+-- comfortable width beside the group tree.
 layout :: Text -> Tab -> Text -> Html () -> Html ()
 layout viewer active title content = doctypehtml_ $ do
   head_ $ do
@@ -50,7 +51,7 @@ layout viewer active title content = doctypehtml_ $ do
     script_ [src_ "/static/htmx.min.js", defer_ "defer"] ("" :: Text)
   body_ [class_ "min-h-screen bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100"] $ do
     header_ [class_ "border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3 dark:border-slate-800 dark:bg-slate-900"] $
-      div_ [class_ "mx-auto flex max-w-4xl items-center gap-x-2 px-6"] $ do
+      div_ [class_ "mx-auto flex max-w-6xl items-center gap-x-2 px-6"] $ do
         a_ [href_ "/", makeAttributes "data-tab" ""] $ img_ [src_ "/static/logo.png", alt_ "Citadel", class_ "h-20 w-auto shrink-0 rounded-lg"]
         nav_ [class_ "hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1"] (navigation active)
         span_ [class_ "hidden truncate text-sm text-slate-500 md:block dark:text-slate-400"] (toHtml viewer)
@@ -62,7 +63,7 @@ layout viewer active title content = doctypehtml_ $ do
             ]
             menuIcon
           nav_ [class_ "absolute right-0 z-10 mt-2 flex w-48 flex-col gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-800 dark:bg-slate-900"] (navigation active)
-    main_ [class_ "mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6"] content
+    main_ [class_ "mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6"] content
 
 navigation :: Tab -> Html ()
 navigation active = do

@@ -47,6 +47,7 @@ import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
@@ -292,6 +293,11 @@ mergeDuplicates =
                         when library_entries.note is null then excluded.note
                         else library_entries.note || chr(10) || chr(10) || excluded.note end,
             added_at = least(library_entries.added_at, excluded.added_at)
+      ),
+      moved_groups as (
+        insert into entry_groups (user_id, paper_id, group_id)
+        select g.user_id, pairs.keep_id, g.group_id from entry_groups g join pairs on g.paper_id = pairs.dup_id
+        on conflict do nothing
       ),
       removed as (
         delete from papers using pairs where papers.id = pairs.dup_id
@@ -635,6 +641,7 @@ signals (UserId userId) topicId search = do
                sims.positive :: float8?, sims.negative :: float8?,
                (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
                (le.paper_id is not null) :: bool, le.status :: text?, coalesce(le.starred, false) :: bool, le.note :: text?,
+               (case when le.paper_id is not null then coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = $1 :: int8 and eg.paper_id = p.id), '{}') else '{}' end) :: int8[],
                vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?,
                (case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end) :: float4?
         from papers p
@@ -654,13 +661,13 @@ signals (UserId userId) topicId search = do
           authorReputation,
           similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
           verdict = verdict >>= parsePolarity,
-          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, note} else Nothing,
+          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, note, groups = Set.fromList (Vector.toList groups)} else Nothing,
           tier = tier >>= parseTier,
           inAnthology,
           venueKey,
           textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, note, tier, inAnthology, venueKey, textRank) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, note, groups, tier, inAnthology, venueKey, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]
