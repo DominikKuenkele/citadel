@@ -28,7 +28,7 @@ spec = describe "the JSON API" $ do
   describe "never sends null" $ do
     it "for paper pages" $ property (noNulls @PaperPage)
     it "for topics, groups and venues" $ property (\t g v -> noNulls @[TopicItem] t && noNulls @[GroupItem] g && noNulls @[VenueSuggestion] v)
-    it "for the answers to changes" $ property (\e s o p -> noNulls @EntryState e && noNulls @SeedState s && noNulls @EntryOutcome o && noNulls @SeedOutcome p)
+    it "for the answers to changes" $ property (\e s o p i g -> noNulls @EntryState e && noNulls @SeedState s && noNulls @EntryOutcome o && noNulls @SeedOutcome p && noNulls @ImportOutcome i && noNulls @GroupsOutcome g)
 
 noNulls :: forall a. (ToJSON a) => a -> Bool
 noNulls = go . toJSON
@@ -82,3 +82,15 @@ deriving via GenericArbitrary StarChange instance Arbitrary StarChange
 deriving via GenericArbitrary NoteChange instance Arbitrary NoteChange
 
 deriving via GenericArbitrary SeedChange instance Arbitrary SeedChange
+
+deriving via GenericArbitrary ImportRequest instance Arbitrary ImportRequest
+
+deriving via GenericArbitrary ImportOutcome instance Arbitrary ImportOutcome
+
+deriving via GenericArbitrary NewGroup instance Arbitrary NewGroup
+
+deriving via GenericArbitrary GroupName instance Arbitrary GroupName
+
+deriving via GenericArbitrary GroupPlace instance Arbitrary GroupPlace
+
+deriving via GenericArbitrary GroupsOutcome instance Arbitrary GroupsOutcome

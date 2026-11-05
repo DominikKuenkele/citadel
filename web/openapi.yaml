@@ -86,6 +86,110 @@ components:
       - depth
       - path
       type: object
+    GroupName:
+      properties:
+        name:
+          type: string
+      required:
+      - name
+      type: object
+    GroupPlace:
+      properties:
+        parent:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        position:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - position
+      type: object
+    GroupsOutcome:
+      oneOf:
+      - properties:
+          groups:
+            items:
+              $ref: '#/components/schemas/GroupItem'
+            type: array
+          outcome:
+            enum:
+            - changed
+            type: string
+        required:
+        - groups
+        - outcome
+        title: GroupsChanged
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - refused
+            type: string
+          reason:
+            type: string
+        required:
+        - reason
+        - outcome
+        title: GroupsRefused
+        type: object
+    ImportOutcome:
+      oneOf:
+      - properties:
+          created:
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          matched:
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          outcome:
+            enum:
+            - done
+            type: string
+          unreadable:
+            items:
+              type: string
+            type: array
+          withoutIdentifier:
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+        required:
+        - matched
+        - created
+        - withoutIdentifier
+        - unreadable
+        - outcome
+        title: ImportDone
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - refused
+            type: string
+          reason:
+            type: string
+        required:
+        - reason
+        - outcome
+        title: ImportRefused
+        type: object
+    ImportRequest:
+      properties:
+        bibtex:
+          type: string
+        group:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - bibtex
+      type: object
     LibraryEntry:
       properties:
         groups:
@@ -112,6 +216,18 @@ components:
       properties:
         name:
           type: string
+      required:
+      - name
+      type: object
+    NewGroup:
+      properties:
+        name:
+          type: string
+        parent:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
       required:
       - name
       type: object
@@ -336,6 +452,106 @@ info:
   version: '1'
 openapi: 3.0.0
 paths:
+  /api/bibtex:
+    get:
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: days
+        required: false
+        schema:
+          type: integer
+      - in: query
+        name: from
+        required: false
+        schema:
+          format: date
+          type: string
+      - in: query
+        name: to
+        required: false
+        schema:
+          format: date
+          type: string
+      - in: query
+        name: topic
+        required: false
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: query
+        name: min
+        required: false
+        schema:
+          format: double
+          type: number
+      - in: query
+        name: venue
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: group
+        required: false
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: query
+        name: sort
+        required: false
+        schema:
+          enum:
+          - total
+          - topic
+          - text
+          - recency
+          - citations
+          - authors
+          - venue
+          type: string
+      - in: query
+        name: dir
+        required: false
+        schema:
+          enum:
+          - desc
+          - asc
+          type: string
+      - in: query
+        name: page
+        required: false
+        schema:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: query
+        name: shelf
+        required: false
+        schema:
+          enum:
+          - library
+          - reading-list
+          - read
+          - starred
+          type: string
+      responses:
+        '200':
+          content:
+            text/plain;charset=utf-8:
+              schema:
+                type: string
+          description: ''
+        '400':
+          description: Invalid `shelf` or `page` or `dir` or `sort` or `group` or
+            `venue` or `min` or `topic` or `to` or `from` or `days` or `q`
   /api/groups:
     get:
       responses:
@@ -347,6 +563,111 @@ paths:
                   $ref: '#/components/schemas/GroupItem'
                 type: array
           description: ''
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/NewGroup'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/GroupsOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
+  /api/groups/{groupId}:
+    delete:
+      parameters:
+      - in: path
+        name: groupId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/GroupsOutcome'
+          description: ''
+        '404':
+          description: '`groupId` not found'
+  /api/groups/{groupId}/name:
+    put:
+      parameters:
+      - in: path
+        name: groupId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/GroupName'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/GroupsOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`groupId` not found'
+  /api/groups/{groupId}/place:
+    put:
+      parameters:
+      - in: path
+        name: groupId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/GroupPlace'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/GroupsOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`groupId` not found'
+  /api/import:
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/ImportRequest'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/ImportOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
   /api/me:
     get:
       responses:
@@ -436,6 +757,16 @@ paths:
           maximum: 9223372036854775807
           minimum: -9223372036854775808
           type: integer
+      - in: query
+        name: shelf
+        required: false
+        schema:
+          enum:
+          - library
+          - reading-list
+          - read
+          - starred
+          type: string
       responses:
         '200':
           content:
@@ -444,8 +775,8 @@ paths:
                 $ref: '#/components/schemas/PaperPage'
           description: ''
         '400':
-          description: Invalid `page` or `dir` or `sort` or `group` or `venue` or
-            `min` or `topic` or `to` or `from` or `days` or `q`
+          description: Invalid `shelf` or `page` or `dir` or `sort` or `group` or
+            `venue` or `min` or `topic` or `to` or `from` or `days` or `q`
   /api/papers/{paperId}/bibtex:
     get:
       parameters:

@@ -1,6 +1,7 @@
 import { GetApiPapersParams } from '#lib/api/generated/model/index.ts';
 
-export type Filters = GetApiPapersParams & { view?: 'compact' };
+// The view and the group tree are the client's own; the shelf comes from the path.
+export type Filters = Omit<GetApiPapersParams, 'shelf'> & { view?: 'compact'; tree?: 'on' };
 
 const numeric = new Set(['days', 'topic', 'min', 'group', 'page']);
 
@@ -13,6 +14,11 @@ export function filtersFromUrl(params: URLSearchParams): Filters {
 			if (raw === 'compact') filters.view = 'compact';
 			continue;
 		}
+		if (key === 'tree') {
+			if (raw === 'on') filters.tree = 'on';
+			continue;
+		}
+		if (key === 'shelf') continue;
 		const field = GetApiPapersParams.shape[key as keyof typeof GetApiPapersParams.shape];
 		const parsed = field?.safeParse(numeric.has(key) ? Number(raw) : raw);
 		if (parsed?.success) filters[key] = parsed.data;
@@ -29,9 +35,12 @@ export function filtersToQuery(filters: Filters): string {
 	return query ? `?${query}` : '';
 }
 
-export function apiParams(filters: Filters): GetApiPapersParams {
-	const { view: _view, ...params } = filters;
-	return params;
+export function apiParams(
+	filters: Filters,
+	shelf?: GetApiPapersParams['shelf']
+): GetApiPapersParams {
+	const { view: _view, tree: _tree, ...params } = filters;
+	return shelf ? { ...params, shelf } : params;
 }
 
 export function activeFilters(filters: Filters): number {

@@ -148,9 +148,12 @@ lookUpKeys (UserId userId) papers = do
   existing <- Map.fromList . toList <$> Session.statement userId [vectorStatement| select paper_id :: int8, key :: text from citation_keys where user_id = $1 :: int8 |]
   pure (Set.fromList (Map.elems existing), [(p, Map.lookup p existing) | p <- papers, p `Set.member` inLibrary])
 
--- A key the user brought, for a paper that has none yet; the caller checks it is free.
+-- A key the user brought, for a paper that has none yet, if no other paper has it. In a
+-- transaction because the key's uniqueness is checked at commit: in autocommit a clash arrives
+-- after the insert's own result, which hasql leaves unread on the connection.
 adoptKey :: UserId -> Int64 -> Text -> Session ()
 adoptKey (UserId userId) paperId key =
-  Session.statement
-    (userId, paperId, key)
-    [resultlessStatement| insert into citation_keys (user_id, paper_id, key) values ($1 :: int8, $2 :: int8, $3 :: text) on conflict (user_id, paper_id) do nothing |]
+  Transaction.transaction Transaction.Serializable Transaction.Write $
+    Transaction.statement
+      (userId, paperId, key)
+      [resultlessStatement| insert into citation_keys (user_id, paper_id, key) select $1 :: int8, $2 :: int8, $3 :: text where not exists (select 1 from citation_keys where user_id = $1 :: int8 and key = $3 :: text) on conflict (user_id, paper_id) do nothing |]

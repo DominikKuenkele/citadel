@@ -1,11 +1,16 @@
 module Citadel.E2E.ApiSpec (spec) where
 
 import Citadel.E2E.Harness
+import Control.Concurrent (forkIO)
+import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Data.Time (fromGregorian)
 import Test.Hspec
 
 spec :: Spec
-spec = around withCitadel $
+spec = changed >> importedAtOnce
+
+changed :: Spec
+changed = around withCitadel $
   describe "the JSON API" $
     it "lists papers by the list's filters and changes what the user did with them" $ \c -> do
       paper <- insertPaper c (fixture "Parsing with Grammars" day) {s2Venue = Just "Interspeech"}
@@ -35,3 +40,19 @@ spec = around withCitadel $
   where
     alice = Just "alice"
     day = fromGregorian 2026 3 1
+
+importedAtOnce :: Spec
+importedAtOnce = around withCitadel $
+  it "imports the same entry twice at once, and the key goes to one of the papers" $ \c -> do
+    let entry = "{\"bibtex\":\"@misc{notes1999, title = {Handwritten Notes}, year = 1999}\"}"
+    done <- newEmptyMVar
+    _ <- forkIO (sendJson c alice "POST" "/api/import" entry >>= putMVar done)
+    second <- sendJson c alice "POST" "/api/import" entry
+    first <- takeMVar done
+    map (.status) [first, second] `shouldBe` [200, 200]
+    queryText c "select string_agg(key, ' ') from citation_keys" `shouldReturn` "notes1999"
+    -- A failed statement must not leave its connection unusable for the next requests.
+    statuses <- traverse (const ((.status) <$> get c alice "/api/papers?shelf=library")) [1 .. 12 :: Int]
+    statuses `shouldSatisfy` all (== 200)
+  where
+    alice = Just "alice"

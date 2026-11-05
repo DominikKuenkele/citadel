@@ -39,11 +39,15 @@
 			goto(href(next), { reset: false, replace: options?.replace ?? false })}
 	/>
 	<div>
-		<p class="mb-3 text-xs text-slate-500 dark:text-slate-400">{data.papers.total} papers</p>
+		<p class="mb-3 text-xs text-slate-500 dark:text-slate-400">
+			{data.papers.total}
+			{data.papers.total === 1 ? 'paper' : 'papers'}
+		</p>
 		{#each data.papers.papers as paper (paper.paperId)}
 			<PaperListItem
 				{paper}
 				compact={data.filters.view === 'compact'}
+				inLibrary={false}
 				topicId={data.filters.topic}
 				topics={data.topics}
 				groups={data.groups}

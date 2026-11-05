@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { PaperItem } from '#lib/api/generated/model/index.ts';
 	import { authorsLabel, publishedLabel, tierColour, tierLabel } from '#lib/format.ts';
+	import { paperDrag } from '#lib/drag.ts';
 
 	type Detail = 'summary' | 'full' | 'compact';
 
@@ -48,6 +49,11 @@
 {/snippet}
 
 <article
+	draggable={detail === 'compact'}
+	ondragstart={(e) => {
+		e.dataTransfer?.setData(paperDrag, String(paper.paperId));
+		if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
+	}}
 	class={[
 		'rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
 		detail === 'compact' ? 'mb-2 p-2.5 sm:px-3' : 'mb-3 p-3 sm:p-4'

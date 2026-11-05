@@ -44,6 +44,7 @@ import Control.Monad.Except (ExceptT (..))
 import Control.Monad.Reader (asks, liftIO)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Foldable (find)
+import Data.Functor ((<&>))
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Proxy (Proxy (..))
@@ -51,6 +52,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
+import Data.Time (Day)
 import Lucid (Html)
 import Network.HTTP.Types.URI (urlEncode)
 import Network.Wai (Application)
@@ -76,27 +78,39 @@ server webDir subject username =
               setHttpRoute "/api/me"
               User _ viewer <- signedIn
               pure Me {name = viewer},
-            papers = \search days from to topic minFit venue group sort direction page -> do
+            papers = \search days from to topic minFit venue group sort direction page shelf -> do
               setHttpRoute "/api/papers"
               User user _ <- signedIn
-              let q =
-                    ListQuery
-                      { search = mfilter (not . Text.null) (Text.strip <$> search),
-                        days,
-                        from,
-                        to,
-                        topicId = topic,
-                        minRelevance = minFit,
-                        venue = mfilter (not . Text.null) (Text.strip <$> venue),
-                        group,
-                        compact = False,
-                        groupView = False,
-                        sortBy = fromMaybe ByTotal sort,
-                        direction = fromMaybe Descending direction,
-                        page = max 1 (fromMaybe 1 page)
-                      }
-              (total, rows) <- listPapers user Nothing q
+              (total, rows) <- listPapers user (libraryShelf <$> shelf) (listQuery search days from to topic minFit venue group sort direction page)
               pure Json.PaperPage {total, pageSize, papers = map (uncurry paperItem) rows},
+            listBibtex = \search days from to topic minFit venue group sort direction page shelf -> do
+              setHttpRoute "/api/bibtex"
+              User user _ <- signedIn
+              entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (libraryShelf <$> shelf) (listQuery search days from to topic minFit venue group sort direction page)
+              pure (Text.intercalate "\n\n" entries <> "\n"),
+            importBibtex = \request -> do
+              setHttpRoute "/api/import"
+              User user _ <- signedIn
+              Pipeline.Import.importBibtex user request.group request.bibtex <&> \case
+                Left reason -> Json.ImportRefused {reason}
+                Right summary -> Json.ImportDone {matched = summary.matched, created = summary.created, withoutIdentifier = summary.withoutIdentifier, unreadable = summary.unreadable},
+            createGroup = \request -> do
+              setHttpRoute "/api/groups"
+              User user _ <- signedIn
+              groupsAfter user =<< Pipeline.Library.createGroup user request.parent request.name,
+            renameGroup = \groupId request -> do
+              setHttpRoute "/api/groups/{groupId}/name"
+              User user _ <- signedIn
+              groupsAfter user =<< Pipeline.Library.renameGroup user groupId request.name,
+            moveGroup = \groupId request -> do
+              setHttpRoute "/api/groups/{groupId}/place"
+              User user _ <- signedIn
+              groupsAfter user =<< Pipeline.Library.moveGroup user groupId request.parent request.position,
+            deleteGroup = \groupId -> do
+              setHttpRoute "/api/groups/{groupId}"
+              User user _ <- signedIn
+              Pipeline.Library.deleteGroup user groupId
+              groupsAfter user (Right ()),
             topics = do
               setHttpRoute "/api/topics"
               User user _ <- signedIn
@@ -104,8 +118,7 @@ server webDir subject username =
             groups = do
               setHttpRoute "/api/groups"
               User user _ <- signedIn
-              groups <- runDb (Library.listGroups user)
-              pure [Json.GroupItem {groupId = g.groupId, parentId = g.parentId, name = g.name, depth, path = groupPath groups g.groupId} | (depth, g) <- groupTree groups],
+              groupItems user,
             venues = \text -> do
               setHttpRoute "/api/venues"
               _ <- signedIn
@@ -338,6 +351,12 @@ server webDir subject username =
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
+    groupItems user = do
+      groups <- runDb (Library.listGroups user)
+      pure [Json.GroupItem {groupId = g.groupId, parentId = g.parentId, name = g.name, depth, path = groupPath groups g.groupId} | (depth, g) <- groupTree groups]
+    groupsAfter user = \case
+      Left reason -> pure Json.GroupsRefused {reason}
+      Right () -> Json.GroupsChanged <$> groupItems user
     membership paperId groupId member = do
       setHttpRoute "/api/papers/{paperId}/groups/{groupId}"
       User user _ <- signedIn
@@ -436,3 +455,28 @@ lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing
 
 entryState :: Entry -> Json.EntryState
 entryState e = Json.EntryState {entry = if holdsAnything e then Just (libraryEntry e) else Nothing}
+
+listQuery :: Maybe Text -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
+listQuery search days from to topic minFit venue group sort direction page =
+  ListQuery
+    { search = mfilter (not . Text.null) (Text.strip <$> search),
+      days,
+      from,
+      to,
+      topicId = topic,
+      minRelevance = minFit,
+      venue = mfilter (not . Text.null) (Text.strip <$> venue),
+      group,
+      compact = False,
+      groupView = False,
+      sortBy = fromMaybe ByTotal sort,
+      direction = fromMaybe Descending direction,
+      page = max 1 (fromMaybe 1 page)
+    }
+
+libraryShelf :: Json.LibraryShelf -> Shelf
+libraryShelf = \case
+  Json.WholeLibrary -> WholeLibrary
+  Json.ReadingList -> WithStatus ToRead
+  Json.ReadPapers -> WithStatus HaveRead
+  Json.StarredPapers -> StarredOnly

@@ -12,6 +12,8 @@ import {
   EntryOutcome,
   EntryState,
   GroupItem,
+  GroupsOutcome,
+  ImportOutcome,
   Me,
   PaperPage,
   SeedOutcome,
@@ -22,10 +24,17 @@ import {
 import type {
   EntryOutcomeOutput,
   EntryStateOutput,
+  GetApiBibtexParams,
   GetApiPapersParams,
   GetApiVenuesParams,
   GroupItemOutput,
+  GroupName,
+  GroupPlace,
+  GroupsOutcomeOutput,
+  ImportOutcomeOutput,
+  ImportRequest,
   MeOutput,
+  NewGroup,
   NoteChange,
   PaperPageOutput,
   SeedChange,
@@ -36,6 +45,60 @@ import type {
   TopicItemOutput,
   VenueSuggestionOutput
 } from './model';
+
+export type getApiBibtexResponse200 = {
+  data: string
+  status: 200
+}
+
+export type getApiBibtexResponse400 = {
+  data: void
+  status: 400
+}
+
+export type getApiBibtexResponseSuccess = (getApiBibtexResponse200) & {
+  headers: Headers;
+};
+export type getApiBibtexResponseError = (getApiBibtexResponse400) & {
+  headers: Headers;
+};
+
+export type getApiBibtexResponse = (getApiBibtexResponseSuccess | getApiBibtexResponseError)
+
+export const getGetApiBibtexUrl = (params?: GetApiBibtexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/bibtex?${stringifiedParams}` : `/api/bibtex`
+}
+
+export const getApiBibtex = async (params?: GetApiBibtexParams, options?: RequestInit): Promise<getApiBibtexResponse> => {
+
+  const res = await fetch(getGetApiBibtexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getApiBibtexResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  return { data, status: res.status, headers: res.headers } as getApiBibtexResponse
+}
+
+
 
 export type getApiGroupsResponse200 = {
   data: GroupItemOutput[]
@@ -74,6 +137,314 @@ export const getApiGroups = async ( options?: RequestInit): Promise<getApiGroups
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? zod.array(GroupItem).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiGroupsResponse
+}
+
+
+
+export type postApiGroupsResponse200 = {
+  data: GroupsOutcomeOutput
+  status: 200
+}
+
+export type postApiGroupsResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiGroupsResponseSuccess = (postApiGroupsResponse200) & {
+  headers: Headers;
+};
+export type postApiGroupsResponseError = (postApiGroupsResponse400) & {
+  headers: Headers;
+};
+
+export type postApiGroupsResponse = (postApiGroupsResponseSuccess | postApiGroupsResponseError)
+
+export const getPostApiGroupsUrl = () => {
+
+
+
+
+  return `/api/groups`
+}
+
+export const postApiGroups = async (newGroup?: NewGroup, options?: RequestInit): Promise<postApiGroupsResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiGroupsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(newGroup)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiGroupsResponse
+}
+
+
+
+export type deleteApiGroupsGroupIdResponse200 = {
+  data: GroupsOutcomeOutput
+  status: 200
+}
+
+export type deleteApiGroupsGroupIdResponse404 = {
+  data: void
+  status: 404
+}
+
+export type deleteApiGroupsGroupIdResponseSuccess = (deleteApiGroupsGroupIdResponse200) & {
+  headers: Headers;
+};
+export type deleteApiGroupsGroupIdResponseError = (deleteApiGroupsGroupIdResponse404) & {
+  headers: Headers;
+};
+
+export type deleteApiGroupsGroupIdResponse = (deleteApiGroupsGroupIdResponseSuccess | deleteApiGroupsGroupIdResponseError)
+
+export const getDeleteApiGroupsGroupIdUrl = (groupId: number,) => {
+
+
+
+
+  return `/api/groups/${groupId}`
+}
+
+export const deleteApiGroupsGroupId = async (groupId: number, options?: RequestInit): Promise<deleteApiGroupsGroupIdResponse> => {
+
+  const res = await fetch(getDeleteApiGroupsGroupIdUrl(groupId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as deleteApiGroupsGroupIdResponse
+}
+
+
+
+export type putApiGroupsGroupIdNameResponse200 = {
+  data: GroupsOutcomeOutput
+  status: 200
+}
+
+export type putApiGroupsGroupIdNameResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiGroupsGroupIdNameResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiGroupsGroupIdNameResponseSuccess = (putApiGroupsGroupIdNameResponse200) & {
+  headers: Headers;
+};
+export type putApiGroupsGroupIdNameResponseError = (putApiGroupsGroupIdNameResponse400 | putApiGroupsGroupIdNameResponse404) & {
+  headers: Headers;
+};
+
+export type putApiGroupsGroupIdNameResponse = (putApiGroupsGroupIdNameResponseSuccess | putApiGroupsGroupIdNameResponseError)
+
+export const getPutApiGroupsGroupIdNameUrl = (groupId: number,) => {
+
+
+
+
+  return `/api/groups/${groupId}/name`
+}
+
+export const putApiGroupsGroupIdName = async (groupId: number,
+    groupName?: GroupName, options?: RequestInit): Promise<putApiGroupsGroupIdNameResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiGroupsGroupIdNameUrl(groupId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(groupName)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiGroupsGroupIdNameResponse
+}
+
+
+
+export type putApiGroupsGroupIdPlaceResponse200 = {
+  data: GroupsOutcomeOutput
+  status: 200
+}
+
+export type putApiGroupsGroupIdPlaceResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiGroupsGroupIdPlaceResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiGroupsGroupIdPlaceResponseSuccess = (putApiGroupsGroupIdPlaceResponse200) & {
+  headers: Headers;
+};
+export type putApiGroupsGroupIdPlaceResponseError = (putApiGroupsGroupIdPlaceResponse400 | putApiGroupsGroupIdPlaceResponse404) & {
+  headers: Headers;
+};
+
+export type putApiGroupsGroupIdPlaceResponse = (putApiGroupsGroupIdPlaceResponseSuccess | putApiGroupsGroupIdPlaceResponseError)
+
+export const getPutApiGroupsGroupIdPlaceUrl = (groupId: number,) => {
+
+
+
+
+  return `/api/groups/${groupId}/place`
+}
+
+export const putApiGroupsGroupIdPlace = async (groupId: number,
+    groupPlace?: GroupPlace, options?: RequestInit): Promise<putApiGroupsGroupIdPlaceResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiGroupsGroupIdPlaceUrl(groupId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(groupPlace)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiGroupsGroupIdPlaceResponse
+}
+
+
+
+export type postApiImportResponse200 = {
+  data: ImportOutcomeOutput
+  status: 200
+}
+
+export type postApiImportResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiImportResponseSuccess = (postApiImportResponse200) & {
+  headers: Headers;
+};
+export type postApiImportResponseError = (postApiImportResponse400) & {
+  headers: Headers;
+};
+
+export type postApiImportResponse = (postApiImportResponseSuccess | postApiImportResponseError)
+
+export const getPostApiImportUrl = () => {
+
+
+
+
+  return `/api/import`
+}
+
+export const postApiImport = async (importRequest?: ImportRequest, options?: RequestInit): Promise<postApiImportResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiImportUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(importRequest)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ImportOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiImportResponse
 }
 
 

@@ -1,16 +1,22 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { recalled, remember } from '#lib/filterMemory.ts';
 
 	const primary = [
 		{ href: resolve('/'), label: 'Papers' },
-		{ href: resolve('/library'), label: 'Library' }
+		{ href: resolve('/library/[[shelf=shelf]]', {}), label: 'Library' }
 	];
 	const secondary = [
 		{ href: resolve('/topics'), label: 'Topics' },
 		{ href: resolve('/settings'), label: 'Settings' },
 		{ href: resolve('/status'), label: 'Status' }
 	];
+
+	afterNavigate(({ to }) => {
+		if (to) remember(to.url.pathname, to.url.search);
+	});
 
 	function active(href: string): boolean {
 		return href === resolve('/') ? page.url.pathname === href : page.url.pathname.startsWith(href);
@@ -19,7 +25,7 @@
 
 {#snippet tab(href: string, label: string, activeClass: string)}
 	<a
-		{href}
+		href={href + recalled(href)}
 		aria-current={active(href) ? 'page' : undefined}
 		class={[
 			'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',

@@ -25,6 +25,13 @@ module Citadel.Web.Json
     NoteChange (..),
     SeedChange (..),
     PdfFile (..),
+    LibraryShelf (..),
+    ImportRequest (..),
+    ImportOutcome (..),
+    NewGroup (..),
+    GroupName (..),
+    GroupPlace (..),
+    GroupsOutcome (..),
     openApi,
   )
 where
@@ -70,7 +77,14 @@ data JsonRoutes mode = JsonRoutes
     importPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> "import" :> Post '[JSON] EntryOutcome,
     uploadPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> ReqBody '[PDF, OctetStream] PdfFile :> Put '[JSON] EntryOutcome,
     removePdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Delete '[JSON] EntryState,
-    bibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text
+    bibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text,
+    -- Of the papers the list with these filters shows.
+    listBibtex :: mode :- "bibtex" :> PaperQuery (Get '[PlainText] Text),
+    importBibtex :: mode :- "import" :> ReqBody '[JSON] ImportRequest :> Post '[JSON] ImportOutcome,
+    createGroup :: mode :- "groups" :> ReqBody '[JSON] NewGroup :> Post '[JSON] GroupsOutcome,
+    renameGroup :: mode :- "groups" :> Capture "groupId" Int64 :> "name" :> ReqBody '[JSON] GroupName :> Put '[JSON] GroupsOutcome,
+    moveGroup :: mode :- "groups" :> Capture "groupId" Int64 :> "place" :> ReqBody '[JSON] GroupPlace :> Put '[JSON] GroupsOutcome,
+    deleteGroup :: mode :- "groups" :> Capture "groupId" Int64 :> Delete '[JSON] GroupsOutcome
   }
   deriving stock (Generic)
 
@@ -86,6 +100,7 @@ type PaperQuery api =
     :> QueryParam "sort" SortBy
     :> QueryParam "dir" Direction
     :> QueryParam "page" Int
+    :> QueryParam "shelf" LibraryShelf
     :> api
 
 newtype Me = Me {name :: Text}
@@ -226,6 +241,45 @@ instance MimeUnrender PDF PdfFile where
 
 instance MimeUnrender OctetStream PdfFile where
   mimeUnrender p = fmap PdfFile . mimeUnrender p
+
+-- Without one, a list shows all papers rather than the library's.
+data LibraryShelf = WholeLibrary | ReadingList | ReadPapers | StarredPapers
+  deriving stock (Eq, Show, Enum, Bounded)
+
+data ImportRequest = ImportRequest
+  { bibtex :: Text,
+    -- The group open when importing.
+    group :: Maybe Int64
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data ImportOutcome
+  = ImportDone
+      { matched :: Int,
+        created :: Int,
+        withoutIdentifier :: Int,
+        -- What each entry that couldn't be read starts with, or its key.
+        unreadable :: [Text]
+      }
+  | ImportRefused {reason :: Text}
+  deriving stock (Eq, Show, Generic)
+
+data NewGroup = NewGroup {name :: Text, parent :: Maybe Int64}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+newtype GroupName = GroupName {name :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+-- Where a group was dropped: under which parent, at which index among its children.
+data GroupPlace = GroupPlace {parent :: Maybe Int64, position :: Int}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data GroupsOutcome = GroupsChanged {groups :: [GroupItem]} | GroupsRefused {reason :: Text}
+  deriving stock (Eq, Show, Generic)
 
 -- Missing values are left out: the description has them optional, which a null doesn't match.
 recordOptions :: Options
@@ -374,3 +428,43 @@ instance ToJSON SeedOutcome where
 instance ToSchema EntryOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
 
 instance ToSchema SeedOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
+
+instance ToJSON ImportOutcome where
+  toJSON = genericToJSON outcomeOptions
+  toEncoding = genericToEncoding outcomeOptions
+
+instance ToSchema ImportOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
+
+instance ToJSON GroupsOutcome where
+  toJSON = genericToJSON outcomeOptions
+  toEncoding = genericToEncoding outcomeOptions
+
+instance ToSchema GroupsOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
+
+instance ToJSON ImportRequest where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON NewGroup where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON GroupName where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON GroupPlace where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+shelfNames :: [(LibraryShelf, Text)]
+shelfNames = [(WholeLibrary, "library"), (ReadingList, "reading-list"), (ReadPapers, "read"), (StarredPapers, "starred")]
+
+instance FromHttpApiData LibraryShelf where
+  parseQueryParam t = maybe (Left ("unknown shelf " <> t)) Right (lookup t [(n, s) | (s, n) <- shelfNames])
+
+instance ToHttpApiData LibraryShelf where
+  toQueryParam s = fromMaybe "library" (lookup s shelfNames)
+
+instance ToParamSchema LibraryShelf where
+  toParamSchema _ = enumSchema (map snd shelfNames)

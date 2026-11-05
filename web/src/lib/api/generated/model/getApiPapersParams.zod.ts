@@ -27,7 +27,8 @@ export const GetApiPapersParams = zod.object({
   "group": zod.int().min(getApiPapersParamsGroupMin).max(getApiPapersParamsGroupMax).optional(),
   "sort": zod.enum(['total', 'topic', 'text', 'recency', 'citations', 'authors', 'venue']).optional(),
   "dir": zod.enum(['desc', 'asc']).optional(),
-  "page": zod.int().min(getApiPapersParamsPageMin).max(getApiPapersParamsPageMax).optional()
+  "page": zod.int().min(getApiPapersParamsPageMin).max(getApiPapersParamsPageMax).optional(),
+  "shelf": zod.enum(['library', 'reading-list', 'read', 'starred']).optional()
 })
 
 export type GetApiPapersParams = zod.input<typeof GetApiPapersParams>;
