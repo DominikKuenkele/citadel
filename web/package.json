@@ -1,0 +1,42 @@
+{
+	"name": "web",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib": "./src/lib/index.js",
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"prepare": "svelte-kit sync || echo ''",
+		"api": "orval",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && prettier --check .",
+		"format": "prettier --write ."
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "4.0.1",
+		"@sveltejs/kit": "3.1.1",
+		"@sveltejs/vite-plugin-svelte": "7.3.1",
+		"@tailwindcss/vite": "4.3.4",
+		"orval": "8.46.0",
+		"prettier": "3.9.10",
+		"prettier-plugin-svelte": "4.1.1",
+		"svelte": "5.57.3",
+		"svelte-check": "4.7.8",
+		"tailwindcss": "4.3.4",
+		"typescript": "6.0.3",
+		"vite": "8.3.6"
+	},
+	"dependencies": {
+		"zod": "4.6.7"
+	},
+	"allowScripts": {
+		"esbuild@0.28.2": true
+	},
+	"engines": {
+		"node": ">=26"
+	}
+}

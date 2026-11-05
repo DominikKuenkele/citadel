@@ -1,0 +1,23 @@
+components:
+  schemas:
+    Me:
+      properties:
+        name:
+          type: string
+      required:
+      - name
+      type: object
+info:
+  title: Citadel
+  version: '1'
+openapi: 3.0.0
+paths:
+  /api/me:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''

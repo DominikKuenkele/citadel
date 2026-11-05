@@ -1,6 +1,7 @@
 module Citadel.Web.Api (Api, Routes (..), StatusForm (..), StarForm (..), NoteForm (..), ImportForm (..), GroupForm (..), RenameForm (..), MoveForm (..), MembershipForm (..), TopicForm (..), SeedForm (..), SeedTopicForm (..), WeightsForm (..), VenueForm (..), TierForm (..), MergeForm (..), UnmergeForm (..)) where
 
 import Citadel.Web.Html (HTML, PDF)
+import Citadel.Web.Json (JsonApi)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Int (Int64)
 import Data.Text (Text)
@@ -13,7 +14,10 @@ import Web.FormUrlEncoded (FromForm)
 type Api = Header "X-authentik-uid" Text :> Header "X-authentik-username" Text :> NamedRoutes Routes
 
 data Routes mode = Routes
-  { papers ::
+  { api :: mode :- JsonApi,
+    -- The client app: its files, and index.html for any other path, routed in the browser.
+    app :: mode :- "app" :> Raw,
+    papers ::
       mode
         :- QueryString :> Get '[HTML] (Html ()),
     library :: mode :- "library" :> ShelfList,

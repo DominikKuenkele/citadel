@@ -77,6 +77,52 @@ tasks:
       - docker compose run --rm migrate new {{.CLI_ARGS}}
 
   fmt:
-    desc: Format all Haskell sources with ormolu
+    desc: Format all Haskell sources with ormolu (the client's with `task web:fmt`)
     cmds:
       - ormolu --mode inplace $(find app src test -name '*.hs')
+
+  api:
+    desc: >
+      Write the JSON API's description (web/openapi.yaml) from the server's types, and generate
+      the client's typed calls and Zod checks from it; run after changing the API
+    cmds:
+      - cabal run -v0 citadel -- openapi > web/openapi.yaml
+      - npm --prefix web run api
+
+  api:check:
+    desc: Fail if the API's description or the client generated from it is out of date
+    cmds:
+      - task: api
+      - git diff --exit-code -- web/openapi.yaml web/src/lib/api/generated
+
+  web:install:
+    desc: Install the client's dependencies, exactly as locked
+    dir: web
+    cmds:
+      - npm ci
+
+  web:dev:
+    desc: >
+      Run the client with live reload on http://localhost:5173/app, its API calls going to the
+      server of `task up`
+    dir: web
+    cmds:
+      - npm run dev
+
+  web:build:
+    desc: Build the client into web/build, which the server serves under /app
+    dir: web
+    cmds:
+      - npm run build
+
+  web:check:
+    desc: Type-check the client and check its formatting
+    dir: web
+    cmds:
+      - npm run check
+
+  web:fmt:
+    desc: Format the client's sources with Prettier
+    dir: web
+    cmds:
+      - npm run format

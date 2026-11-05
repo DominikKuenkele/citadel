@@ -2,7 +2,9 @@
 
 Keeps up with computational linguistics research: papers from arXiv cs.CL, the whole ACL
 Anthology and selected venues, enriched via Semantic Scholar, in one ranked, filterable list with
-a transparent score, plus a per-user library and topics defined by seed papers. Haskell, PostgreSQL + pgvector, server-rendered HTML with htmx. Commands: `README.md`.
+a transparent score, plus a per-user library and topics defined by seed papers. Haskell,
+PostgreSQL + pgvector; the UI moves from server-rendered htmx to a Svelte client (`web/`) that
+also works offline and becomes desktop and Android apps (Tauri). Commands: `README.md`.
 
 ## Principles
 
@@ -16,13 +18,14 @@ a transparent score, plus a per-user library and topics defined by seed papers. 
 ## Architecture
 
 ```
-Citadel.Web.*       routes, handlers, HTML pages — no business logic
+Citadel.Web.*       routes, handlers, the JSON API (Web.Json), HTML pages until replaced — no business logic
 Citadel.Pipeline.*  use cases orchestrating sources, domain and db
 Citadel.Sources.*   external API clients (arXiv, ACL Anthology, Semantic Scholar, OpenAlex)
 Citadel.Db.*        hasql-th statements, one module per table/aggregate
 Citadel.Domain.*    pure types and rules, no IO
 Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO
 services/embedder   SPECTER2 sidecar (Python): title and abstract in, vector out
+web/                the client: SvelteKit single-page app, TypeScript strict, Tailwind
 ```
 
 Dependencies only point downwards; `Domain` imports nothing from the project.
@@ -34,6 +37,11 @@ Dependencies only point downwards; `Domain` imports nothing from the project.
 - Parse at the boundaries into domain types. Expected failures are `Maybe`/`Either`,
   infrastructure failures are exceptions.
 - Schema changes are new dbmate migrations; never edit an applied one.
+- The JSON API is defined only by its Servant types; the client's types and Zod checks are
+  generated from it (`task api`), never written by hand. Every type the API sends is checked
+  against its schema in the unit tests.
+- Client: Svelte 5 runes, TypeScript strict, Prettier; few dependencies, each one earning its
+  place. Business rules stay in Haskell, the client only shows and edits.
 
 ## Telemetry
 

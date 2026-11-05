@@ -3,3 +3,7 @@ packages: .
 with-compiler: ghc-9.14.1
 
 tests: True
+
+-- openapi3 3.2.5 and servant-openapi3 2.1.0 declare aeson < 2.3 but build with 2.3; drop once
+-- their bounds are raised.
+allow-newer: openapi3:aeson, servant-openapi3:aeson

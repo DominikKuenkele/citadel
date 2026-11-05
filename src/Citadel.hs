@@ -8,10 +8,13 @@ import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, withTelemetry)
+import Citadel.Web.Json (openApi)
 import Citadel.Web.Server (application)
 import Control.Exception (bracket)
+import Data.ByteString qualified as BS
 import Data.Text qualified as Text
 import Data.Time.Format.ISO8601 (iso8601ParseM)
+import Data.Yaml qualified as Yaml
 import Hasql.Pool qualified as Pool
 import Network.HTTP.Client.TLS (newTlsManager)
 import Network.Wai.Handler.Warp qualified as Warp
@@ -28,7 +31,9 @@ run = do
     [] -> serve
     ["backfill"] -> withEnv $ \_ env -> runApp env (backfill Nothing)
     ["backfill", day] | Just since <- iso8601ParseM day -> withEnv $ \_ env -> runApp env (backfill (Just since))
-    _ -> die "usage: citadel [backfill [YYYY-MM-DD]]"
+    -- The API's OpenAPI description, which the client's types are generated from.
+    ["openapi"] -> BS.putStr (Yaml.encode openApi)
+    _ -> die "usage: citadel [backfill [YYYY-MM-DD] | openapi]"
 
 serve :: IO ()
 serve = withEnv $ \config env -> do
@@ -56,5 +61,6 @@ withEnv action = do
             envOpenAlex = OpenAlex.newClient http "https://api.openalex.org" config.oaApiKey,
             envDevUser = config.devUser,
             envImportLimit = config.importLimit,
-            envPdfDir = config.pdfDir
+            envPdfDir = config.pdfDir,
+            envWebDir = config.webDir
           }

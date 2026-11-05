@@ -28,6 +28,7 @@ import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (setHttpRoute)
 import Citadel.Web.Api (Api, GroupForm (..), ImportForm (..), MembershipForm (..), MergeForm (..), MoveForm (..), NoteForm (..), RenameForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (groupChips, libraryControls, seedControls, seededAs)
+import Citadel.Web.Json (JsonRoutes (..), Me (..))
 import Citadel.Web.ListQuery (parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfName, shelfPath, shelves)
 import Citadel.Web.Pages.Papers (papersPage)
@@ -50,23 +51,31 @@ import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Lucid (Html)
 import Network.HTTP.Types.URI (urlEncode)
 import Network.Wai (Application)
-import Network.Wai.Application.Static (defaultWebAppSettings)
-import Servant (Handler (..), ServerError (..), addHeader, err400, err401, err404, err409, hoistServer, serve, serveDirectoryWith)
+import Network.Wai.Application.Static (defaultWebAppSettings, staticApp)
+import Servant (Handler (..), ServerError (..), Tagged (..), addHeader, err400, err401, err404, err409, hoistServer, serve, serveDirectoryWith)
 import Servant.Server.Generic (AsServerT)
 import Text.Read (readMaybe)
 import UnliftIO.Exception (throwIO, try, tryAny)
-import WaiAppStatic.Types (MaxAge (..), StaticSettings (..))
+import WaiAppStatic.Types (LookupResult (..), MaxAge (..), StaticSettings (..), unsafeToPiece)
 
 application :: Env -> Application
-application env = serve api (hoistServer api (Handler . ExceptT . try @_ @ServerError . runApp env) server)
+application env = serve api (hoistServer api (Handler . ExceptT . try @_ @ServerError . runApp env) (server env.envWebDir))
   where
     api = Proxy @Api
 
 -- The user is only looked up by the handlers that need one, so static files don't hit the db.
-server :: Maybe Text -> Maybe Text -> Routes (AsServerT App)
-server subject username =
+server :: FilePath -> Maybe Text -> Maybe Text -> Routes (AsServerT App)
+server webDir subject username =
   Routes
-    { papers = \query -> do
+    { api =
+        JsonRoutes
+          { me = do
+              setHttpRoute "/api/me"
+              User _ viewer <- signedIn
+              pure Me {name = viewer}
+          },
+      app = Tagged (clientApp webDir),
+      papers = \query -> do
         setHttpRoute "/"
         let q = parseListQuery query
         User user viewer <- signedIn
@@ -287,3 +296,14 @@ setSeed user topicId paperId polarity = do
 
 showText :: (Show a) => a -> Text
 showText = Text.pack . show
+
+-- The client's files; any other path gets index.html, as the client routes in the browser.
+-- Revalidated every time (max-age 0, by ETag), since index.html names the current build.
+clientApp :: FilePath -> Application
+clientApp dir = staticApp settings {ssLookupFile = lookupOrIndex, ssMaxAge = MaxAgeSeconds 0}
+  where
+    settings = defaultWebAppSettings dir
+    lookupOrIndex pieces =
+      ssLookupFile settings pieces >>= \case
+        LRNotFound -> ssLookupFile settings [unsafeToPiece "index.html"]
+        found -> pure found

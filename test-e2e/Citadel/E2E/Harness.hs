@@ -56,6 +56,7 @@ import Network.HTTP.Types (RequestHeaders, statusCode)
 import Network.HTTP.Types.URI (renderSimpleQuery)
 import Network.Wai.Handler.Warp qualified as Warp
 import System.Environment (lookupEnv)
+import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (expectationFailure)
 
@@ -73,11 +74,15 @@ withCitadel test = do
     use pool (Session.script reset)
     upstream <- newUpstream
     manager <- newManager defaultManagerSettings
-    withSystemTempDirectory "citadel-pdfs" $ \pdfDir -> Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
-      let base = "http://localhost:" <> Text.pack (show upstreamPort)
-      semanticScholar <- SemanticScholar.newClient manager base "test-key"
-      let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envPdfDir = pdfDir}
-      Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
+    withSystemTempDirectory "citadel-pdfs" $ \pdfDir -> withSystemTempDirectory "citadel-web" $ \webDir -> do
+      -- Stands in for the built client: its page and one of its files.
+      writeFile (webDir </> "index.html") "<!doctype html><title>Citadel client</title>"
+      writeFile (webDir </> "robots.txt") "User-agent: *"
+      Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
+        let base = "http://localhost:" <> Text.pack (show upstreamPort)
+        semanticScholar <- SemanticScholar.newClient manager base "test-key"
+        let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envPdfDir = pdfDir, envWebDir = webDir}
+        Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
 
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.
 reset :: Text

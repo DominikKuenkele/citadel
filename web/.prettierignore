@@ -1,0 +1,5 @@
+build
+.svelte-kit
+src/lib/api/generated
+package-lock.json
+openapi.yaml

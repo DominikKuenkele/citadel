@@ -17,7 +17,9 @@ data Config = Config
     importLimit :: Maybe Int,
     embedderUrl :: Text,
     -- Where PDFs are kept; back it up with the database.
-    pdfDir :: FilePath
+    pdfDir :: FilePath,
+    -- The client app as built by `task web:build`.
+    webDir :: FilePath
   }
 
 loadConfig :: IO Config
@@ -30,7 +32,8 @@ loadConfig = do
   importLimit <- lookupEnv "IMPORT_LIMIT" >>= traverse (\raw -> maybe (fail ("IMPORT_LIMIT is not a number: " <> raw)) pure (readMaybe raw))
   embedderUrl <- maybe "http://localhost:8000" Text.pack <$> lookupEnv "EMBEDDER_URL"
   pdfDir <- fromMaybe "data/pdfs" <$> lookupEnv "PDF_DIR"
-  pure (Config url port apiKey oaApiKey devUser importLimit embedderUrl pdfDir)
+  webDir <- fromMaybe "web/build" <$> lookupEnv "WEB_DIR"
+  pure (Config url port apiKey oaApiKey devUser importLimit embedderUrl pdfDir webDir)
   where
     parsePort raw = maybe (fail ("PORT is not a number: " <> raw)) pure (readMaybe raw)
 

@@ -12,8 +12,14 @@ spec = around withCitadel $ describe "users" $ do
     (.status) <$> get c Nothing "/status" `shouldReturn` 401
     (.status) <$> get c Nothing "/static/logo.png" `shouldReturn` 200
 
-  it "shows who is signed in" $ \c ->
+  it "shows who is signed in" $ \c -> do
     get c (Just "alice") "/library" >>= (`shouldSatisfy` has ">alice</span>")
+    ((.body) <$> get c (Just "alice") "/api/me") `shouldReturn` "{\"name\":\"alice\"}"
+    (.status) <$> get c Nothing "/api/me" `shouldReturn` 401
+
+  it "serves the client app, which routes any of its paths itself" $ \c -> do
+    get c (Just "alice") "/app/library/groups" >>= (`shouldSatisfy` has "<title>Citadel client</title>")
+    ((.body) <$> get c (Just "alice") "/app/robots.txt") `shouldReturn` "User-agent: *"
 
   it "hands the data from before there were users to the first user who signs in" $ \c -> do
     exec c "insert into users (subject) values (null); insert into topics (user_id, name) values (1, 'From before')"

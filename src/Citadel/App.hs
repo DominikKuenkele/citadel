@@ -18,7 +18,8 @@ data Env = Env
     envOpenAlex :: OpenAlex.Client,
     envDevUser :: Maybe Text,
     envImportLimit :: Maybe Int,
-    envPdfDir :: FilePath
+    envPdfDir :: FilePath,
+    envWebDir :: FilePath
   }
 
 type App = ReaderT Env IO

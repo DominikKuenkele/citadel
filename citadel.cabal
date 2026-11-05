@@ -74,6 +74,7 @@ library
     Citadel.Web.Api
     Citadel.Web.Controls
     Citadel.Web.Html
+    Citadel.Web.Json
     Citadel.Web.Links
     Citadel.Web.ListQuery
     Citadel.Web.Pages.Papers
@@ -110,7 +111,9 @@ library
     , lucid2
     , mtl
     , pqi-ffi                               ^>=1.0
+    , openapi3
     , servant
+    , servant-openapi3
     , servant-server
     , text
     , time
@@ -120,6 +123,7 @@ library
     , wai-app-static
     , warp
     , xml-conduit
+    , yaml
 
 executable citadel
   import:         shared
@@ -147,6 +151,7 @@ test-suite citadel-test
     Citadel.Sources.ArxivSpec
     Citadel.Sources.OpenAlexSpec
     Citadel.Sources.SemanticScholarSpec
+    Citadel.Web.JsonSpec
     Citadel.Web.ListQuerySpec
 
   build-tool-depends: hspec-discover:hspec-discover
@@ -155,6 +160,9 @@ test-suite citadel-test
     , citadel
     , containers
     , hspec
+    , QuickCheck
+    , quickcheck-instances
+    , servant-openapi3
     , http-types
     , text
     , time

@@ -9,6 +9,7 @@ keep.
 - GHC 9.14.1 and cabal (via [ghcup](https://www.haskell.org/ghcup/)), ormolu
 - libpq (`postgresql-libs` on Arch)
 - Docker, [Task](https://taskfile.dev)
+- Node 26 (`web/.nvmrc`) for the client
 
 ## Development
 
@@ -20,6 +21,22 @@ task fmt
 task css -- --watch   # rebuild the stylesheet while editing templates
 task --list      # deps:up, deps:down, db:new, backfill, css
 ```
+
+The client app in `web/` (Svelte 5, TypeScript strict, Tailwind v4) is replacing the server's
+own pages; while it does, it is served under `/app`:
+
+```sh
+task web:install # once, and after dependency changes
+task web:dev     # client with live reload on http://localhost:5173/app, API from `task up`
+task web:build   # into web/build, served by the server under /app
+task web:check   # types and formatting
+task api         # after changing the JSON API: web/openapi.yaml and the client generated from it
+```
+
+The JSON API is defined once, by its Servant types in `Citadel.Web.Json`; `citadel openapi`
+prints its OpenAPI description, from which Orval generates the client's typed calls and Zod
+schemas, so every response is checked against what the server declared. Generated files are
+committed; `task api:check` fails when they are out of date.
 
 Styling is Tailwind v4: `task css` fetches the standalone CLI into `.bin/` on first use and builds
 `static/app.css` from the classes used in `src/`.
@@ -80,6 +97,8 @@ OpenAlex keys.
 | `DEV_USER`                    | unset (`task up` sets `dev`)                        |
 | `IMPORT_LIMIT`                | unset, i.e. no limit (`task up` sets `1000`)        |
 | `EMBEDDER_URL`                | `http://localhost:8000` (prod: `http://embedder:8000`) |
+| `PDF_DIR`                     | `data/pdfs`                                         |
+| `WEB_DIR`                     | `web/build`                                         |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` (prod: `http://alloy:4318`) |
 | `OTEL_SERVICE_NAME`           | `citadel`                                           |
 
