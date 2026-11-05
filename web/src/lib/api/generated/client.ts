@@ -5,11 +5,78 @@
  * OpenAPI spec version: 1
  */
 import {
-  Me
+  z as zod
+} from 'zod';
+
+import {
+  EntryOutcome,
+  EntryState,
+  GroupItem,
+  Me,
+  PaperPage,
+  SeedOutcome,
+  SeedState,
+  TopicItem,
+  VenueSuggestion
 } from './model';
 import type {
-  MeOutput
+  EntryOutcomeOutput,
+  EntryStateOutput,
+  GetApiPapersParams,
+  GetApiVenuesParams,
+  GroupItemOutput,
+  MeOutput,
+  NoteChange,
+  PaperPageOutput,
+  SeedChange,
+  SeedOutcomeOutput,
+  SeedStateOutput,
+  StarChange,
+  StatusChange,
+  TopicItemOutput,
+  VenueSuggestionOutput
 } from './model';
+
+export type getApiGroupsResponse200 = {
+  data: GroupItemOutput[]
+  status: 200
+}
+
+export type getApiGroupsResponseSuccess = (getApiGroupsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getApiGroupsResponse = (getApiGroupsResponseSuccess)
+
+export const getGetApiGroupsUrl = () => {
+
+
+
+
+  return `/api/groups`
+}
+
+export const getApiGroups = async ( options?: RequestInit): Promise<getApiGroupsResponse> => {
+
+  const res = await fetch(getGetApiGroupsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(GroupItem).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiGroupsResponse
+}
+
+
 
 export type getApiMeResponse200 = {
   data: MeOutput
@@ -48,4 +115,836 @@ export const getApiMe = async ( options?: RequestInit): Promise<getApiMeResponse
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? Me.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiMeResponse
+}
+
+
+
+export type getApiPapersResponse200 = {
+  data: PaperPageOutput
+  status: 200
+}
+
+export type getApiPapersResponse400 = {
+  data: void
+  status: 400
+}
+
+export type getApiPapersResponseSuccess = (getApiPapersResponse200) & {
+  headers: Headers;
+};
+export type getApiPapersResponseError = (getApiPapersResponse400) & {
+  headers: Headers;
+};
+
+export type getApiPapersResponse = (getApiPapersResponseSuccess | getApiPapersResponseError)
+
+export const getGetApiPapersUrl = (params?: GetApiPapersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/papers?${stringifiedParams}` : `/api/papers`
+}
+
+export const getApiPapers = async (params?: GetApiPapersParams, options?: RequestInit): Promise<getApiPapersResponse> => {
+
+  const res = await fetch(getGetApiPapersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PaperPage.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiPapersResponse
+}
+
+
+
+export type getApiPapersPaperIdBibtexResponse200 = {
+  data: string
+  status: 200
+}
+
+export type getApiPapersPaperIdBibtexResponse404 = {
+  data: void
+  status: 404
+}
+
+export type getApiPapersPaperIdBibtexResponseSuccess = (getApiPapersPaperIdBibtexResponse200) & {
+  headers: Headers;
+};
+export type getApiPapersPaperIdBibtexResponseError = (getApiPapersPaperIdBibtexResponse404) & {
+  headers: Headers;
+};
+
+export type getApiPapersPaperIdBibtexResponse = (getApiPapersPaperIdBibtexResponseSuccess | getApiPapersPaperIdBibtexResponseError)
+
+export const getGetApiPapersPaperIdBibtexUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/bibtex`
+}
+
+export const getApiPapersPaperIdBibtex = async (paperId: number, options?: RequestInit): Promise<getApiPapersPaperIdBibtexResponse> => {
+
+  const res = await fetch(getGetApiPapersPaperIdBibtexUrl(paperId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getApiPapersPaperIdBibtexResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  return { data, status: res.status, headers: res.headers } as getApiPapersPaperIdBibtexResponse
+}
+
+
+
+export type deleteApiPapersPaperIdGroupsGroupIdResponse200 = {
+  data: EntryOutcomeOutput
+  status: 200
+}
+
+export type deleteApiPapersPaperIdGroupsGroupIdResponse404 = {
+  data: void
+  status: 404
+}
+
+export type deleteApiPapersPaperIdGroupsGroupIdResponseSuccess = (deleteApiPapersPaperIdGroupsGroupIdResponse200) & {
+  headers: Headers;
+};
+export type deleteApiPapersPaperIdGroupsGroupIdResponseError = (deleteApiPapersPaperIdGroupsGroupIdResponse404) & {
+  headers: Headers;
+};
+
+export type deleteApiPapersPaperIdGroupsGroupIdResponse = (deleteApiPapersPaperIdGroupsGroupIdResponseSuccess | deleteApiPapersPaperIdGroupsGroupIdResponseError)
+
+export const getDeleteApiPapersPaperIdGroupsGroupIdUrl = (paperId: number,
+    groupId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/groups/${groupId}`
+}
+
+export const deleteApiPapersPaperIdGroupsGroupId = async (paperId: number,
+    groupId: number, options?: RequestInit): Promise<deleteApiPapersPaperIdGroupsGroupIdResponse> => {
+
+  const res = await fetch(getDeleteApiPapersPaperIdGroupsGroupIdUrl(paperId,groupId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as deleteApiPapersPaperIdGroupsGroupIdResponse
+}
+
+
+
+export type putApiPapersPaperIdGroupsGroupIdResponse200 = {
+  data: EntryOutcomeOutput
+  status: 200
+}
+
+export type putApiPapersPaperIdGroupsGroupIdResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiPapersPaperIdGroupsGroupIdResponseSuccess = (putApiPapersPaperIdGroupsGroupIdResponse200) & {
+  headers: Headers;
+};
+export type putApiPapersPaperIdGroupsGroupIdResponseError = (putApiPapersPaperIdGroupsGroupIdResponse404) & {
+  headers: Headers;
+};
+
+export type putApiPapersPaperIdGroupsGroupIdResponse = (putApiPapersPaperIdGroupsGroupIdResponseSuccess | putApiPapersPaperIdGroupsGroupIdResponseError)
+
+export const getPutApiPapersPaperIdGroupsGroupIdUrl = (paperId: number,
+    groupId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/groups/${groupId}`
+}
+
+export const putApiPapersPaperIdGroupsGroupId = async (paperId: number,
+    groupId: number, options?: RequestInit): Promise<putApiPapersPaperIdGroupsGroupIdResponse> => {
+
+  const res = await fetch(getPutApiPapersPaperIdGroupsGroupIdUrl(paperId,groupId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdGroupsGroupIdResponse
+}
+
+
+
+export type putApiPapersPaperIdNoteResponse200 = {
+  data: EntryStateOutput
+  status: 200
+}
+
+export type putApiPapersPaperIdNoteResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiPapersPaperIdNoteResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiPapersPaperIdNoteResponseSuccess = (putApiPapersPaperIdNoteResponse200) & {
+  headers: Headers;
+};
+export type putApiPapersPaperIdNoteResponseError = (putApiPapersPaperIdNoteResponse400 | putApiPapersPaperIdNoteResponse404) & {
+  headers: Headers;
+};
+
+export type putApiPapersPaperIdNoteResponse = (putApiPapersPaperIdNoteResponseSuccess | putApiPapersPaperIdNoteResponseError)
+
+export const getPutApiPapersPaperIdNoteUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/note`
+}
+
+export const putApiPapersPaperIdNote = async (paperId: number,
+    noteChange?: NoteChange, options?: RequestInit): Promise<putApiPapersPaperIdNoteResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiPapersPaperIdNoteUrl(paperId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(noteChange)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdNoteResponse
+}
+
+
+
+export type deleteApiPapersPaperIdPdfResponse200 = {
+  data: EntryStateOutput
+  status: 200
+}
+
+export type deleteApiPapersPaperIdPdfResponse404 = {
+  data: void
+  status: 404
+}
+
+export type deleteApiPapersPaperIdPdfResponseSuccess = (deleteApiPapersPaperIdPdfResponse200) & {
+  headers: Headers;
+};
+export type deleteApiPapersPaperIdPdfResponseError = (deleteApiPapersPaperIdPdfResponse404) & {
+  headers: Headers;
+};
+
+export type deleteApiPapersPaperIdPdfResponse = (deleteApiPapersPaperIdPdfResponseSuccess | deleteApiPapersPaperIdPdfResponseError)
+
+export const getDeleteApiPapersPaperIdPdfUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/pdf`
+}
+
+export const deleteApiPapersPaperIdPdf = async (paperId: number, options?: RequestInit): Promise<deleteApiPapersPaperIdPdfResponse> => {
+
+  const res = await fetch(getDeleteApiPapersPaperIdPdfUrl(paperId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as deleteApiPapersPaperIdPdfResponse
+}
+
+
+
+export type getApiPapersPaperIdPdfResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getApiPapersPaperIdPdfResponse404 = {
+  data: void
+  status: 404
+}
+
+export type getApiPapersPaperIdPdfResponseSuccess = (getApiPapersPaperIdPdfResponse200) & {
+  headers: Headers;
+};
+export type getApiPapersPaperIdPdfResponseError = (getApiPapersPaperIdPdfResponse404) & {
+  headers: Headers;
+};
+
+export type getApiPapersPaperIdPdfResponse = (getApiPapersPaperIdPdfResponseSuccess | getApiPapersPaperIdPdfResponseError)
+
+export const getGetApiPapersPaperIdPdfUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/pdf`
+}
+
+export const getApiPapersPaperIdPdf = async (paperId: number, options?: RequestInit): Promise<getApiPapersPaperIdPdfResponse> => {
+
+  const res = await fetch(getGetApiPapersPaperIdPdfUrl(paperId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getApiPapersPaperIdPdfResponse['data'] = body as getApiPapersPaperIdPdfResponse['data']
+  return { data, status: res.status, headers: res.headers } as getApiPapersPaperIdPdfResponse
+}
+
+
+
+export type putApiPapersPaperIdPdfResponse200 = {
+  data: EntryOutcomeOutput
+  status: 200
+}
+
+export type putApiPapersPaperIdPdfResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiPapersPaperIdPdfResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiPapersPaperIdPdfResponseSuccess = (putApiPapersPaperIdPdfResponse200) & {
+  headers: Headers;
+};
+export type putApiPapersPaperIdPdfResponseError = (putApiPapersPaperIdPdfResponse400 | putApiPapersPaperIdPdfResponse404) & {
+  headers: Headers;
+};
+
+export type putApiPapersPaperIdPdfResponse = (putApiPapersPaperIdPdfResponseSuccess | putApiPapersPaperIdPdfResponseError)
+
+export const getPutApiPapersPaperIdPdfUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/pdf`
+}
+
+export const putApiPapersPaperIdPdf = async (paperId: number,
+    putApiPapersPaperIdPdfBody?: Blob, options?: RequestInit): Promise<putApiPapersPaperIdPdfResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiPapersPaperIdPdfUrl(paperId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream', ...getHeaders(options?.headers) },
+    body: putApiPapersPaperIdPdfBody
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdPdfResponse
+}
+
+
+
+export type postApiPapersPaperIdPdfImportResponse200 = {
+  data: EntryOutcomeOutput
+  status: 200
+}
+
+export type postApiPapersPaperIdPdfImportResponse404 = {
+  data: void
+  status: 404
+}
+
+export type postApiPapersPaperIdPdfImportResponseSuccess = (postApiPapersPaperIdPdfImportResponse200) & {
+  headers: Headers;
+};
+export type postApiPapersPaperIdPdfImportResponseError = (postApiPapersPaperIdPdfImportResponse404) & {
+  headers: Headers;
+};
+
+export type postApiPapersPaperIdPdfImportResponse = (postApiPapersPaperIdPdfImportResponseSuccess | postApiPapersPaperIdPdfImportResponseError)
+
+export const getPostApiPapersPaperIdPdfImportUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/pdf/import`
+}
+
+export const postApiPapersPaperIdPdfImport = async (paperId: number, options?: RequestInit): Promise<postApiPapersPaperIdPdfImportResponse> => {
+
+  const res = await fetch(getPostApiPapersPaperIdPdfImportUrl(paperId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiPapersPaperIdPdfImportResponse
+}
+
+
+
+export type putApiPapersPaperIdStarResponse200 = {
+  data: EntryStateOutput
+  status: 200
+}
+
+export type putApiPapersPaperIdStarResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiPapersPaperIdStarResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiPapersPaperIdStarResponseSuccess = (putApiPapersPaperIdStarResponse200) & {
+  headers: Headers;
+};
+export type putApiPapersPaperIdStarResponseError = (putApiPapersPaperIdStarResponse400 | putApiPapersPaperIdStarResponse404) & {
+  headers: Headers;
+};
+
+export type putApiPapersPaperIdStarResponse = (putApiPapersPaperIdStarResponseSuccess | putApiPapersPaperIdStarResponseError)
+
+export const getPutApiPapersPaperIdStarUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/star`
+}
+
+export const putApiPapersPaperIdStar = async (paperId: number,
+    starChange?: StarChange, options?: RequestInit): Promise<putApiPapersPaperIdStarResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiPapersPaperIdStarUrl(paperId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(starChange)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdStarResponse
+}
+
+
+
+export type putApiPapersPaperIdStatusResponse200 = {
+  data: EntryStateOutput
+  status: 200
+}
+
+export type putApiPapersPaperIdStatusResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiPapersPaperIdStatusResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiPapersPaperIdStatusResponseSuccess = (putApiPapersPaperIdStatusResponse200) & {
+  headers: Headers;
+};
+export type putApiPapersPaperIdStatusResponseError = (putApiPapersPaperIdStatusResponse400 | putApiPapersPaperIdStatusResponse404) & {
+  headers: Headers;
+};
+
+export type putApiPapersPaperIdStatusResponse = (putApiPapersPaperIdStatusResponseSuccess | putApiPapersPaperIdStatusResponseError)
+
+export const getPutApiPapersPaperIdStatusUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/status`
+}
+
+export const putApiPapersPaperIdStatus = async (paperId: number,
+    statusChange?: StatusChange, options?: RequestInit): Promise<putApiPapersPaperIdStatusResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiPapersPaperIdStatusUrl(paperId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(statusChange)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdStatusResponse
+}
+
+
+
+export type getApiTopicsResponse200 = {
+  data: TopicItemOutput[]
+  status: 200
+}
+
+export type getApiTopicsResponseSuccess = (getApiTopicsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getApiTopicsResponse = (getApiTopicsResponseSuccess)
+
+export const getGetApiTopicsUrl = () => {
+
+
+
+
+  return `/api/topics`
+}
+
+export const getApiTopics = async ( options?: RequestInit): Promise<getApiTopicsResponse> => {
+
+  const res = await fetch(getGetApiTopicsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(TopicItem).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiTopicsResponse
+}
+
+
+
+export type deleteApiTopicsTopicIdPapersPaperIdSeedResponse200 = {
+  data: SeedStateOutput
+  status: 200
+}
+
+export type deleteApiTopicsTopicIdPapersPaperIdSeedResponse404 = {
+  data: void
+  status: 404
+}
+
+export type deleteApiTopicsTopicIdPapersPaperIdSeedResponseSuccess = (deleteApiTopicsTopicIdPapersPaperIdSeedResponse200) & {
+  headers: Headers;
+};
+export type deleteApiTopicsTopicIdPapersPaperIdSeedResponseError = (deleteApiTopicsTopicIdPapersPaperIdSeedResponse404) & {
+  headers: Headers;
+};
+
+export type deleteApiTopicsTopicIdPapersPaperIdSeedResponse = (deleteApiTopicsTopicIdPapersPaperIdSeedResponseSuccess | deleteApiTopicsTopicIdPapersPaperIdSeedResponseError)
+
+export const getDeleteApiTopicsTopicIdPapersPaperIdSeedUrl = (topicId: number,
+    paperId: number,) => {
+
+
+
+
+  return `/api/topics/${topicId}/papers/${paperId}/seed`
+}
+
+export const deleteApiTopicsTopicIdPapersPaperIdSeed = async (topicId: number,
+    paperId: number, options?: RequestInit): Promise<deleteApiTopicsTopicIdPapersPaperIdSeedResponse> => {
+
+  const res = await fetch(getDeleteApiTopicsTopicIdPapersPaperIdSeedUrl(topicId,paperId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SeedState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as deleteApiTopicsTopicIdPapersPaperIdSeedResponse
+}
+
+
+
+export type putApiTopicsTopicIdPapersPaperIdSeedResponse200 = {
+  data: SeedOutcomeOutput
+  status: 200
+}
+
+export type putApiTopicsTopicIdPapersPaperIdSeedResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiTopicsTopicIdPapersPaperIdSeedResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiTopicsTopicIdPapersPaperIdSeedResponseSuccess = (putApiTopicsTopicIdPapersPaperIdSeedResponse200) & {
+  headers: Headers;
+};
+export type putApiTopicsTopicIdPapersPaperIdSeedResponseError = (putApiTopicsTopicIdPapersPaperIdSeedResponse400 | putApiTopicsTopicIdPapersPaperIdSeedResponse404) & {
+  headers: Headers;
+};
+
+export type putApiTopicsTopicIdPapersPaperIdSeedResponse = (putApiTopicsTopicIdPapersPaperIdSeedResponseSuccess | putApiTopicsTopicIdPapersPaperIdSeedResponseError)
+
+export const getPutApiTopicsTopicIdPapersPaperIdSeedUrl = (topicId: number,
+    paperId: number,) => {
+
+
+
+
+  return `/api/topics/${topicId}/papers/${paperId}/seed`
+}
+
+export const putApiTopicsTopicIdPapersPaperIdSeed = async (topicId: number,
+    paperId: number,
+    seedChange?: SeedChange, options?: RequestInit): Promise<putApiTopicsTopicIdPapersPaperIdSeedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiTopicsTopicIdPapersPaperIdSeedUrl(topicId,paperId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(seedChange)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SeedOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiTopicsTopicIdPapersPaperIdSeedResponse
+}
+
+
+
+export type getApiVenuesResponse200 = {
+  data: VenueSuggestionOutput[]
+  status: 200
+}
+
+export type getApiVenuesResponse400 = {
+  data: void
+  status: 400
+}
+
+export type getApiVenuesResponseSuccess = (getApiVenuesResponse200) & {
+  headers: Headers;
+};
+export type getApiVenuesResponseError = (getApiVenuesResponse400) & {
+  headers: Headers;
+};
+
+export type getApiVenuesResponse = (getApiVenuesResponseSuccess | getApiVenuesResponseError)
+
+export const getGetApiVenuesUrl = (params: GetApiVenuesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/venues?${stringifiedParams}` : `/api/venues`
+}
+
+export const getApiVenues = async (params: GetApiVenuesParams, options?: RequestInit): Promise<getApiVenuesResponse> => {
+
+  const res = await fetch(getGetApiVenuesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(VenueSuggestion).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiVenuesResponse
 }

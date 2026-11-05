@@ -1,5 +1,113 @@
 components:
   schemas:
+    DatePrecision:
+      enum:
+      - day
+      - month
+      - year
+      type: string
+    Day:
+      example: 2016-07-22
+      format: date
+      type: string
+    EntryOutcome:
+      oneOf:
+      - properties:
+          entry:
+            $ref: '#/components/schemas/LibraryEntry'
+          outcome:
+            enum:
+            - changed
+            type: string
+        required:
+        - entry
+        - outcome
+        title: EntryChanged
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - left
+            type: string
+        required:
+        - outcome
+        title: EntryLeft
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - refused
+            type: string
+          reason:
+            type: string
+        required:
+        - reason
+        - outcome
+        title: EntryRefused
+        type: object
+    EntryState:
+      properties:
+        entry:
+          $ref: '#/components/schemas/LibraryEntry'
+      type: object
+    Factor:
+      enum:
+      - topicFit
+      - recency
+      - citations
+      - authorReputation
+      - venueTier
+      type: string
+    GroupItem:
+      properties:
+        depth:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        groupId:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        name:
+          type: string
+        parentId:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        path:
+          items:
+            type: string
+          type: array
+      required:
+      - groupId
+      - name
+      - depth
+      - path
+      type: object
+    LibraryEntry:
+      properties:
+        groups:
+          items:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          type: array
+        hasPdf:
+          type: boolean
+        note:
+          type: string
+        starred:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/ReadStatus'
+      required:
+      - starred
+      - groups
+      - hasPdf
+      type: object
     Me:
       properties:
         name:
@@ -7,11 +115,238 @@ components:
       required:
       - name
       type: object
+    NoteChange:
+      properties:
+        note:
+          type: string
+      required:
+      - note
+      type: object
+    PaperItem:
+      properties:
+        abstract:
+          type: string
+        authors:
+          items:
+            type: string
+          type: array
+        citationCount:
+          format: int32
+          maximum: 2147483647
+          minimum: -2147483648
+          type: integer
+        comment:
+          type: string
+        datePrecision:
+          $ref: '#/components/schemas/DatePrecision'
+        entry:
+          $ref: '#/components/schemas/LibraryEntry'
+        link:
+          type: string
+        paperId:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        publishedOn:
+          $ref: '#/components/schemas/Day'
+        score:
+          $ref: '#/components/schemas/Score'
+        seed:
+          $ref: '#/components/schemas/Polarity'
+        sourcePdf:
+          type: string
+        tier:
+          $ref: '#/components/schemas/Tier'
+        title:
+          type: string
+        venue:
+          type: string
+      required:
+      - paperId
+      - title
+      - authors
+      - abstract
+      - publishedOn
+      - datePrecision
+      - tier
+      - score
+      type: object
+    PaperPage:
+      properties:
+        pageSize:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        papers:
+          items:
+            $ref: '#/components/schemas/PaperItem'
+          type: array
+        total:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - total
+      - pageSize
+      - papers
+      type: object
+    Polarity:
+      enum:
+      - positive
+      - negative
+      type: string
+    ReadStatus:
+      enum:
+      - toRead
+      - haveRead
+      type: string
+    Score:
+      properties:
+        components:
+          items:
+            $ref: '#/components/schemas/ScoreComponent'
+          type: array
+        firstAuthorHIndex:
+          format: int32
+          maximum: 2147483647
+          minimum: -2147483648
+          type: integer
+        lastAuthorHIndex:
+          format: int32
+          maximum: 2147483647
+          minimum: -2147483648
+          type: integer
+        textMatch:
+          format: double
+          type: number
+        total:
+          format: double
+          type: number
+      required:
+      - total
+      - components
+      type: object
+    ScoreComponent:
+      properties:
+        factor:
+          $ref: '#/components/schemas/Factor'
+        raw:
+          format: double
+          type: number
+        value:
+          format: double
+          type: number
+        weight:
+          format: double
+          type: number
+      required:
+      - factor
+      - raw
+      - value
+      - weight
+      type: object
+    SeedChange:
+      properties:
+        polarity:
+          $ref: '#/components/schemas/Polarity'
+      required:
+      - polarity
+      type: object
+    SeedOutcome:
+      oneOf:
+      - properties:
+          outcome:
+            enum:
+            - changed
+            type: string
+          seed:
+            $ref: '#/components/schemas/Polarity'
+        required:
+        - seed
+        - outcome
+        title: SeedChanged
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - refused
+            type: string
+          reason:
+            type: string
+        required:
+        - reason
+        - outcome
+        title: SeedRefused
+        type: object
+    SeedState:
+      properties:
+        seed:
+          $ref: '#/components/schemas/Polarity'
+      type: object
+    StarChange:
+      properties:
+        starred:
+          type: boolean
+      required:
+      - starred
+      type: object
+    StatusChange:
+      properties:
+        status:
+          $ref: '#/components/schemas/ReadStatus'
+      type: object
+    Tier:
+      enum:
+      - tier1
+      - tier2
+      - workshop
+      - preprint
+      type: string
+    TopicItem:
+      properties:
+        name:
+          type: string
+        topicId:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - topicId
+      - name
+      type: object
+    VenueSuggestion:
+      properties:
+        example:
+          type: string
+        papers:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        venue:
+          type: string
+      required:
+      - venue
+      - papers
+      type: object
 info:
   title: Citadel
   version: '1'
 openapi: 3.0.0
 paths:
+  /api/groups:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                items:
+                  $ref: '#/components/schemas/GroupItem'
+                type: array
+          description: ''
   /api/me:
     get:
       responses:
@@ -21,3 +356,436 @@ paths:
               schema:
                 $ref: '#/components/schemas/Me'
           description: ''
+  /api/papers:
+    get:
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: days
+        required: false
+        schema:
+          type: integer
+      - in: query
+        name: from
+        required: false
+        schema:
+          format: date
+          type: string
+      - in: query
+        name: to
+        required: false
+        schema:
+          format: date
+          type: string
+      - in: query
+        name: topic
+        required: false
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: query
+        name: min
+        required: false
+        schema:
+          format: double
+          type: number
+      - in: query
+        name: venue
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: group
+        required: false
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: query
+        name: sort
+        required: false
+        schema:
+          enum:
+          - total
+          - topic
+          - text
+          - recency
+          - citations
+          - authors
+          - venue
+          type: string
+      - in: query
+        name: dir
+        required: false
+        schema:
+          enum:
+          - desc
+          - asc
+          type: string
+      - in: query
+        name: page
+        required: false
+        schema:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/PaperPage'
+          description: ''
+        '400':
+          description: Invalid `page` or `dir` or `sort` or `group` or `venue` or
+            `min` or `topic` or `to` or `from` or `days` or `q`
+  /api/papers/{paperId}/bibtex:
+    get:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            text/plain;charset=utf-8:
+              schema:
+                type: string
+          description: ''
+        '404':
+          description: '`paperId` not found'
+  /api/papers/{paperId}/groups/{groupId}:
+    delete:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: path
+        name: groupId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryOutcome'
+          description: ''
+        '404':
+          description: '`paperId` or `groupId` not found'
+    put:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: path
+        name: groupId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryOutcome'
+          description: ''
+        '404':
+          description: '`paperId` or `groupId` not found'
+  /api/papers/{paperId}/note:
+    put:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/NoteChange'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryState'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`paperId` not found'
+  /api/papers/{paperId}/pdf:
+    delete:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryState'
+          description: ''
+        '404':
+          description: '`paperId` not found'
+    get:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                format: binary
+                type: string
+          description: ''
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+        '404':
+          description: '`paperId` not found'
+    put:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              format: binary
+              type: string
+          application/pdf:
+            schema:
+              format: binary
+              type: string
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`paperId` not found'
+  /api/papers/{paperId}/pdf/import:
+    post:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryOutcome'
+          description: ''
+        '404':
+          description: '`paperId` not found'
+  /api/papers/{paperId}/star:
+    put:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/StarChange'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryState'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`paperId` not found'
+  /api/papers/{paperId}/status:
+    put:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/StatusChange'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryState'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`paperId` not found'
+  /api/topics:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                items:
+                  $ref: '#/components/schemas/TopicItem'
+                type: array
+          description: ''
+  /api/topics/{topicId}/papers/{paperId}/seed:
+    delete:
+      parameters:
+      - in: path
+        name: topicId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/SeedState'
+          description: ''
+        '404':
+          description: '`topicId` or `paperId` not found'
+    put:
+      parameters:
+      - in: path
+        name: topicId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/SeedChange'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/SeedOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`topicId` or `paperId` not found'
+  /api/venues:
+    get:
+      parameters:
+      - in: query
+        name: q
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                items:
+                  $ref: '#/components/schemas/VenueSuggestion'
+                type: array
+          description: ''
+        '400':
+          description: Invalid `q`

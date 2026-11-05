@@ -28,6 +28,7 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
+import GHC.Generics (Generic)
 
 -- A paper in a user's library, with the user's marks on it.
 data Entry = Entry
@@ -41,7 +42,7 @@ data Entry = Entry
   deriving stock (Eq, Show)
 
 data ReadStatus = ToRead | HaveRead
-  deriving stock (Eq, Show, Enum, Bounded)
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 -- What a paper outside the library is marked with.
 noEntry :: Entry

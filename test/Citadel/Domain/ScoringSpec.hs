@@ -18,12 +18,12 @@ spec = do
 
   describe "score" $ do
     it "scales topic fit between the best and the worst paper" $
-      map (componentValue "topic") (score today weights True [paper 1 (Just 0.95), paper 2 (Just 0.90), paper 3 (Just 0.85)])
+      map (componentValue TopicFit) (score today weights True [paper 1 (Just 0.95), paper 2 (Just 0.90), paper 3 (Just 0.85)])
         `shouldSatisfy` and . zipWith near [1, 0.5, 0]
 
     it "leaves topic fit out when no topic is selected" $
-      map (.name) (concatMap (.components) (score today weights False [paper 1 Nothing]))
-        `shouldBe` ["recency", "citations", "authors", "venue"]
+      map (.factor) (concatMap (.components) (score today weights False [paper 1 Nothing]))
+        `shouldBe` [Recency, Citations, AuthorReputation, VenueTier]
 
     it "combines the components as their weighted mean" $
       map (.total) (score today Weights {topic = 0, recency = 1, citations = 1, authors = 0, venue = 0} False [paper 1 Nothing])
@@ -35,12 +35,12 @@ spec = do
       map (.total) scored `shouldSatisfy` \totals -> and (zipWith (==) totals (drop 1 totals))
 
     it "log-scales author reputation relative to the highest in the collection" $
-      map (componentValue "authors") (score today weights False [(paper 1 Nothing) {authorReputation = Just 99}, (paper 2 Nothing) {authorReputation = Just 9}, paper 3 Nothing])
+      map (componentValue AuthorReputation) (score today weights False [(paper 1 Nothing) {authorReputation = Just 99}, (paper 2 Nothing) {authorReputation = Just 9}, paper 3 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.5, 0]
 
     it "rates a venue by its tier, and unrated ones as workshops in the Anthology and as preprints elsewhere" $
       map
-        (componentValue "venue")
+        (componentValue VenueTier)
         (score today weights False [(paper 1 Nothing) {tier = Just Tier1}, (paper 2 Nothing) {tier = Just Preprint, inAnthology = True}, (paper 3 Nothing) {inAnthology = True}, paper 4 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.1, 0.4, 0.1]
 
@@ -107,5 +107,5 @@ spec = do
           venueKey = Nothing,
           textRank = Nothing
         }
-    componentValue name scored = sum [c.value | c <- scored.components, c.name == name]
+    componentValue factor scored = sum [c.value | c <- scored.components, c.factor == factor]
     near expected actual = abs (expected - actual) < 1e-9

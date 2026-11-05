@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 
-	// Papers and the library are what Citadel is for; the rest is set up once in a while.
 	const primary = [
 		{ href: resolve('/'), label: 'Papers' },
 		{ href: resolve('/library'), label: 'Library' }

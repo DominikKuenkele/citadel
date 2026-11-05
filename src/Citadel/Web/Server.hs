@@ -10,12 +10,12 @@ import Citadel.Db.Users qualified as Users
 import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
-import Citadel.Domain.Library (ReadStatus (..), Shelf (..), parseStatus, withNote, withStar, withStatus)
-import Citadel.Domain.Paper (PaperRef (..), parsePaperRef)
-import Citadel.Domain.Scoring (ListQuery (..), Weights (..))
+import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupPath, groupTree, holdsAnything, parseStatus, withNote, withStar, withStatus)
+import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
+import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
-import Citadel.Domain.Venue (parseTier)
+import Citadel.Domain.Venue (parseTier, ratedTier)
 import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
 import Citadel.Pipeline.Import (ImportSummary (..))
 import Citadel.Pipeline.Import qualified as Pipeline.Import
@@ -29,6 +29,8 @@ import Citadel.Telemetry (setHttpRoute)
 import Citadel.Web.Api (Api, GroupForm (..), ImportForm (..), MembershipForm (..), MergeForm (..), MoveForm (..), NoteForm (..), RenameForm (..), Routes (..), SeedForm (..), SeedTopicForm (..), StarForm (..), StatusForm (..), TierForm (..), TopicForm (..), UnmergeForm (..), VenueForm (..), WeightsForm (..))
 import Citadel.Web.Controls (groupChips, libraryControls, seedControls, seededAs)
 import Citadel.Web.Json (JsonRoutes (..), Me (..))
+import Citadel.Web.Json qualified as Json
+import Citadel.Web.Links (paperUrl, pdfUrl)
 import Citadel.Web.ListQuery (parseListQuery)
 import Citadel.Web.Pages.Library (libraryPage, shelfName, shelfPath, shelves)
 import Citadel.Web.Pages.Papers (papersPage)
@@ -45,6 +47,7 @@ import Data.Foldable (find)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Proxy (Proxy (..))
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -72,7 +75,87 @@ server webDir subject username =
           { me = do
               setHttpRoute "/api/me"
               User _ viewer <- signedIn
-              pure Me {name = viewer}
+              pure Me {name = viewer},
+            papers = \search days from to topic minFit venue group sort direction page -> do
+              setHttpRoute "/api/papers"
+              User user _ <- signedIn
+              let q =
+                    ListQuery
+                      { search = mfilter (not . Text.null) (Text.strip <$> search),
+                        days,
+                        from,
+                        to,
+                        topicId = topic,
+                        minRelevance = minFit,
+                        venue = mfilter (not . Text.null) (Text.strip <$> venue),
+                        group,
+                        compact = False,
+                        groupView = False,
+                        sortBy = fromMaybe ByTotal sort,
+                        direction = fromMaybe Descending direction,
+                        page = max 1 (fromMaybe 1 page)
+                      }
+              (total, rows) <- listPapers user Nothing q
+              pure Json.PaperPage {total, pageSize, papers = map (uncurry paperItem) rows},
+            topics = do
+              setHttpRoute "/api/topics"
+              User user _ <- signedIn
+              map (\t -> Json.TopicItem {topicId = t.topicId, name = t.name}) <$> runDb (Topics.listTopics user),
+            groups = do
+              setHttpRoute "/api/groups"
+              User user _ <- signedIn
+              groups <- runDb (Library.listGroups user)
+              pure [Json.GroupItem {groupId = g.groupId, parentId = g.parentId, name = g.name, depth, path = groupPath groups g.groupId} | (depth, g) <- groupTree groups],
+            venues = \text -> do
+              setHttpRoute "/api/venues"
+              _ <- signedIn
+              map (\(venue, example, papers) -> Json.VenueSuggestion {venue, example, papers}) <$> runDb (VenueTiers.venuesMatching text),
+            setStatus = \paperId change -> do
+              setHttpRoute "/api/papers/{paperId}/status"
+              User user _ <- signedIn
+              entryState <$> Pipeline.Library.changeEntry user paperId (withStatus change.status),
+            setStar = \paperId change -> do
+              setHttpRoute "/api/papers/{paperId}/star"
+              User user _ <- signedIn
+              entryState <$> Pipeline.Library.changeEntry user paperId (withStar change.starred),
+            setNote = \paperId change -> do
+              setHttpRoute "/api/papers/{paperId}/note"
+              User user _ <- signedIn
+              entryState <$> Pipeline.Library.changeEntry user paperId (withNote change.note),
+            joinGroup = \paperId groupId -> membership paperId groupId True,
+            leaveGroup = \paperId groupId -> membership paperId groupId False,
+            setSeed = \topicId paperId change -> do
+              setHttpRoute "/api/topics/{topicId}/papers/{paperId}/seed"
+              User user _ <- signedIn
+              Pipeline.seedPaper user topicId paperId change.polarity >>= \case
+                Just _ -> pure Json.SeedChanged {seed = change.polarity}
+                Nothing -> pure Json.SeedRefused {reason = "There is no such topic."},
+            clearSeed = \topicId paperId -> do
+              setHttpRoute "/api/topics/{topicId}/papers/{paperId}/seed"
+              User user _ <- signedIn
+              runDb (Topics.deleteSeed user topicId paperId)
+              pure Json.SeedState {seed = Nothing},
+            pdf = \paperId -> do
+              setHttpRoute "/api/papers/{paperId}/pdf"
+              User user _ <- signedIn
+              (content, name) <- maybe (throwIO err404) pure =<< Pipeline.Pdfs.openPdf user paperId
+              pure (addHeader (inlineAs name) (Json.PdfFile content)),
+            importPdf = \paperId -> do
+              setHttpRoute "/api/papers/{paperId}/pdf/import"
+              User user _ <- signedIn
+              either refused changed =<< Pipeline.Pdfs.importPdf user paperId,
+            uploadPdf = \paperId (Json.PdfFile content) -> do
+              setHttpRoute "/api/papers/{paperId}/pdf"
+              User user _ <- signedIn
+              either refused changed =<< Pipeline.Pdfs.uploadPdf user paperId content,
+            removePdf = \paperId -> do
+              setHttpRoute "/api/papers/{paperId}/pdf"
+              User user _ <- signedIn
+              entryState <$> Pipeline.Pdfs.removePdf user paperId,
+            bibtex = \paperId -> do
+              setHttpRoute "/api/papers/{paperId}/bibtex"
+              User user _ <- signedIn
+              maybe (throwIO err404) pure . listToMaybe =<< Pipeline.BibTeX.bibtexFor user [paperId]
           },
       app = Tagged (clientApp webDir),
       papers = \query -> do
@@ -111,10 +194,10 @@ server webDir subject username =
         topicsFragment user Nothing,
       more = \topicId paperId -> do
         setHttpRoute "/topics/{topicId}/papers/{paperId}/more"
-        signedIn >>= \(User user _) -> setSeed user topicId paperId Positive,
+        signedIn >>= \(User user _) -> seedControlsAfter user topicId paperId Positive,
       less = \topicId paperId -> do
         setHttpRoute "/topics/{topicId}/papers/{paperId}/less"
-        signedIn >>= \(User user _) -> setSeed user topicId paperId Negative,
+        signedIn >>= \(User user _) -> seedControlsAfter user topicId paperId Negative,
       clearSeed = \topicId paperId -> do
         setHttpRoute "/topics/{topicId}/papers/{paperId}/seed"
         User user _ <- signedIn
@@ -255,6 +338,14 @@ server webDir subject username =
       static = serveDirectoryWith (defaultWebAppSettings "static") {ssMaxAge = MaxAgeSeconds 0}
     }
   where
+    membership paperId groupId member = do
+      setHttpRoute "/api/papers/{paperId}/groups/{groupId}"
+      User user _ <- signedIn
+      Pipeline.Library.setMembership user paperId groupId member >>= \case
+        Just entry -> changed entry
+        Nothing -> refused "There is no such group."
+    changed entry = pure (maybe Json.EntryLeft (\e -> Json.EntryChanged {entry = e}) (entryState entry).entry)
+    refused reason = pure Json.EntryRefused {reason}
     importSummary summary =
       Text.unlines $
         [ "Imported " <> count (summary.matched + summary.created) "entry" "entries" <> ": " <> showText summary.matched <> " already in Citadel, " <> showText summary.created <> " new" <> (if summary.withoutIdentifier > 0 then " (" <> showText summary.withoutIdentifier <> " without an Anthology id, arXiv id or DOI)" else "") <> "."
@@ -289,8 +380,8 @@ notFound = \case
 topicsFragment :: UserId -> Maybe Text -> App (Html ())
 topicsFragment user message = topicsList message <$> runDb (Topics.listTopics user) <*> runDb (Topics.listSeeds user)
 
-setSeed :: UserId -> Int64 -> Int64 -> Polarity -> App (Html ())
-setSeed user topicId paperId polarity = do
+seedControlsAfter :: UserId -> Int64 -> Int64 -> Polarity -> App (Html ())
+seedControlsAfter user topicId paperId polarity = do
   _ <- Pipeline.seedPaper user topicId paperId polarity
   pure (seedControls topicId paperId (Just polarity))
 
@@ -307,3 +398,41 @@ clientApp dir = staticApp settings {ssLookupFile = lookupOrIndex, ssMaxAge = Max
       ssLookupFile settings pieces >>= \case
         LRNotFound -> ssLookupFile settings [unsafeToPiece "index.html"]
         found -> pure found
+
+paperItem :: Scored -> StoredPaper -> Json.PaperItem
+paperItem scored paper =
+  Json.PaperItem
+    { paperId = paper.paperId,
+      title = paper.title,
+      authors = paper.authors,
+      abstract = paper.abstract,
+      comment = paper.comment,
+      venue = paper.venue,
+      publishedOn = paper.publishedOn,
+      datePrecision = paper.datePrecision,
+      citationCount = paper.citationCount,
+      link = paperUrl paper.ids,
+      sourcePdf = pdfUrl paper.ids,
+      tier = ratedTier scored.signals.tier scored.signals.inAnthology,
+      score =
+        Json.Score
+          { total = scored.total,
+            components = [Json.ScoreComponent {factor = c.factor, raw = c.raw, value = c.value, weight = c.weight} | c <- scored.components],
+            textMatch = scored.textMatch,
+            firstAuthorHIndex = join (listToMaybe paper.authorHIndexes),
+            lastAuthorHIndex = case paper.authorHIndexes of
+              _ : _ : _ -> join (lastMaybe paper.authorHIndexes)
+              _ -> Nothing
+          },
+      entry = libraryEntry <$> scored.signals.entry,
+      seed = scored.signals.verdict
+    }
+
+libraryEntry :: Entry -> Json.LibraryEntry
+libraryEntry e = Json.LibraryEntry {status = e.status, starred = e.starred, note = e.note, groups = Set.toList e.groups, hasPdf = e.hasPdf}
+
+lastMaybe :: [a] -> Maybe a
+lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing
+
+entryState :: Entry -> Json.EntryState
+entryState e = Json.EntryState {entry = if holdsAnything e then Just (libraryEntry e) else Nothing}

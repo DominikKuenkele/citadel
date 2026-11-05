@@ -9,6 +9,7 @@ module Citadel.E2E.Harness
     post,
     delete,
     putBytes,
+    sendJson,
     header,
     has,
     appearsBefore,
@@ -112,6 +113,9 @@ delete c user path = send c user "DELETE" path []
 -- A request body that isn't a form, like an uploaded file.
 putBytes :: Citadel -> Maybe Text -> Text -> LBS.ByteString -> IO Response
 putBytes c user path content = sendBody c user "PUT" path [("Content-Type", "application/octet-stream")] (RequestBodyLBS content)
+
+sendJson :: Citadel -> Maybe Text -> Text -> Text -> LBS.ByteString -> IO Response
+sendJson c user verb path content = sendBody c user verb path [("Content-Type", "application/json")] (RequestBodyLBS content)
 
 header :: Text -> Response -> Maybe Text
 header name response = lookup (Text.toLower name) [(Text.toLower k, v) | (k, v) <- response.headers]

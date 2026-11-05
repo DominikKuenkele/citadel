@@ -10,6 +10,7 @@ where
 import Citadel.Domain.Paper (PaperIds)
 import Data.Int (Int64)
 import Data.Text (Text)
+import GHC.Generics (Generic)
 
 data Topic = Topic
   { topicId :: Int64,
@@ -28,7 +29,7 @@ data Seed = Seed
   deriving stock (Eq, Show)
 
 data Polarity = Positive | Negative
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
 
 polarityText :: Polarity -> Text
 polarityText Positive = "positive"

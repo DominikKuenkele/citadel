@@ -1,6 +1,6 @@
 module Citadel.Web.PaperList (filterForm, venueSuggestions, scoreBar, pagination, emptyState) where
 
-import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), SortBy (..), pageSize)
+import Citadel.Domain.Scoring (Component (..), Direction (..), Factor (..), ListQuery (..), Scored (..), SortBy (..), pageSize)
 import Citadel.Domain.Topic (Topic (..))
 import Citadel.Domain.Venue (tierLabel)
 import Citadel.Web.Html (buttonClass, hxGet, hxSwap, hxTarget)
@@ -181,15 +181,15 @@ scoreBar scored hIndexes = details_ [class_ "group mt-2"] $ do
   summary_ [class_ "flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden"] $ do
     div_ [class_ "flex h-2.5 flex-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-800"] $
       for_ scored.components $ \c ->
-        div_ [style_ ("width:" <> percent (share c * c.value) <> ";background:" <> colour c.name), title_ (label c.name <> ": " <> percent c.value)] ""
+        div_ [style_ ("width:" <> percent (share c * c.value) <> ";background:" <> colour c.factor), title_ (label c.factor <> ": " <> percent c.value)] ""
     span_ [class_ ("min-w-9 text-right text-xs font-bold " <> totalColour)] (toHtml (percent scored.total))
     span_ [class_ "text-[10px] text-slate-400 transition-transform group-open:rotate-180"] "▼"
   div_ [class_ "mt-2 space-y-1.5 text-xs"] $ do
     for_ scored.components $ \c ->
       div_ [class_ "grid grid-cols-[76px_1fr_40px] items-center gap-2 sm:grid-cols-[88px_1fr_44px_150px]"] $ do
-        span_ [class_ "text-slate-500 dark:text-slate-400"] (toHtml (label c.name))
+        span_ [class_ "text-slate-500 dark:text-slate-400"] (toHtml (label c.factor))
         div_ [class_ "h-1.5 overflow-hidden rounded bg-slate-200 dark:bg-slate-800"] $
-          div_ [class_ "h-full", style_ ("width:" <> percent c.value <> ";background:" <> colour c.name)] ""
+          div_ [class_ "h-full", style_ ("width:" <> percent c.value <> ";background:" <> colour c.factor)] ""
         span_ [class_ "text-right text-slate-600 dark:text-slate-300"] (toHtml (percent c.value))
         span_ [class_ "hidden text-slate-400 sm:block"] (toHtml (rawLabel c <> " · weight " <> fixed 2 c.weight))
     for_ scored.textMatch $ \match ->
@@ -211,26 +211,26 @@ scoreBar scored hIndexes = details_ [class_ "group mt-2"] $ do
       | scored.total >= 0.6 = "text-emerald-600 dark:text-emerald-400"
       | scored.total >= 0.35 = "text-amber-600 dark:text-amber-400"
       | otherwise = "text-slate-500 dark:text-slate-400"
+    label :: Factor -> Text
     label = \case
-      "topic" -> "Topic fit"
-      "recency" -> "Recency"
-      "citations" -> "Citations"
-      "authors" -> "Author rep."
-      "venue" -> "Venue"
-      other -> other
+      TopicFit -> "Topic fit"
+      Recency -> "Recency"
+      Citations -> "Citations"
+      AuthorReputation -> "Author rep."
+      VenueTier -> "Venue"
+    colour :: Factor -> Text
     colour = \case
-      "topic" -> "#8b5cf6"
-      "recency" -> "#0ea5e9"
-      "citations" -> "#f59e0b"
-      "authors" -> "#ec4899"
-      "venue" -> "#10b981"
-      _ -> "#64748b"
-    rawLabel c = case c.name of
-      "topic" -> "cosine " <> fixed 3 c.raw
-      "recency" -> fixed 0 c.raw <> " days old"
-      "authors" -> "h-index " <> fixed 1 c.raw <> authorPositions
-      "venue" -> tierLabel (toEnum (round c.raw))
-      _ -> fixed 0 c.raw <> " citations"
+      TopicFit -> "#8b5cf6"
+      Recency -> "#0ea5e9"
+      Citations -> "#f59e0b"
+      AuthorReputation -> "#ec4899"
+      VenueTier -> "#10b981"
+    rawLabel c = case c.factor of
+      TopicFit -> "cosine " <> fixed 3 c.raw
+      Recency -> fixed 0 c.raw <> " days old"
+      AuthorReputation -> "h-index " <> fixed 1 c.raw <> authorPositions
+      VenueTier -> tierLabel (toEnum (round c.raw))
+      Citations -> fixed 0 c.raw <> " citations"
 
 pagination :: Text -> ListQuery -> Int -> Html ()
 pagination path q total = when (pages > 1) $

@@ -4,6 +4,7 @@ module Citadel.Domain.Scoring
     Weights (..),
     defaultWeights,
     Component (..),
+    Factor (..),
     Scored (..),
     SortBy (..),
     Selection (..),
@@ -30,6 +31,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day, addDays, diffDays, toModifiedJulianDay)
+import GHC.Generics (Generic)
 
 -- Cosine similarities to the closest positive and negative seed of the topic.
 data Similarity = Similarity
@@ -69,12 +71,16 @@ defaultWeights = Weights {topic = 0.6, recency = 0.3, citations = 0.1, authors =
 -- `raw` is the underlying measure (cosine, age in days, citation count, weighted h-index, tier index) shown next
 -- to the normalized `value` in [0, 1] that enters the weighted total.
 data Component = Component
-  { name :: Text,
+  { factor :: Factor,
     raw :: Double,
     value :: Double,
     weight :: Double
   }
   deriving stock (Eq, Show)
+
+-- What a component of the score measures.
+data Factor = TopicFit | Recency | Citations | AuthorReputation | VenueTier
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 -- Text match only orders search results; it is not part of the total, so searching
 -- narrows the list without reshuffling it.
@@ -87,7 +93,7 @@ data Scored = Scored
   deriving stock (Eq, Show)
 
 data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations | ByAuthors | ByVenue
-  deriving stock (Eq, Show, Enum, Bounded)
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 -- What a paper list asks for, as read from its URL.
 data ListQuery = ListQuery
@@ -173,23 +179,23 @@ score today weights withTopic papers = map scoreOne papers
             | Nothing <- p.similarity = 0
             | highestFit <= lowestFit = 1
             | otherwise = (fit - lowestFit) / (highestFit - lowestFit)
-       in Component {name = "topic", raw = fit, value, weight = weights.topic}
+       in Component {factor = TopicFit, raw = fit, value, weight = weights.topic}
 
     recencyComponent p =
       let age = fromIntegral (max 0 (diffDays today p.publishedOn))
-       in Component {name = "recency", raw = age, value = exp (-age / 90), weight = weights.recency}
+       in Component {factor = Recency, raw = age, value = exp (-age / 90), weight = weights.recency}
 
     citationComponent p =
       let cited = citationsOf p
-       in Component {name = "citations", raw = cited, value = logShare cited mostCited, weight = weights.citations}
+       in Component {factor = Citations, raw = cited, value = logShare cited mostCited, weight = weights.citations}
 
     authorComponent p =
       let reputation = fromMaybe 0 p.authorReputation
-       in Component {name = "authors", raw = reputation, value = logShare reputation bestReputation, weight = weights.authors}
+       in Component {factor = AuthorReputation, raw = reputation, value = logShare reputation bestReputation, weight = weights.authors}
 
     venueComponent p =
       let tier = ratedTier p.tier p.inAnthology
-       in Component {name = "venue", raw = fromIntegral (fromEnum tier), value = tierValue tier, weight = weights.venue}
+       in Component {factor = VenueTier, raw = fromIntegral (fromEnum tier), value = tierValue tier, weight = weights.venue}
 
 logShare :: Double -> Double -> Double
 logShare x best = if best <= 0 then 0 else log (1 + x) / log (1 + best)
@@ -217,7 +223,7 @@ selects selection scored =
     reachesTopic minimum' = s.verdict == Just Positive || maybe False ((>= minimum') . relevance) s.similarity
 
 data Direction = Descending | Ascending
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
 
 -- Recency sorts by the date itself, since its decayed score can't tell old papers apart.
 sortScored :: SortBy -> Direction -> [Scored] -> [Scored]
@@ -227,10 +233,10 @@ sortScored by = \case
   where
     key s = case by of
       ByTotal -> s.total
-      ByTopic -> component "topic" s
+      ByTopic -> component TopicFit s
       ByText -> fromMaybe 0 s.textMatch
       ByRecency -> fromIntegral (toModifiedJulianDay s.signals.publishedOn)
-      ByCitations -> component "citations" s
-      ByAuthors -> component "authors" s
-      ByVenue -> component "venue" s
-    component name s = sum [c.value | c <- s.components, c.name == name]
+      ByCitations -> component Citations s
+      ByAuthors -> component AuthorReputation s
+      ByVenue -> component VenueTier s
+    component factor s = sum [c.value | c <- s.components, c.factor == factor]

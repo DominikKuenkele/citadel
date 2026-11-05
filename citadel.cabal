@@ -156,9 +156,11 @@ test-suite citadel-test
 
   build-tool-depends: hspec-discover:hspec-discover
   build-depends:
+    , aeson
     , bytestring
     , citadel
     , containers
+    , generic-arbitrary
     , hspec
     , QuickCheck
     , quickcheck-instances
@@ -175,6 +177,7 @@ test-suite citadel-e2e
   main-is:            Main.hs
   ghc-options:        -threaded
   other-modules:
+    Citadel.E2E.ApiSpec
     Citadel.E2E.Harness
     Citadel.E2E.ImportSpec
     Citadel.E2E.IngestSpec

@@ -8,9 +8,10 @@ import Data.Maybe (catMaybes, fromMaybe)
 import Data.Ord (Down (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
+import GHC.Generics (Generic)
 
 data Tier = Tier1 | Tier2 | Workshop | Preprint
-  deriving stock (Eq, Show, Enum, Bounded)
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 parseTier :: Text -> Maybe Tier
 parseTier t = lookup t [(tierText tier, tier) | tier <- [minBound .. maxBound]]

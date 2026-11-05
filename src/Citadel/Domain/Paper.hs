@@ -26,6 +26,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
+import GHC.Generics (Generic)
 
 data ArxivPaper = ArxivPaper
   { arxivId :: ArxivId,
@@ -39,7 +40,7 @@ data ArxivPaper = ArxivPaper
 
 -- The Anthology often knows only the month or the year a paper appeared.
 data DatePrecision = DayPrecision | MonthPrecision | YearPrecision
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
 
 -- `publishedOn` is the first day of the known month or year, see `precision`.
 data AnthologyPaper = AnthologyPaper
