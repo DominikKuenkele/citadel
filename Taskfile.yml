@@ -132,6 +132,28 @@ tasks:
     cmds:
       - npx tauri build
 
+  app:android:
+    desc: >
+      Build the Android app for the server of `task up` and run it on the connected phone, which
+      reaches that server through adb; needs ANDROID_HOME, NDK_HOME and JAVA_HOME
+    dir: web
+    env:
+      VITE_SERVER_URL: http://localhost:8080
+    cmds:
+      - adb reverse tcp:8080 tcp:8080
+      - npx tauri android dev
+
+  app:android:build:
+    desc: >
+      Build the Android app into web/src-tauri/gen/android/app/build/outputs, for the server named
+      by VITE_SERVER_URL, e.g. in .env
+    dir: web
+    preconditions:
+      - sh: test -n "$VITE_SERVER_URL"
+        msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
+    cmds:
+      - npx tauri android build --target aarch64 --apk
+
   web:check:
     desc: Type-check the client and check its formatting
     dir: web

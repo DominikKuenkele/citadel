@@ -3,16 +3,19 @@
 	import type { VenueSuggestion } from '#lib/api/generated/model/index.ts';
 	import DateField from '#lib/components/DateField.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import { activeFilters, type Filters, type View } from '#lib/papers.ts';
+	import type { Filters, View } from '#lib/papers.ts';
 
 	let {
 		filters,
 		withPeriod,
+		withStatus = false,
 		defaultView = 'cards',
 		onchange
 	}: {
 		filters: Filters;
 		withPeriod: boolean;
+		// The library's own filters.
+		withStatus?: boolean;
 		defaultView?: View;
 		// Typing replaces the history entry, so going back skips half-typed searches.
 		onchange: (next: Filters, options?: { replace?: boolean }) => void;
@@ -28,6 +31,11 @@
 		['authors', 'Author reputation'],
 		['venue', 'Venue tier']
 	];
+	const statuses: [NonNullable<Filters['shelf']>, string][] = [
+		['library', 'Any'],
+		['reading-list', 'Reading list'],
+		['read', 'Read']
+	];
 	const periods: [number | undefined, string][] = [
 		[undefined, 'All'],
 		[7, '7 days'],
@@ -38,14 +46,27 @@
 	let search = $state('');
 	let venue = $state('');
 	let suggestions: VenueSuggestion[] = $state([]);
-	let open = $state(false);
+	// Compared by value, so that a newer keystroke isn't overwritten by the filters catching up.
+	const q = $derived(filters.q ?? '');
+	const venueFilter = $derived(filters.venue ?? '');
 	$effect.pre(() => {
-		search = filters.q ?? '';
-		venue = filters.venue ?? '';
+		search = q;
+	});
+	$effect.pre(() => {
+		venue = venueFilter;
 	});
 
+	let untilOpen = $state(false);
+
+	// A range is picked in one go, and without its start there is no range.
+	function pickFrom(from: string | undefined) {
+		const hadEnd = filters.to !== undefined;
+		set({ from, days: undefined, ...(from ? {} : { to: undefined }) });
+		if (from && !hadEnd) untilOpen = true;
+	}
+
 	function set(changes: Partial<Filters>, options?: { replace?: boolean }) {
-		onchange({ ...filters, ...changes, page: undefined }, options);
+		onchange({ ...filters, ...changes }, options);
 	}
 
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -77,10 +98,9 @@
 	}
 
 	const pill =
-		'inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs dark:bg-slate-800';
+		'inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs max-md:px-3 max-md:py-2.5 dark:bg-slate-800';
 	const bare =
 		'border-0 bg-transparent p-0 text-xs text-slate-900 focus:outline-none dark:text-slate-100 dark:[color-scheme:dark]';
-	const count = $derived(activeFilters(filters));
 	const view = $derived(filters.view ?? defaultView);
 	const showView = (next: View) =>
 		onchange({ ...filters, view: next === defaultView ? undefined : next });
@@ -99,7 +119,7 @@
 				aria-checked={checked}
 				onclick={choose}
 				class={[
-					'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+					'rounded-md px-2.5 py-1 text-xs font-medium transition-colors max-md:px-3 max-md:py-2',
 					checked
 						? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100'
 						: 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
@@ -136,21 +156,9 @@
 				class="w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
 			/>
 		</label>
-		<button
-			type="button"
-			onclick={() => (open = !open)}
-			aria-expanded={open}
-			class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 sm:hidden dark:bg-slate-800 dark:text-slate-200"
-		>
-			Filters
-			{#if count > 0}<span class="text-blue-600 dark:text-blue-400">· {count}</span>{/if}
-		</button>
 	</div>
 	<div
-		class={[
-			'flex-wrap items-center gap-2 border-t border-slate-100 px-2.5 py-2 sm:flex dark:border-slate-800',
-			open ? 'flex' : 'hidden'
-		]}
+		class="flex flex-wrap items-center gap-2 border-t border-slate-100 px-2.5 py-2 dark:border-slate-800"
 	>
 		{#if withPeriod}
 			{@render segments(
@@ -169,7 +177,7 @@
 				placeholder="From"
 				label="Published from"
 				max={filters.to}
-				onchange={(from) => set({ from, days: undefined })}
+				onchange={pickFrom}
 			/>
 			<span class="text-slate-400">–</span>
 			<DateField
@@ -177,9 +185,44 @@
 				placeholder="Until"
 				label="Published until"
 				min={filters.from}
+				skip="No end date"
+				bind:open={untilOpen}
 				onchange={(to) => set({ to, days: undefined })}
 			/>
 		</div>
+		{#if withStatus}
+			<div class={pill}>
+				<span class="text-slate-500 dark:text-slate-400">Status</span>
+				<Select
+					value={filters.shelf ?? 'library'}
+					options={statuses}
+					label="Status"
+					onchange={(shelf) => set({ shelf: shelf === 'library' ? undefined : shelf })}
+				/>
+			</div>
+			<button
+				type="button"
+				aria-pressed={filters.starred ?? false}
+				aria-label="Only starred papers"
+				title="Only starred papers"
+				onclick={() => set({ starred: filters.starred ? undefined : true })}
+				class={[pill, filters.starred && 'text-amber-600 dark:text-amber-300']}
+			>
+				<svg
+					viewBox="0 0 20 20"
+					class="h-3.5 w-3.5"
+					fill={filters.starred ? 'currentColor' : 'none'}
+					stroke="currentColor"
+					stroke-width="1.8"
+					stroke-linejoin="round"
+					aria-hidden="true"
+					><path
+						d="M10 2.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z"
+					/></svg
+				>
+				Starred
+			</button>
+		{/if}
 		<label class={pill}>
 			<span class="text-slate-500 dark:text-slate-400">Venue</span>
 			<input

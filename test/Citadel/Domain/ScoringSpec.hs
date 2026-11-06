@@ -74,16 +74,18 @@ spec = do
         (\(selection, p) -> any (selects selection) (scored [p]))
         [ (everything {publishedFrom = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
           (everything {publishedTo = Just (addDays (-2) today)}, (paper 6 Nothing) {publishedOn = addDays (-1) today}),
-          (everything {shelf = Just (WithStatus ToRead)}, (paper 2 Nothing) {entry = Just noEntry {status = Just ToRead}}),
-          (everything {shelf = Just StarredOnly}, (paper 3 Nothing) {entry = Just noEntry {status = Just ToRead}}),
-          (everything {shelf = Just StarredOnly}, (paper 4 Nothing) {entry = Just noEntry {starred = True}}),
+          (everything {shelf = Just (Shelf (Just ToRead) False)}, (paper 2 Nothing) {entry = Just noEntry {status = Just ToRead}}),
+          (everything {shelf = Just (Shelf Nothing True)}, (paper 3 Nothing) {entry = Just noEntry {status = Just ToRead}}),
+          (everything {shelf = Just (Shelf Nothing True)}, (paper 4 Nothing) {entry = Just noEntry {starred = True}}),
           (everything {searching = True}, paper 5 Nothing),
           (everything {inVenue = Just "EMNLP"}, (paper 7 Nothing) {venueKey = Just "emnlp"}),
           (everything {inVenue = Just "emnlp"}, (paper 8 Nothing) {venueKey = Just "acl"}),
-          (everything {shelf = Just WholeLibrary}, (paper 9 Nothing) {entry = Just noEntry {hasPdf = True}}),
-          (everything {shelf = Just WholeLibrary}, paper 10 Nothing)
+          (everything {shelf = Just (Shelf Nothing False)}, (paper 9 Nothing) {entry = Just noEntry {hasPdf = True}}),
+          (everything {shelf = Just (Shelf Nothing False)}, paper 10 Nothing),
+          (everything {shelf = Just (Shelf (Just ToRead) True)}, (paper 11 Nothing) {entry = Just noEntry {status = Just ToRead, starred = True}}),
+          (everything {shelf = Just (Shelf (Just ToRead) True)}, (paper 12 Nothing) {entry = Just noEntry {status = Just ToRead}})
         ]
-        `shouldBe` [False, False, True, False, True, False, True, False, True, False]
+        `shouldBe` [False, False, True, False, True, False, True, False, True, False, True, False]
 
     it "requires the minimum topic fit, except for positive seeds" $
       map

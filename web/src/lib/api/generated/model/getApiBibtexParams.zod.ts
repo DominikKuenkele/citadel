@@ -15,7 +15,7 @@ export const getApiBibtexParamsGroupMax = 9223372036854776000;
 export const getApiBibtexParamsPageMin = -9223372036854776000;
 export const getApiBibtexParamsPageMax = 9223372036854776000;
 
-
+export const getApiBibtexParamsStarredDefault = false;
 export const GetApiBibtexParams = zod.object({
   "q": zod.string().optional(),
   "days": zod.int().optional(),
@@ -28,7 +28,8 @@ export const GetApiBibtexParams = zod.object({
   "sort": zod.enum(['total', 'topic', 'text', 'recency', 'citations', 'authors', 'venue']).optional(),
   "dir": zod.enum(['desc', 'asc']).optional(),
   "page": zod.int().min(getApiBibtexParamsPageMin).max(getApiBibtexParamsPageMax).optional(),
-  "shelf": zod.enum(['library', 'reading-list', 'read', 'starred']).optional()
+  "shelf": zod.enum(['library', 'reading-list', 'read']).optional(),
+  "starred": zod.boolean().default(getApiBibtexParamsStarredDefault)
 })
 
 export type GetApiBibtexParams = zod.input<typeof GetApiBibtexParams>;

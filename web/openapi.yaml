@@ -87,6 +87,10 @@ components:
           type: integer
         name:
           type: string
+        papers:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
         parentId:
           format: int64
           maximum: 9223372036854775807
@@ -101,6 +105,7 @@ components:
       - name
       - depth
       - path
+      - papers
       type: object
     GroupName:
       properties:
@@ -965,8 +970,13 @@ paths:
           - library
           - reading-list
           - read
-          - starred
           type: string
+      - allowEmptyValue: true
+        in: query
+        name: starred
+        schema:
+          default: false
+          type: boolean
       responses:
         '200':
           content:
@@ -975,8 +985,9 @@ paths:
                 type: string
           description: ''
         '400':
-          description: Invalid `shelf` or `page` or `dir` or `sort` or `group` or
-            `venue` or `min` or `topic` or `to` or `from` or `days` or `q`
+          description: Invalid `starred` or `shelf` or `page` or `dir` or `sort` or
+            `group` or `venue` or `min` or `topic` or `to` or `from` or `days` or
+            `q`
   /api/groups:
     get:
       responses:
@@ -1222,8 +1233,13 @@ paths:
           - library
           - reading-list
           - read
-          - starred
           type: string
+      - allowEmptyValue: true
+        in: query
+        name: starred
+        schema:
+          default: false
+          type: boolean
       responses:
         '200':
           content:
@@ -1232,8 +1248,9 @@ paths:
                 $ref: '#/components/schemas/PaperPage'
           description: ''
         '400':
-          description: Invalid `shelf` or `page` or `dir` or `sort` or `group` or
-            `venue` or `min` or `topic` or `to` or `from` or `days` or `q`
+          description: Invalid `starred` or `shelf` or `page` or `dir` or `sort` or
+            `group` or `venue` or `min` or `topic` or `to` or `from` or `days` or
+            `q`
   /api/papers/{paperId}/bibtex:
     get:
       parameters:

@@ -74,5 +74,5 @@ spec = around withCitadel $ describe "users" $ do
     get c (Just "bob") "/api/topics" >>= (`shouldNotSatisfy` has "Alice topic")
 
     _ <- sendJson c (Just "bob") "PUT" ("/api/papers/" <> showText paperId <> "/star") "{\"starred\":true}"
-    get c (Just "bob") "/api/papers?shelf=starred" >>= (`shouldSatisfy` has "Shared paper")
-    get c (Just "alice") "/api/papers?shelf=starred" >>= (`shouldNotSatisfy` has "Shared paper")
+    get c (Just "bob") "/api/papers?starred" >>= (`shouldSatisfy` has "Shared paper")
+    get c (Just "alice") "/api/papers?starred" >>= (`shouldNotSatisfy` has "Shared paper")

@@ -1,4 +1,5 @@
 <script lang="ts" generics="Value extends string">
+	import Popover from '#lib/components/Popover.svelte';
 	import { dismissible } from '#lib/dismissible.ts';
 
 	let {
@@ -67,32 +68,33 @@
 		>
 	</button>
 	{#if open}
-		<ul
-			id="{label}-options"
-			role="listbox"
-			aria-label={label}
-			class="absolute left-0 z-20 mt-2.5 min-w-44 sm:right-0 sm:left-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+		<Popover
+			title={label}
+			place="md:right-0 md:mt-2.5 md:min-w-44 md:p-1"
+			onclose={() => (open = false)}
 		>
-			{#each options as [key, text], index (key)}
-				<li role="option" aria-selected={key === value}>
-					<button
-						type="button"
-						tabindex="-1"
-						onclick={() => choose(key)}
-						onpointerenter={() => (active = index)}
-						class={[
-							'flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-xs',
-							index === active && 'bg-slate-100 dark:bg-slate-800',
-							key === value
-								? 'font-medium text-blue-600 dark:text-blue-400'
-								: 'text-slate-700 dark:text-slate-300'
-						]}
-					>
-						{text}
-						{#if key === value}<span aria-hidden="true">✓</span>{/if}
-					</button>
-				</li>
-			{/each}
-		</ul>
+			<ul id="{label}-options" role="listbox" aria-label={label}>
+				{#each options as [key, text], index (key)}
+					<li role="option" aria-selected={key === value}>
+						<button
+							type="button"
+							tabindex="-1"
+							onclick={() => choose(key)}
+							onpointerenter={() => (active = index)}
+							class={[
+								'flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-xs max-md:py-3 max-md:text-sm',
+								index === active && 'bg-slate-100 dark:bg-slate-800',
+								key === value
+									? 'font-medium text-blue-600 dark:text-blue-400'
+									: 'text-slate-700 dark:text-slate-300'
+							]}
+						>
+							{text}
+							{#if key === value}<span aria-hidden="true">✓</span>{/if}
+						</button>
+					</li>
+				{/each}
+			</ul>
+		</Popover>
 	{/if}
 </div>

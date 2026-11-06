@@ -12,6 +12,7 @@ module Citadel.Domain.Library
     inGroup,
     Group (..),
     withSubgroups,
+    groupCounts,
     canMoveUnder,
     placeAt,
     groupTree,
@@ -22,7 +23,8 @@ where
 
 import Data.Int (Int64)
 import Data.List (sortOn)
-import Data.Maybe (isJust)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -52,14 +54,13 @@ holdsAnything :: Entry -> Bool
 holdsAnything entry = entry /= noEntry
 
 -- Which part of the library a list shows.
-data Shelf = WholeLibrary | WithStatus ReadStatus | StarredOnly
+data Shelf = Shelf {wanted :: Maybe ReadStatus, starredOnly :: Bool}
   deriving stock (Eq, Show)
 
 onShelf :: Shelf -> Maybe Entry -> Bool
-onShelf shelf entry = case shelf of
-  WholeLibrary -> isJust entry
-  WithStatus status -> (entry >>= (.status)) == Just status
-  StarredOnly -> maybe False (.starred) entry
+onShelf shelf = \case
+  Nothing -> False
+  Just entry -> maybe True ((== entry.status) . Just) shelf.wanted && (not shelf.starredOnly || entry.starred)
 
 statusText :: ReadStatus -> Text
 statusText = \case
@@ -96,6 +97,14 @@ withSubgroups groups root = go (Set.singleton root) [root]
       parent : rest ->
         let new = [g.groupId | g <- groups, g.parentId == Just parent, g.groupId `Set.notMember` seen]
          in go (foldr Set.insert seen new) (new <> rest)
+
+-- How many papers each group shows, which includes its subgroups' and counts a paper in several
+-- of them once. From pairs of group and paper.
+groupCounts :: [Group] -> [(Int64, Int64)] -> Map Int64 Int
+groupCounts groups members =
+  Map.fromList [(g.groupId, Set.size (Set.unions [Map.findWithDefault Set.empty sub papers | sub <- Set.toList (withSubgroups groups g.groupId)])) | g <- groups]
+  where
+    papers = Map.fromListWith Set.union [(group, Set.singleton paper) | (group, paper) <- members]
 
 -- A group can't move below itself or one of its own subgroups.
 canMoveUnder :: [Group] -> Int64 -> Maybe Int64 -> Bool

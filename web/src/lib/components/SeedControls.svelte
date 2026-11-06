@@ -23,13 +23,24 @@
 
 	async function toggle(polarity: Polarity) {
 		if (topicId === undefined) return;
-		if (seed === polarity) {
-			seed = ok(await deleteApiTopicsTopicIdPapersPaperIdSeed(topicId, paperId)).seed;
-			return;
+		const before = seed;
+		seed = before === polarity ? undefined : polarity;
+		try {
+			if (before === polarity) {
+				seed = ok(await deleteApiTopicsTopicIdPapersPaperIdSeed(topicId, paperId)).seed;
+				return;
+			}
+			const r = ok(await putApiTopicsTopicIdPapersPaperIdSeed(topicId, paperId, { polarity }));
+			if (r.outcome === 'changed') {
+				seed = r.seed;
+			} else {
+				seed = before;
+				alert(r.reason);
+			}
+		} catch (error) {
+			seed = before;
+			throw error;
 		}
-		const r = ok(await putApiTopicsTopicIdPapersPaperIdSeed(topicId, paperId, { polarity }));
-		if (r.outcome === 'changed') seed = r.seed;
-		else alert(r.reason);
 	}
 
 	// Without a topic open, a paper can still be made a positive seed of any topic.
@@ -54,8 +65,10 @@
 				type="button"
 				onclick={() => toggle(polarity)}
 				aria-pressed={seed === polarity}
-				class={['rounded border px-2.5 py-1 text-xs', seed === polarity ? on : off]}
-				>{seed === polarity ? `✓ ${label}` : label}</button
+				class={[
+					'rounded border px-2.5 py-1 text-xs max-md:px-3.5 max-md:py-2.5 max-md:text-sm',
+					seed === polarity ? on : off
+				]}>{seed === polarity ? `✓ ${label}` : label}</button
 			>
 		{/each}
 	</span>

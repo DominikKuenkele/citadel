@@ -53,28 +53,45 @@ async function sha256Hex(text: string): Promise<string> {
 	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+const isAndroid = () => navigator.userAgent.includes('Android');
+
 let stopWaiting: (() => void) | undefined;
 
-// Waits for the login in the system browser, which ends at a listener of the app. Answers why it
-// failed, if it did.
-export async function signInThroughBrowser(): Promise<string | undefined> {
+// Where the browser brings the login's code back to, and the code once it has.
+async function codeReturn(): Promise<{ returnTo: string; code: Promise<string> }> {
+	stopWaiting?.();
+	if (isAndroid()) {
+		const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
+		const code = new Promise<string>((resolve) => {
+			onOpenUrl(([url]) => {
+				const code = url && new URL(url).searchParams.get('code');
+				if (code) resolve(code);
+			}).then((stop) => (stopWaiting = stop));
+		});
+		return { returnTo: 'citadel://login', code };
+	}
 	const { invoke } = await import('@tauri-apps/api/core');
 	const { listen } = await import('@tauri-apps/api/event');
-	const { openUrl } = await import('@tauri-apps/plugin-opener');
-	const { postApiLoginsToken } = await import('#lib/api/generated/client.ts');
-
-	const verifier = randomHex();
 	const port = await invoke<number>('listen_for_login');
-	stopWaiting?.();
 	const code = new Promise<string>((resolve) => {
 		listen<string>('login-code', (event) => resolve(event.payload)).then(
 			(stop) => (stopWaiting = stop)
 		);
 	});
+	return { returnTo: `http://127.0.0.1:${port}/callback`, code };
+}
+
+// Waits for the login in the system browser. Answers why it failed, if it did.
+export async function signInThroughBrowser(): Promise<string | undefined> {
+	const { openUrl } = await import('@tauri-apps/plugin-opener');
+	const { postApiLoginsToken } = await import('#lib/api/generated/client.ts');
+
+	const verifier = randomHex();
+	const { returnTo, code } = await codeReturn();
 	const query = new URLSearchParams({
-		device: navigator.userAgent.includes('Android') ? 'Android' : 'Desktop',
+		device: isAndroid() ? 'Android' : 'Desktop',
 		challenge: await sha256Hex(verifier),
-		returnTo: `http://127.0.0.1:${port}/callback`
+		returnTo
 	});
 	await openUrl(`${server}/connect-app?${query}`);
 

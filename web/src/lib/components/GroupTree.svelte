@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flushSync } from 'svelte';
 	import {
 		deleteApiGroupsGroupId,
 		postApiGroups,
@@ -15,12 +16,15 @@
 		active,
 		href,
 		hideHref,
+		onpick,
 		onchange
 	}: {
 		groups: GroupItem[];
 		active: number | undefined;
 		href: (group?: number) => string;
-		hideHref: string;
+		// Beside the list; in a bottom sheet it goes with the sheet, once a group is picked.
+		hideHref?: string;
+		onpick?: () => void;
 		// After a change the list may show other papers, e.g. once a group is deleted.
 		onchange: (groups: GroupItem[]) => void;
 	} = $props();
@@ -30,6 +34,14 @@
 		$state(null);
 	let target: { group: number; place: Place } | null = $state(null);
 	let flashed: { group: number; ok: boolean } | null = $state(null);
+
+	let field: HTMLInputElement | undefined = $state();
+
+	// Rendered and focused within the tap, as Android only opens its keyboard for that.
+	function edit(what: NonNullable<typeof editing>) {
+		flushSync(() => (editing = what));
+		field?.focus();
+	}
 
 	function applied(outcome: GroupsOutcome) {
 		if (outcome.outcome === 'refused') alert(outcome.reason);
@@ -97,18 +109,18 @@
 		};
 	}
 
-	const row = 'truncate rounded px-2 py-1 transition-colors';
+	const row = 'truncate rounded px-2 py-1 transition-colors max-md:py-2.5 max-md:text-base';
 	const iconButton =
-		'h-6 w-6 shrink-0 rounded text-slate-400 opacity-0 group-hover/row:opacity-100 hover:bg-slate-200 hover:text-slate-700 focus:opacity-100 [@media(hover:none)]:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200';
+		'h-6 w-6 shrink-0 rounded text-slate-400 max-md:h-11 max-md:w-11 max-md:text-lg opacity-0 group-hover/row:opacity-100 hover:bg-slate-200 hover:text-slate-700 focus:opacity-100 [@media(hover:none)]:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200';
 	const input =
-		'w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+		'w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm max-md:px-3 max-md:py-2.5 max-md:text-base text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
 </script>
 
 {#snippet nameInput(value: string)}
-	<!-- svelte-ignore a11y_autofocus -->
 	<input
 		{value}
-		autofocus
+		enterkeyhint="done"
+		bind:this={field}
 		class={input}
 		onkeydown={(e) => {
 			if (e.key === 'Enter') save(e.currentTarget.value);
@@ -119,22 +131,29 @@
 {/snippet}
 
 <div
-	class="rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900"
+	class={[
+		'text-sm',
+		hideHref &&
+			'rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900'
+	]}
 >
-	<div class="mb-1 flex items-center justify-between">
-		<h2 class="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-			Groups
-		</h2>
-		<a
-			href={hideHref}
-			title="Hide groups"
-			aria-label="Hide groups"
-			class="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-			>«</a
-		>
-	</div>
+	{#if hideHref}
+		<div class="mb-1 flex items-center justify-between">
+			<h2 class="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+				Groups
+			</h2>
+			<a
+				href={hideHref}
+				title="Hide groups"
+				aria-label="Hide groups"
+				class="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+				>«</a
+			>
+		</div>
+	{/if}
 	<a
 		href={href()}
+		onclick={onpick}
 		class={[
 			row,
 			'block',
@@ -175,6 +194,7 @@
 					>
 						<a
 							href={href(g.groupId)}
+							onclick={onpick}
 							draggable="false"
 							class={[
 								row,
@@ -182,21 +202,26 @@
 								active === g.groupId
 									? 'font-medium text-blue-600 dark:text-blue-400'
 									: 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-							]}>{g.name}</a
+							]}
 						>
+							<span class="flex items-center justify-between gap-2">
+								<span class="truncate">{g.name}</span>
+								<span class="text-xs text-slate-400 tabular-nums max-md:text-sm">{g.papers}</span>
+							</span>
+						</a>
 						<button
 							type="button"
 							class={iconButton}
 							title="Rename {g.name}"
 							aria-label="Rename {g.name}"
-							onclick={() => (editing = { kind: 'rename', group: g.groupId })}>✎</button
+							onclick={() => edit({ kind: 'rename', group: g.groupId })}>✎</button
 						>
 						<button
 							type="button"
 							class={iconButton}
 							title="Add a group to {g.name}"
 							aria-label="Add a group to {g.name}"
-							onclick={() => (editing = { kind: 'add', parent: g.groupId })}>+</button
+							onclick={() => edit({ kind: 'add', parent: g.groupId })}>+</button
 						>
 						<button
 							type="button"
@@ -218,11 +243,13 @@
 	{/if}
 	<button
 		type="button"
-		onclick={() => (editing = { kind: 'add', parent: null })}
-		class="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-blue-600 hover:bg-slate-100 dark:text-blue-400 dark:hover:bg-slate-800"
+		onclick={() => edit({ kind: 'add', parent: null })}
+		class="sticky bottom-0 mt-1 w-full rounded bg-white px-2 py-1 text-left text-xs font-medium text-blue-600 max-md:-bottom-5 max-md:-mb-5 max-md:py-4 max-md:text-sm dark:bg-slate-900 hover:bg-slate-100 dark:text-blue-400 dark:hover:bg-slate-800"
 		>+ New group</button
 	>
-	<p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-		Drag groups to order or nest them, and papers onto a group to add them.
-	</p>
+	{#if hideHref}
+		<p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
+			Drag groups to order or nest them, and papers onto a group to add them.
+		</p>
+	{/if}
 </div>

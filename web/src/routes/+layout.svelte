@@ -1,26 +1,78 @@
 <script lang="ts">
 	import '../app.css';
-	import { afterNavigate } from '$app/navigation';
+	import { beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
+	import { navigating, page } from '$app/state';
 	import { getApiMe } from '#lib/api/generated/client.ts';
 	import { isApp, signedIn } from '#lib/app.ts';
 	import Navigation from '#lib/components/Navigation.svelte';
+	import TabBar from '#lib/components/TabBar.svelte';
+	import { recalled } from '#lib/filterMemory.ts';
+	import { swipeable } from '#lib/swipe.ts';
+	import { isActive, tabs } from '#lib/tabs.ts';
 	import { toggleTheme } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	const me = isApp && !signedIn() ? undefined : getApiMe().then((response) => response.data);
-	let menuOpen = $state(false);
-	afterNavigate(() => (menuOpen = false));
+	const showsTabs = $derived(!page.url.pathname.startsWith(resolve('/connect')));
+
+	// A touch keyboard stays up until told otherwise, also after Enter did what it does.
+	function closeKeyboard(event: KeyboardEvent) {
+		const field = event.target as HTMLElement;
+		if (
+			event.key === 'Enter' &&
+			field.tagName === 'INPUT' &&
+			matchMedia('(pointer: coarse)').matches
+		)
+			setTimeout(() => field.blur());
+	}
+
+	const neighbour = (direction: 1 | -1) => {
+		const current = tabs.findIndex(({ href }) => isActive(href, page.url.pathname));
+		return current < 0 ? undefined : tabs[current + direction];
+	};
+
+	// What each tab last looked like, to show beside the page while swiping towards it.
+	let content: HTMLElement | undefined = $state();
+	const snapshots = new Map<string, HTMLElement>();
+
+	beforeNavigate(({ from }) => {
+		const tab = from && tabs.find(({ href }) => isActive(href, from.url.pathname));
+		if (!tab || !content || innerWidth >= 768) return;
+		const snapshot = document.createElement('div');
+		snapshot.append(...Array.from(content.children, (child) => child.cloneNode(true)));
+		snapshots.set(tab.href, snapshot);
+	});
+
+	function preview(direction: 1 | -1): HTMLElement {
+		const next = neighbour(direction);
+		// A head start: the page is usually there by the time the swipe ends.
+		if (next) preloadData(next.href + recalled(next.href));
+		const known = next && snapshots.get(next.href);
+		if (known) return known.cloneNode(true) as HTMLElement;
+		const placeholder = document.createElement('div');
+		placeholder.className = 'space-y-3';
+		placeholder.innerHTML =
+			'<div class="h-24 rounded-lg bg-slate-200 dark:bg-slate-800"></div>'.repeat(4);
+		return placeholder;
+	}
+
+	async function swipe(direction: 1 | -1) {
+		const next = neighbour(direction);
+		if (next) await goto(next.href + recalled(next.href));
+	}
 </script>
+
+<svelte:document onkeydown={closeKeyboard} />
 
 <header
 	class="border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3 dark:border-slate-800 dark:bg-slate-900"
 >
 	<div class="mx-auto flex max-w-6xl items-center gap-x-2 px-6">
 		<a href={resolve('/')}>
-			<img src={asset('logo.png')} alt="Citadel" class="h-20 w-auto shrink-0 rounded-lg" />
+			<img src={asset('logo.png')} alt="Citadel" class="h-12 w-auto shrink-0 rounded-lg sm:h-20" />
 		</a>
 		<nav class="hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1">
 			<Navigation />
@@ -40,29 +92,20 @@
 				><path d="M16.5 11.5A7 7 0 1 1 8.5 3.5a5.5 5.5 0 0 0 8 8z" /></svg
 			>
 		</button>
-		<div class="relative md:hidden">
-			<button
-				type="button"
-				onclick={() => (menuOpen = !menuOpen)}
-				aria-label="Navigation"
-				aria-expanded={menuOpen}
-				class="flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-			>
-				<svg viewBox="0 0 20 20" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"
-					><path d="M3 5h14M3 10h14M3 15h14" /></svg
-				>
-			</button>
-			{#if menuOpen}
-				<nav
-					class="absolute right-0 z-10 mt-2 flex w-48 flex-col gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-800 dark:bg-slate-900"
-				>
-					<Navigation />
-				</nav>
-			{/if}
-		</div>
 	</div>
 </header>
 
-<main class="mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6">
-	{@render children()}
-</main>
+<!-- Clipped, so that the page moving aside while swiping never widens the document. -->
+<div class="overflow-x-clip">
+	<main
+		bind:this={content}
+		{@attach swipeable((direction) => neighbour(direction) !== undefined, preview, swipe)}
+		class={['mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6', showsTabs && 'max-md:pb-20']}
+	>
+		{@render children()}
+	</main>
+</div>
+
+{#if showsTabs}<TabBar />{/if}
+
+{#if navigating.to}<div class="progress fixed inset-x-0 top-0 z-50 h-0.5 bg-blue-500"></div>{/if}

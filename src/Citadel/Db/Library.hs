@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.Library (change, assignKeys, lookUpKeys, adoptKey, listGroups, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
+module Citadel.Db.Library (change, assignKeys, lookUpKeys, adoptKey, listGroups, groupMembers, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
 
 import Citadel.Domain.Library (Entry (..), Group (..), holdsAnything, noEntry, parseStatus, statusText)
 import Citadel.Domain.User (UserId (..))
@@ -65,6 +65,14 @@ change (UserId userId) paperId f = Transaction.transaction Transaction.Serializa
         (userId, paperId)
         [resultlessStatement| delete from library_entries where user_id = $1 :: int8 and paper_id = $2 :: int8 |]
   pure entry
+
+-- Pairs of group and paper.
+groupMembers :: UserId -> Session [(Int64, Int64)]
+groupMembers (UserId userId) =
+  toList
+    <$> Session.statement
+      userId
+      [vectorStatement| select group_id :: int8, paper_id :: int8 from entry_groups where user_id = $1 :: int8 |]
 
 listGroups :: UserId -> Session [Group]
 listGroups (UserId userId) = do

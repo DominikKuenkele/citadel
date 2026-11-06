@@ -11,6 +11,8 @@ keep: reading list, starred papers, nested groups, PDFs and BibTeX in and out.
 - Docker, [Task](https://taskfile.dev)
 - Node 26 (`web/.nvmrc`) for the client
 - Rust and `webkit2gtk-4.1` for the desktop app
+- Android Studio (SDK, NDK, its JBR) and the Rust target `aarch64-linux-android` for the Android app,
+  with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set
 
 ## Development
 
@@ -38,6 +40,8 @@ The desktop app (`web/src-tauri`, Tauri 2) is the same client, bundled:
 ```sh
 task app:dev     # with live reload
 task app:build   # AppImage and deb in web/src-tauri/target/release/bundle
+task app:android # on the phone connected through adb
+task app:android:build  # the Android app's APK
 ```
 
 It is built for one server, named by `VITE_SERVER_URL` (`task app:dev` uses your local one, and

@@ -1,19 +1,21 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { PaperItem } from '#lib/api/generated/model/index.ts';
+	import ScoreBar from '#lib/components/ScoreBar.svelte';
 	import { authorsLabel, publishedLabel, tierColour, tierLabel } from '#lib/format.ts';
 	import { dragLabel, paperDrag } from '#lib/drag.ts';
 
 	let {
 		paper,
-		startOpen,
+		preview,
 		grabbable = false,
 		controls,
 		below,
 		children
 	}: {
 		paper: PaperItem;
-		startOpen: boolean;
+		// What a closed tile shows of the paper besides its title.
+		preview: boolean;
 		// Can be dragged, onto a group of the tree beside the list.
 		grabbable?: boolean;
 		controls?: Snippet;
@@ -21,9 +23,7 @@
 		children?: Snippet;
 	} = $props();
 
-	let open = $derived(startOpen);
-	let expanded = $state(false);
-	let longAbstract = $state(false);
+	let open = $state(false);
 	let inText = $state(false);
 
 	function startDrag(event: DragEvent) {
@@ -39,7 +39,7 @@
 
 	function clicked(event: MouseEvent) {
 		const element = event.target as Element;
-		if (element.closest('a, button, input, textarea, select, details, [data-actions]')) return;
+		if (element.closest('a, button, input, textarea, select, label, [data-popover]')) return;
 		if (getSelection()?.toString()) return;
 		open = !open;
 	}
@@ -80,27 +80,28 @@
 	onclick={clicked}
 	class="mb-2 cursor-pointer rounded-lg border border-slate-200 bg-white p-2.5 sm:px-3 dark:border-slate-800 dark:bg-slate-900"
 >
-	<div class="flex items-start justify-between gap-2">
-		<h3 class="min-w-0 pt-1 text-sm font-semibold">{@render title()}</h3>
-		<div class="flex shrink-0 items-center gap-1" data-actions>
-			{@render controls?.()}
-			<button
-				type="button"
-				aria-expanded={open}
-				aria-label={open ? 'Hide details' : 'Show details'}
-				title={open ? 'Hide details' : 'Show details'}
-				onclick={() => (open = !open)}
-				class="flex h-8 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+	<div class="flex flex-wrap items-start gap-x-2 sm:flex-nowrap">
+		<h3 class="min-w-0 flex-1 pt-1 text-sm font-semibold">{@render title()}</h3>
+		<button
+			type="button"
+			aria-expanded={open}
+			aria-label={open ? 'Hide details' : 'Show details'}
+			title={open ? 'Hide details' : 'Show details'}
+			onclick={() => (open = !open)}
+			class="flex h-8 w-6 shrink-0 items-center justify-center rounded text-slate-400 max-md:h-11 max-md:w-11 hover:bg-slate-100 hover:text-slate-600 sm:order-last dark:hover:bg-slate-800 dark:hover:text-slate-200"
+		>
+			<svg
+				viewBox="0 0 20 20"
+				class={['h-4 w-4 transition-transform', open && 'rotate-180']}
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg
 			>
-				<svg
-					viewBox="0 0 20 20"
-					class={['h-4 w-4 transition-transform', open && 'rotate-180']}
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg
-				>
-			</button>
+		</button>
+		<!-- On a phone the title needs the width, so the actions wait for the open tile. -->
+		<div class={['w-full sm:w-auto sm:shrink-0 max-sm:py-2.5', !open && 'max-sm:hidden']}>
+			{@render controls?.()}
 		</div>
 	</div>
 	<div
@@ -110,7 +111,7 @@
 		{#if paper.venue}<span class="max-w-[24rem] truncate">{paper.venue}</span>{/if}
 		{@render meta()}
 	</div>
-	<div data-actions>{@render below?.()}</div>
+	{@render below?.()}
 	{#if open}
 		<div class="mt-2.5">
 			{#if paper.comment}
@@ -118,37 +119,14 @@
 					{paper.comment}
 				</p>
 			{/if}
-			<p
-				data-text
-				{@attach (element) => {
-					longAbstract = element.scrollHeight > element.clientHeight;
-				}}
-				class={[
-					'cursor-text text-sm text-slate-700 dark:text-slate-300',
-					!expanded && 'line-clamp-3'
-				]}
-			>
+			<p data-text class="cursor-text text-sm text-slate-700 dark:text-slate-300">
 				{paper.abstract}
 			</p>
-			{#if longAbstract || expanded}
-				<button
-					type="button"
-					onclick={() => (expanded = !expanded)}
-					class="mt-1 text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
-					>{expanded ? 'Show less' : 'Show more'}</button
-				>
-			{/if}
-			{#if paper.sourcePdf}
-				<a
-					href={paper.sourcePdf}
-					target="_blank"
-					rel="noopener noreferrer"
-					draggable={!grabbable}
-					class="mt-2 block w-fit text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
-					>PDF at the source</a
-				>
-			{/if}
-			<div data-actions>{@render children?.()}</div>
+			<ScoreBar score={paper.score} detailed />
+			{@render children?.()}
 		</div>
+	{:else if preview}
+		<p class="mt-2.5 line-clamp-3 text-sm text-slate-700 dark:text-slate-300">{paper.abstract}</p>
+		<ScoreBar score={paper.score} detailed={false} />
 	{/if}
 </article>

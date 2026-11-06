@@ -12,6 +12,9 @@ export const groupItemDepthMax = 9223372036854776000;
 export const groupItemGroupIdMin = -9223372036854776000;
 export const groupItemGroupIdMax = 9223372036854776000;
 
+export const groupItemPapersMin = -9223372036854776000;
+export const groupItemPapersMax = 9223372036854776000;
+
 export const groupItemParentIdMin = -9223372036854776000;
 export const groupItemParentIdMax = 9223372036854776000;
 
@@ -20,6 +23,7 @@ export const GroupItem = zod.object({
   "depth": zod.int().min(groupItemDepthMin).max(groupItemDepthMax),
   "groupId": zod.int().min(groupItemGroupIdMin).max(groupItemGroupIdMax),
   "name": zod.string(),
+  "papers": zod.int().min(groupItemPapersMin).max(groupItemPapersMax),
   "parentId": zod.int().min(groupItemParentIdMin).max(groupItemParentIdMax).optional(),
   "path": zod.array(zod.string())
 })

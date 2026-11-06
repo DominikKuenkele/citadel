@@ -16,7 +16,7 @@ import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues (VenueRow (..))
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
-import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupPath, groupTree, holdsAnything, withStar, withStatus)
+import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupCounts, groupPath, groupTree, holdsAnything, withStar, withStatus)
 import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
 import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
@@ -43,7 +43,8 @@ import Control.Monad.Except (ExceptT (..))
 import Control.Monad.Reader (asks, liftIO)
 import Data.Functor ((<&>))
 import Data.Int (Int64)
-import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -73,15 +74,15 @@ server webDir subject username authorization =
               setHttpRoute "/api/me"
               User _ viewer <- signedIn
               pure Me {name = viewer},
-            papers = \search days from to topic minFit venue group sort direction page shelf -> do
+            papers = \search days from to topic minFit venue group sort direction page shelf starred -> do
               setHttpRoute "/api/papers"
               User user _ <- signedIn
-              (total, rows) <- listPapers user (libraryShelf <$> shelf) (listQuery search days from to topic minFit venue group sort direction page)
+              (total, rows) <- listPapers user (libraryShelf shelf starred) (listQuery search days from to topic minFit venue group sort direction page)
               pure Json.PaperPage {total, pageSize, papers = map (uncurry paperItem) rows},
-            listBibtex = \search days from to topic minFit venue group sort direction page shelf -> do
+            listBibtex = \search days from to topic minFit venue group sort direction page shelf starred -> do
               setHttpRoute "/api/bibtex"
               User user _ <- signedIn
-              entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (libraryShelf <$> shelf) (listQuery search days from to topic minFit venue group sort direction page)
+              entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (libraryShelf shelf starred) (listQuery search days from to topic minFit venue group sort direction page)
               pure (Text.intercalate "\n\n" entries <> "\n"),
             importBibtex = \request -> do
               setHttpRoute "/api/import"
@@ -280,7 +281,8 @@ server webDir subject username authorization =
   where
     groupItems user = do
       groups <- runDb (Library.listGroups user)
-      pure [Json.GroupItem {groupId = g.groupId, parentId = g.parentId, name = g.name, depth, path = groupPath groups g.groupId} | (depth, g) <- groupTree groups]
+      counts <- groupCounts groups <$> runDb (Library.groupMembers user)
+      pure [Json.GroupItem {groupId = g.groupId, parentId = g.parentId, name = g.name, depth, path = groupPath groups g.groupId, papers = Map.findWithDefault 0 g.groupId counts} | (depth, g) <- groupTree groups]
     groupsAfter user = \case
       Left reason -> pure Json.GroupsRefused {reason}
       Right () -> Json.GroupsChanged <$> groupItems user
@@ -426,9 +428,16 @@ listQuery search days from to topic minFit venue group sort direction page =
       page = max 1 (fromMaybe 1 page)
     }
 
-libraryShelf :: Json.LibraryShelf -> Shelf
-libraryShelf = \case
-  Json.WholeLibrary -> WholeLibrary
-  Json.ReadingList -> WithStatus ToRead
-  Json.ReadPapers -> WithStatus HaveRead
-  Json.StarredPapers -> StarredOnly
+-- Nothing lists all papers, not just the library's.
+libraryShelf :: Maybe Json.LibraryShelf -> Bool -> Maybe Shelf
+libraryShelf shelf starredOnly
+  | isNothing shelf && not starredOnly = Nothing
+  | otherwise =
+      Just
+        Shelf
+          { wanted = case shelf of
+              Just Json.ReadingList -> Just ToRead
+              Just Json.ReadPapers -> Just HaveRead
+              _ -> Nothing,
+            starredOnly
+          }

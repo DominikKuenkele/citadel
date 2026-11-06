@@ -1,0 +1,7 @@
+{
+	"$schema": "../gen/schemas/android-schema.json",
+	"identifier": "android",
+	"platforms": ["android"],
+	"windows": ["main"],
+	"permissions": ["deep-link:default"]
+}

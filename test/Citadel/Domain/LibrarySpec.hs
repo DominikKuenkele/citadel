@@ -1,11 +1,17 @@
 module Citadel.Domain.LibrarySpec (spec) where
 
-import Citadel.Domain.Library (Group (..), canMoveUnder, groupPath, groupTree, placeAt, withSubgroups)
+import Citadel.Domain.Library (Group (..), canMoveUnder, groupCounts, groupPath, groupTree, placeAt, withSubgroups)
+import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Test.Hspec
 
 spec :: Spec
 spec = do
+  describe "group counts" $
+    it "counts a group's subgroups too, and a paper in several of them once" $ do
+      let groups = [Group 1 Nothing "Thesis" 0, Group 2 (Just 1) "Related work" 0, Group 3 Nothing "Empty" 1]
+      Map.toList (groupCounts groups [(1, 10), (2, 10), (2, 11)]) `shouldBe` [(1, 2), (2, 2), (3, 0)]
+
   -- Thesis > Related work > Parsing, and Reading group beside Thesis.
   let groups =
         [ Group {groupId = 3, parentId = Just 2, name = "Parsing", position = 0},

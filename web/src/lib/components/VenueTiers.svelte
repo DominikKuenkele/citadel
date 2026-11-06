@@ -72,7 +72,7 @@
 		{#each table.mergeTargets as target (target)}<option value={target}></option>{/each}
 	</datalist>
 	<Notice message={table.notice} />
-	<div class="overflow-x-auto">
+	<div class="overflow-x-auto" data-no-swipe>
 		<table class="w-full text-sm">
 			<thead>
 				<tr class="text-left text-xs text-slate-500 dark:text-slate-400">

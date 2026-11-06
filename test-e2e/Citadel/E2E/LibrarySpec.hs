@@ -28,12 +28,17 @@ spec = around withCitadel $
 
       shelf c "reading-list" >>= (`shouldSatisfy` has "Paper to read")
       shelf c "reading-list" >>= (`shouldNotSatisfy` has "Paper to keep")
-      shelf c "starred" >>= (`shouldSatisfy` has "Paper to keep")
-      shelf c "starred" >>= (`shouldNotSatisfy` has "Paper to read")
+      shelf c "library&starred" >>= (`shouldSatisfy` has "Paper to keep")
+      shelf c "library&starred" >>= (`shouldNotSatisfy` has "Paper to read")
       everything <- shelf c "library"
       everything `shouldSatisfy` has "Paper to read"
       everything `shouldSatisfy` has "Paper to keep"
       everything `shouldNotSatisfy` has "Paper never marked"
+
+      -- Status and star combine.
+      _ <- send c "PUT" (paperUrl keeper "/status") "{\"status\":\"toRead\"}"
+      titles <$> shelf c "reading-list&starred" `shouldReturn` ["Paper to keep"]
+      _ <- send c "PUT" (paperUrl keeper "/status") "{}"
 
       (.status) <$> send c "PUT" (paperUrl toRead "/status") "{\"status\":\"Read\"}" `shouldReturn` 400
       shelf c "reading-list" >>= (`shouldSatisfy` has "Paper to read")
@@ -79,6 +84,8 @@ spec = around withCitadel $
       get c alice "/api/groups" >>= (`shouldSatisfy` has "\"path\":[\"Thesis\",\"Related work\"]")
 
       _ <- send c "PUT" (paperUrl paper ("/groups/" <> related)) ""
+      -- A group counts its subgroups' papers too.
+      get c alice "/api/groups" >>= (`shouldSatisfy` has "\"name\":\"Thesis\",\"depth\":0,\"path\":[\"Thesis\"],\"papers\":1")
       byThesis <- shelf c ("library&group=" <> thesis)
       byThesis `shouldSatisfy` has "Grouped paper"
       byThesis `shouldNotSatisfy` has "Ungrouped paper"
@@ -105,7 +112,7 @@ spec = around withCitadel $
       _ <- insertPaper c (fixture "Not in the library" day)
       forM_ [anthology, preprint] $ \paper -> send c "PUT" (paperUrl paper "/star") "{\"starred\":true}"
 
-      library <- get c alice "/api/bibtex?shelf=starred"
+      library <- get c alice "/api/bibtex?starred"
       library `shouldSatisfy` has "@inproceedings{singh-etal-2026-second,\n    month = oct\n}"
       library `shouldSatisfy` has "@misc{lovelace-2026-parsing,"
       library `shouldSatisfy` has "eprint = {2601.08892}"

@@ -15,7 +15,7 @@ export const getApiPapersParamsGroupMax = 9223372036854776000;
 export const getApiPapersParamsPageMin = -9223372036854776000;
 export const getApiPapersParamsPageMax = 9223372036854776000;
 
-
+export const getApiPapersParamsStarredDefault = false;
 export const GetApiPapersParams = zod.object({
   "q": zod.string().optional(),
   "days": zod.int().optional(),
@@ -28,7 +28,8 @@ export const GetApiPapersParams = zod.object({
   "sort": zod.enum(['total', 'topic', 'text', 'recency', 'citations', 'authors', 'venue']).optional(),
   "dir": zod.enum(['desc', 'asc']).optional(),
   "page": zod.int().min(getApiPapersParamsPageMin).max(getApiPapersParamsPageMax).optional(),
-  "shelf": zod.enum(['library', 'reading-list', 'read', 'starred']).optional()
+  "shelf": zod.enum(['library', 'reading-list', 'read']).optional(),
+  "starred": zod.boolean().default(getApiPapersParamsStarredDefault)
 })
 
 export type GetApiPapersParams = zod.input<typeof GetApiPapersParams>;

@@ -10,26 +10,34 @@
 	} from '#lib/api/generated/client.ts';
 	import type { LibraryEntry, ReadStatus } from '#lib/api/generated/model/index.ts';
 	import { ok } from '#lib/api/ok.ts';
+	import Popover from '#lib/components/Popover.svelte';
 	import { dismissible } from '#lib/dismissible.ts';
-	import { afterChange } from '#lib/entries.ts';
+	import { afterChange, optimistically } from '#lib/entries.ts';
 
-	let { paperId, entry = $bindable() }: { paperId: number; entry: LibraryEntry | undefined } =
-		$props();
+	let {
+		paperId,
+		sourcePdf,
+		entry = $bindable()
+	}: { paperId: number; sourcePdf: string | undefined; entry: LibraryEntry | undefined } = $props();
 
 	let menuOpen = $state(false);
 	let copied = $state(false);
 	const pdfUrl = $derived(getGetApiPapersPaperIdPdfUrl(paperId));
 
+	const show = (next: LibraryEntry | undefined) => (entry = next);
+
 	async function setStar() {
-		entry = ok(await putApiPapersPaperIdStar(paperId, { starred: !entry?.starred })).entry;
+		const starred = !entry?.starred;
+		await optimistically(entry, { starred }, show, async () => {
+			return ok(await putApiPapersPaperIdStar(paperId, { starred })).entry;
+		});
 	}
 
 	async function setStatus(status: ReadStatus) {
-		entry = ok(
-			await putApiPapersPaperIdStatus(paperId, {
-				status: entry?.status === status ? undefined : status
-			})
-		).entry;
+		const next = entry?.status === status ? undefined : status;
+		await optimistically(entry, { status: next }, show, async () => {
+			return ok(await putApiPapersPaperIdStatus(paperId, { status: next })).entry;
+		});
 	}
 
 	async function importPdf() {
@@ -59,7 +67,7 @@
 	const off =
 		'border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800';
 	const item =
-		'block w-full rounded px-2 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800';
+		'block w-full rounded px-2 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 max-md:py-3 max-md:text-sm';
 </script>
 
 {#snippet toggle(
@@ -76,7 +84,7 @@
 		title={label}
 		aria-label={label}
 		aria-pressed={on}
-		class={['h-8 w-8 rounded-md border leading-none', on ? onClass : off]}
+		class={['h-8 w-8 rounded-md border leading-none max-sm:h-10 max-sm:w-10', on ? onClass : off]}
 	>
 		<svg
 			viewBox="0 0 20 20"
@@ -91,7 +99,7 @@
 	</button>
 {/snippet}
 
-<span class="flex gap-1.5">
+<span class="flex gap-1.5 max-sm:gap-2.5">
 	<div class="relative" {@attach dismissible(() => (menuOpen = false))}>
 		<!-- With a PDF, a click opens it and the menu is a right-click (a long press) away. -->
 		<button
@@ -106,18 +114,29 @@
 			aria-label={entry?.hasPdf ? 'PDF' : 'Add a PDF'}
 			aria-expanded={menuOpen}
 			class={[
-				'flex h-8 items-center rounded-md border px-2 text-xs font-medium',
+				'flex h-8 items-center rounded-md border px-2 text-xs font-medium max-sm:h-10 max-sm:px-3',
 				entry?.hasPdf
 					? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300'
 					: off
 			]}>PDF</button
 		>
 		{#if menuOpen}
-			<div
-				class="absolute right-0 z-10 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg dark:border-slate-800 dark:bg-slate-900"
+			<Popover
+				title="PDF"
+				place="md:right-0 md:mt-1 md:w-56 md:p-1 md:text-xs"
+				onclose={() => (menuOpen = false)}
 			>
 				{#if entry?.hasPdf}<a href={pdfUrl} target="_blank" rel="noopener" class={item}>Open</a
 					>{/if}
+				{#if sourcePdf}
+					<a
+						href={sourcePdf}
+						target="_blank"
+						rel="noopener noreferrer"
+						onclick={() => (menuOpen = false)}
+						class={item}>Open at the source</a
+					>
+				{/if}
 				<button type="button" onclick={importPdf} class={item}
 					>{entry?.hasPdf
 						? 'Import again from the source'
@@ -137,7 +156,7 @@
 						>Remove</button
 					>
 				{/if}
-			</div>
+			</Popover>
 		{/if}
 	</div>
 	{@render toggle(
@@ -171,7 +190,7 @@
 			title="Copy the BibTeX entry"
 			aria-label="Copy the BibTeX entry"
 			class={[
-				'h-8 w-8 rounded-md border font-mono text-xs leading-none',
+				'h-8 w-8 rounded-md border font-mono text-xs leading-none max-sm:h-10 max-sm:w-10',
 				copied ? 'border-emerald-300 text-emerald-600' : off
 			]}>{'{}'}</button
 		>

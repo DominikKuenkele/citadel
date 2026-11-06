@@ -2,7 +2,7 @@
 	import type { Score } from '#lib/api/generated/model/index.ts';
 	import { factorColour, factorLabel, percent, rawLabel } from '#lib/format.ts';
 
-	let { score }: { score: Score } = $props();
+	let { score, detailed }: { score: Score; detailed: boolean } = $props();
 
 	const totalWeight = $derived(score.components.reduce((sum, c) => sum + c.weight, 0));
 	const share = (weight: number) => (totalWeight <= 0 ? 0 : weight / totalWeight);
@@ -26,22 +26,19 @@
 	</div>
 {/snippet}
 
-<details class="group mt-2">
-	<summary
-		class="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden"
-	>
-		<div class="flex h-2.5 flex-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-800">
-			{#each score.components as c (c.factor)}
-				<div
-					style:width={percent(share(c.weight) * c.value)}
-					style:background={factorColour[c.factor]}
-					title="{factorLabel[c.factor]}: {percent(c.value)}"
-				></div>
-			{/each}
-		</div>
-		<span class="min-w-9 text-right text-xs font-bold {totalColour}">{percent(score.total)}</span>
-		<span class="text-[10px] text-slate-400 transition-transform group-open:rotate-180">▼</span>
-	</summary>
+<div class="mt-2 flex items-center gap-2">
+	<div class="flex h-2.5 flex-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-800">
+		{#each score.components as c (c.factor)}
+			<div
+				style:width={percent(share(c.weight) * c.value)}
+				style:background={factorColour[c.factor]}
+				title="{factorLabel[c.factor]}: {percent(c.value)}"
+			></div>
+		{/each}
+	</div>
+	<span class="min-w-9 text-right text-xs font-bold {totalColour}">{percent(score.total)}</span>
+</div>
+{#if detailed}
 	<div class="mt-2 space-y-1.5 text-xs">
 		{#each score.components as c (c.factor)}
 			{@render row(
@@ -55,4 +52,4 @@
 			{@render row('Text match', score.textMatch, '#16a34a', 'sort only, not in total')}
 		{/if}
 	</div>
-</details>
+{/if}

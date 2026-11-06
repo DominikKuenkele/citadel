@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ProgressBar from '#lib/components/ProgressBar.svelte';
 	import Section from '#lib/components/Section.svelte';
 	import { countLabel, dateTimeLabel, publishedLabel } from '#lib/format.ts';
@@ -45,16 +44,13 @@
 {#snippet row(label: string, value: string)}
 	<tr>
 		<td class="py-1.5 pr-3 align-top font-medium">{label}</td>
-		<td class="py-1.5 text-slate-500 dark:text-slate-400">{value}</td>
+		<td class="py-1.5 [overflow-wrap:anywhere] text-slate-500 dark:text-slate-400">{value}</td>
 	</tr>
 {/snippet}
 
-<PageHeader
-	title="Status"
-	description="What the background work last did, and how far the papers are embedded and enriched."
-/>
+<svelte:head><title>Status · Citadel</title></svelte:head>
 
-<div class="mt-4 space-y-4">
+<div class="space-y-4">
 	<Section
 		label="Background work"
 		hint="Each kind of work runs on its own, so one that fails doesn't hold up the others."

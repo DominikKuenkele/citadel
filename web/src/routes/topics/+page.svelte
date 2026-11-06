@@ -8,7 +8,6 @@
 	import type { TopicsState } from '#lib/api/generated/model/index.ts';
 	import { ok } from '#lib/api/ok.ts';
 	import Notice from '#lib/components/Notice.svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Section from '#lib/components/Section.svelte';
 	import { buttonClass, inputClass, primaryButtonClass } from '#lib/ui.ts';
 	import type { PageProps } from './$types';
@@ -46,12 +45,9 @@
 	}
 </script>
 
-<PageHeader
-	title="Topics"
-	description="Each topic is defined by seed papers: papers similar to its positive seeds rank higher, papers closer to a negative seed lower."
-/>
+<svelte:head><title>Topics · Citadel</title></svelte:head>
 
-<div class="mt-4 space-y-4">
+<div class="space-y-4">
 	<Notice message={notice} />
 	<Section>
 		<form onsubmit={addTopic} class="flex flex-col gap-2 sm:flex-row">

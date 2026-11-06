@@ -141,6 +141,7 @@ type PaperQuery api =
     :> QueryParam "dir" Direction
     :> QueryParam "page" Int
     :> QueryParam "shelf" LibraryShelf
+    :> QueryFlag "starred"
     :> api
 
 newtype Me = Me {name :: Text}
@@ -376,7 +377,9 @@ data GroupItem = GroupItem
     parentId :: Maybe Int64,
     name :: Text,
     depth :: Int,
-    path :: [Text]
+    path :: [Text],
+    -- With those of its subgroups, as the group shows them.
+    papers :: Int
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
@@ -440,7 +443,7 @@ instance MimeUnrender OctetStream PdfFile where
   mimeUnrender p = fmap PdfFile . mimeUnrender p
 
 -- Without one, a list shows all papers rather than the library's.
-data LibraryShelf = WholeLibrary | ReadingList | ReadPapers | StarredPapers
+data LibraryShelf = WholeLibrary | ReadingList | ReadPapers
   deriving stock (Eq, Show, Enum, Bounded)
 
 data ImportRequest = ImportRequest
@@ -671,7 +674,7 @@ instance ToJSON GroupPlace where
   toEncoding = genericToEncoding recordOptions
 
 shelfNames :: [(LibraryShelf, Text)]
-shelfNames = [(WholeLibrary, "library"), (ReadingList, "reading-list"), (ReadPapers, "read"), (StarredPapers, "starred")]
+shelfNames = [(WholeLibrary, "library"), (ReadingList, "reading-list"), (ReadPapers, "read")]
 
 instance FromHttpApiData LibraryShelf where
   parseQueryParam t = maybe (Left ("unknown shelf " <> t)) Right (lookup t [(n, s) | (s, n) <- shelfNames])
