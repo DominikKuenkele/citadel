@@ -47,7 +47,6 @@
 			<PaperListItem
 				{paper}
 				compact={data.filters.view === 'compact'}
-				inLibrary={false}
 				topicId={data.filters.topic}
 				topics={data.topics}
 				groups={data.groups}

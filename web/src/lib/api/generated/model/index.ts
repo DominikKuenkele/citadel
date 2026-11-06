@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1
  */
 
+export * from './appToken.zod.ts';
 export * from './datePrecision.zod.ts';
 export * from './day.zod.ts';
 export * from './entryOutcome.zod.ts';
@@ -21,11 +22,13 @@ export * from './groupsOutcome.zod.ts';
 export * from './importOutcome.zod.ts';
 export * from './importRequest.zod.ts';
 export * from './libraryEntry.zod.ts';
+export * from './loginExchange.zod.ts';
+export * from './loginOutcome.zod.ts';
+export * from './loginRequest.zod.ts';
 export * from './me.zod.ts';
 export * from './newGroup.zod.ts';
 export * from './newSeed.zod.ts';
 export * from './newTopic.zod.ts';
-export * from './noteChange.zod.ts';
 export * from './paperItem.zod.ts';
 export * from './paperPage.zod.ts';
 export * from './polarity.zod.ts';
@@ -50,6 +53,7 @@ export * from './tier.zod.ts';
 export * from './tierChange.zod.ts';
 export * from './tierItem.zod.ts';
 export * from './tierTable.zod.ts';
+export * from './tokenOutcome.zod.ts';
 export * from './topicItem.zod.ts';
 export * from './topicsState.zod.ts';
 export * from './uTCTime.zod.ts';

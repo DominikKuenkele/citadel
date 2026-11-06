@@ -22,10 +22,17 @@ tasks:
       - docker compose up -d --wait db otel embedder
       - docker compose run --rm migrate
 
+  auth:up:
+    desc: >
+      Start Authentik (http://localhost:9001, akadmin/akadmin) and the proxy in front of `task up`,
+      so http://localhost:8081 signs in like production
+    cmds:
+      - docker compose --profile auth up -d --wait authentik-server authentik-worker proxy
+
   deps:down:
     desc: Stop the dev containers, keeping their data
     cmds:
-      - docker compose stop
+      - docker compose --profile auth stop
 
   backfill:
     desc: >
@@ -105,6 +112,25 @@ tasks:
     dir: web
     cmds:
       - npm run build
+
+  app:dev:
+    desc: Run the desktop app with live reload, built for the server of `task up`
+    dir: web
+    env:
+      VITE_SERVER_URL: http://localhost:8080
+    cmds:
+      - npx tauri dev
+
+  app:build:
+    desc: >
+      Build the desktop app into web/src-tauri/target/release/bundle, for the server named by
+      VITE_SERVER_URL, e.g. in .env
+    dir: web
+    preconditions:
+      - sh: test -n "$VITE_SERVER_URL"
+        msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
+    cmds:
+      - npx tauri build
 
   web:check:
     desc: Type-check the client and check its formatting

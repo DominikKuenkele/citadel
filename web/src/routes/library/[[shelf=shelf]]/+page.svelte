@@ -27,8 +27,8 @@
 	const navigate = (filters: Filters, replace = false) =>
 		goto(href(filters), { reset: false, replace });
 
-	const groupView = $derived(data.filters.tree === 'on');
-	const compact = $derived(data.filters.view === 'compact');
+	const groupView = $derived(data.filters.tree !== 'off');
+	const compact = $derived(data.filters.view !== 'cards');
 	const activeGroup = $derived(data.groups.find((g) => g.groupId === data.filters.group));
 	const pages = $derived(Math.max(1, Math.ceil(data.papers.total / data.papers.pageSize)));
 	const empty = $derived(
@@ -135,15 +135,6 @@
 			<button type="button" class={button} onclick={copyBibtex}>
 				{copied ? 'Copied' : 'Copy BibTeX'}
 			</button>
-			<a
-				href={href(
-					groupView
-						? { ...data.filters, tree: undefined, page: undefined }
-						: { ...data.filters, tree: 'on', view: 'compact', page: undefined }
-				)}
-				aria-current={groupView ? 'true' : undefined}
-				class={[button, groupView && 'border-blue-500 text-blue-600 dark:text-blue-400']}>Groups</a
-			>
 		</div>
 	</div>
 	{#if notice}
@@ -157,6 +148,7 @@
 	<FilterBar
 		filters={data.filters}
 		withPeriod={false}
+		defaultView="compact"
 		onchange={(next, options) => navigate(next, options?.replace)}
 	/>
 	{#if !groupView && activeGroup}
@@ -173,6 +165,7 @@
 					groups={data.groups}
 					active={data.filters.group}
 					href={(group) => href({ ...data.filters, group, page: undefined })}
+					hideHref={href({ ...data.filters, tree: 'off', page: undefined })}
 					onchange={(groups) => {
 						const gone = !groups.some((g) => g.groupId === data.filters.group);
 						if (data.filters.group !== undefined && gone)
@@ -183,16 +176,25 @@
 			</aside>
 		{/if}
 		<div class="min-w-0">
-			<p class="mb-3 text-xs text-slate-500 dark:text-slate-400">
-				{data.papers.total}
-				{data.papers.total === 1 ? 'paper' : 'papers'}{#if data.filters.group !== undefined}
-					· paste BibTeX to import it into this group{/if}
-			</p>
+			<div class="mb-3 flex items-center gap-3">
+				{#if !groupView}
+					<a
+						href={href({ ...data.filters, tree: undefined, view: undefined, page: undefined })}
+						class="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+						><span aria-hidden="true">»</span> Groups</a
+					>
+				{/if}
+				<p class="text-xs text-slate-500 dark:text-slate-400">
+					{data.papers.total}
+					{data.papers.total === 1 ? 'paper' : 'papers'}{#if data.filters.group !== undefined}
+						· paste BibTeX to import it into this group{/if}
+				</p>
+			</div>
 			{#each data.papers.papers as paper (paper.paperId)}
 				<PaperListItem
 					{paper}
 					{compact}
-					inLibrary={true}
+					grabbable={groupView}
 					topicId={data.filters.topic}
 					topics={data.topics}
 					groups={data.groups}

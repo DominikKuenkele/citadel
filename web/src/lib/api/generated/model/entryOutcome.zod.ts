@@ -14,7 +14,6 @@ export const EntryOutcome = zod.union([zod.object({
   "entry": zod.object({
   "groups": zod.array(zod.int().min(entryOutcomeOneEntryGroupsItemMin).max(entryOutcomeOneEntryGroupsItemMax)),
   "hasPdf": zod.boolean(),
-  "note": zod.string().optional(),
   "starred": zod.boolean(),
   "status": zod.enum(['toRead', 'haveRead']).optional()
 }),

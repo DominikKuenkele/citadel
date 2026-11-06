@@ -80,7 +80,7 @@ spec = do
           (everything {searching = True}, paper 5 Nothing),
           (everything {inVenue = Just "EMNLP"}, (paper 7 Nothing) {venueKey = Just "emnlp"}),
           (everything {inVenue = Just "emnlp"}, (paper 8 Nothing) {venueKey = Just "acl"}),
-          (everything {shelf = Just WholeLibrary}, (paper 9 Nothing) {entry = Just noEntry {note = Just "Compare with §3"}}),
+          (everything {shelf = Just WholeLibrary}, (paper 9 Nothing) {entry = Just noEntry {hasPdf = True}}),
           (everything {shelf = Just WholeLibrary}, paper 10 Nothing)
         ]
         `shouldBe` [False, False, True, False, True, False, True, False, True, False]

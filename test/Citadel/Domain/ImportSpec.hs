@@ -62,8 +62,8 @@ spec = do
     it "reads the paper and JabRef's marks" $ do
       case imported "@article{lovelace2020,\n  title = {On {BERT}},\n  author = {Lovelace, Ada and Hopper, Grace},\n  year = {2020}, month = mar,\n  readstatus = {skimmed}, groups = {Thesis, Reading group},\n  comment = {Compare with section 3}\n}" of
         [p] -> do
-          (p.key, p.title, p.authors, p.status, p.groups, p.note)
-            `shouldBe` ("lovelace2020", "On BERT", ["Ada Lovelace", "Grace Hopper"], Just HaveRead, ["Thesis", "Reading group"], Just "Compare with section 3")
+          (p.key, p.title, p.authors, p.status, p.groups)
+            `shouldBe` ("lovelace2020", "On BERT", ["Ada Lovelace", "Grace Hopper"], Just HaveRead, ["Thesis", "Reading group"])
           Text.take 4 (Text.pack (show p.publishedOn)) `shouldBe` "2020"
         other -> expectationFailure (show other)
 

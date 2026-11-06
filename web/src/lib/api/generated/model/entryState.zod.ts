@@ -14,7 +14,6 @@ export const EntryState = zod.object({
   "entry": zod.object({
   "groups": zod.array(zod.int().min(entryStateEntryGroupsItemMin).max(entryStateEntryGroupsItemMax)),
   "hasPdf": zod.boolean(),
-  "note": zod.string().optional(),
   "starred": zod.boolean(),
   "status": zod.enum(['toRead', 'haveRead']).optional()
 }).optional()

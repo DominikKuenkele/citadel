@@ -44,5 +44,65 @@ services:
       - "3000:3000"
       - "4318:4318"
 
+  # `task auth:up`: production's sign-in, on http://localhost:8081.
+  authentik-db:
+    profiles: ["auth"]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: authentik
+    volumes:
+      - authentik-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d authentik -U authentik"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  authentik-server:
+    profiles: ["auth"]
+    image: ghcr.io/goauthentik/server:2026.8.5
+    command: server
+    environment: &authentik-environment
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: authentik
+      AUTHENTIK_SECRET_KEY: dev-secret-key-do-not-use-in-production
+      AUTHENTIK_BOOTSTRAP_PASSWORD: akadmin
+      AUTHENTIK_BOOTSTRAP_EMAIL: admin@citadel.local
+    ports:
+      - "9001:9000"
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+    volumes:
+      - ./authentik/blueprints:/blueprints/custom
+
+  authentik-worker:
+    profiles: ["auth"]
+    image: ghcr.io/goauthentik/server:2026.8.5
+    command: worker
+    environment: *authentik-environment
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+    volumes:
+      - ./authentik/blueprints:/blueprints/custom
+
+  # Host network: Citadel runs on the host.
+  proxy:
+    profiles: ["auth"]
+    image: traefik:v3.7.17
+    network_mode: host
+    command:
+      - --entrypoints.web.address=:8081
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --providers.file.watch=true
+    volumes:
+      - ./proxy/routes.yaml:/etc/traefik/routes.yaml:ro
+
 volumes:
   pgdata:
+  authentik-data:

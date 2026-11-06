@@ -6,7 +6,8 @@ import GHC.Generics (Generic)
 import Servant.API
 
 -- The auth proxy (Authentik forward auth) signs users in and passes who they are along.
-type Api = Header "X-authentik-uid" Text :> Header "X-authentik-username" Text :> NamedRoutes Routes
+-- The apps can't use it and send a token instead.
+type Api = Header "X-authentik-uid" Text :> Header "X-authentik-username" Text :> Header "Authorization" Text :> NamedRoutes Routes
 
 data Routes mode = Routes
   { api :: mode :- JsonApi,

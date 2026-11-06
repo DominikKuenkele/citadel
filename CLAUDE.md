@@ -26,6 +26,7 @@ Citadel.Domain.*    pure types and rules, no IO
 Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO
 services/embedder   SPECTER2 sidecar (Python): title and abstract in, vector out
 web/                the client: SvelteKit single-page app, TypeScript strict, Tailwind
+web/src-tauri       the desktop and Android apps: Tauri 2 around that same client
 ```
 
 Dependencies only point downwards; `Domain` imports nothing from the project.

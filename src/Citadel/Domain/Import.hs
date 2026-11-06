@@ -38,8 +38,7 @@ data ImportedPaper = ImportedPaper
     -- name and its comment.
     status :: Maybe ReadStatus,
     starred :: Bool,
-    groups :: [Text],
-    note :: Maybe Text
+    groups :: [Text]
   }
   deriving stock (Eq, Show)
 
@@ -68,8 +67,7 @@ importedPaper e = do
         doi,
         status = get "readstatus" >>= \s -> if Text.toLower s `elem` ["read", "skimmed"] then Just HaveRead else Nothing,
         starred = maybe False ((`elem` ["rank4", "rank5"]) . Text.toLower) (get "ranking"),
-        groups = maybe [] (filter (not . Text.null) . map Text.strip . Text.splitOn ",") (get "groups"),
-        note = get "comment"
+        groups = maybe [] (filter (not . Text.null) . map Text.strip . Text.splitOn ",") (get "groups")
       }
   where
     get name = fieldValue name e

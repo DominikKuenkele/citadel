@@ -1,5 +1,21 @@
 components:
   schemas:
+    AppToken:
+      properties:
+        createdAt:
+          $ref: '#/components/schemas/UTCTime'
+        name:
+          type: string
+        tokenId:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - tokenId
+      - name
+      - createdAt
+      type: object
     DatePrecision:
       enum:
       - day
@@ -201,8 +217,6 @@ components:
           type: array
         hasPdf:
           type: boolean
-        note:
-          type: string
         starred:
           type: boolean
         status:
@@ -211,6 +225,55 @@ components:
       - starred
       - groups
       - hasPdf
+      type: object
+    LoginExchange:
+      properties:
+        code:
+          type: string
+        verifier:
+          type: string
+      required:
+      - code
+      - verifier
+      type: object
+    LoginOutcome:
+      oneOf:
+      - properties:
+          outcome:
+            enum:
+            - granted
+            type: string
+          redirect:
+            type: string
+        required:
+        - redirect
+        - outcome
+        title: LoginGranted
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - refused
+            type: string
+          reason:
+            type: string
+        required:
+        - reason
+        - outcome
+        title: LoginRefused
+        type: object
+    LoginRequest:
+      properties:
+        challenge:
+          type: string
+        device:
+          type: string
+        returnTo:
+          type: string
+      required:
+      - device
+      - challenge
+      - returnTo
       type: object
     Me:
       properties:
@@ -244,13 +307,6 @@ components:
           type: string
       required:
       - name
-      type: object
-    NoteChange:
-      properties:
-        note:
-          type: string
-      required:
-      - note
       type: object
     PaperItem:
       properties:
@@ -662,6 +718,32 @@ components:
       - tiers
       - mergeTargets
       type: object
+    TokenOutcome:
+      oneOf:
+      - properties:
+          outcome:
+            enum:
+            - issued
+            type: string
+          token:
+            type: string
+        required:
+        - token
+        - outcome
+        title: TokenIssued
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - refused
+            type: string
+          reason:
+            type: string
+        required:
+        - reason
+        - outcome
+        title: TokenRefused
+        type: object
     TopicItem:
       properties:
         name:
@@ -1011,6 +1093,38 @@ paths:
           description: ''
         '400':
           description: Invalid `body`
+  /api/logins:
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/LoginOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
+  /api/logins/token:
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/LoginExchange'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TokenOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
   /api/me:
     get:
       responses:
@@ -1195,33 +1309,6 @@ paths:
           description: ''
         '404':
           description: '`paperId` or `groupId` not found'
-  /api/papers/{paperId}/note:
-    put:
-      parameters:
-      - in: path
-        name: paperId
-        required: true
-        schema:
-          format: int64
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          type: integer
-      requestBody:
-        content:
-          application/json;charset=utf-8:
-            schema:
-              $ref: '#/components/schemas/NoteChange'
-      responses:
-        '200':
-          content:
-            application/json;charset=utf-8:
-              schema:
-                $ref: '#/components/schemas/EntryState'
-          description: ''
-        '400':
-          description: Invalid `body`
-        '404':
-          description: '`paperId` not found'
   /api/papers/{paperId}/pdf:
     delete:
       parameters:
@@ -1542,6 +1629,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/StatusReport'
           description: ''
+  /api/tokens:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AppToken'
+                type: array
+          description: ''
+  /api/tokens/{tokenId}:
+    delete:
+      parameters:
+      - in: path
+        name: tokenId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AppToken'
+                type: array
+          description: ''
+        '404':
+          description: '`tokenId` not found'
   /api/topics:
     get:
       responses:

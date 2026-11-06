@@ -8,6 +8,7 @@ module Citadel.E2E.Harness
     get,
     putBytes,
     sendJson,
+    withToken,
     fields,
     newTopic,
     addSeed,
@@ -115,6 +116,10 @@ sendJson c user verb path content = sendBody c user verb path [("Content-Type", 
 
 header :: Text -> Response -> Maybe Text
 header name response = lookup (Text.toLower name) [(Text.toLower k, v) | (k, v) <- response.headers]
+
+-- A GET as an app sends it; `user` is a proxy identity it may try to pass off.
+withToken :: Citadel -> Maybe Text -> Text -> Text -> IO Response
+withToken c user token path = sendBody c user "GET" path [("Authorization", encodeUtf8 ("Bearer " <> token))] (RequestBodyBS "")
 
 -- A JSON object of text fields.
 fields :: [(Aeson.Key, Text)] -> LBS.ByteString

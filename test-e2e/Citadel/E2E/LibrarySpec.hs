@@ -43,15 +43,12 @@ spec = around withCitadel $
       shelf c "reading-list" >>= (`shouldNotSatisfy` has "Paper to read")
       shelf c "read" >>= (`shouldSatisfy` has "Paper to read")
 
-    it "keeps a note on a paper, and drops a paper from the library once nothing is left on it" $ \c -> do
-      paper <- insertPaper c (fixture "Annotated paper" day)
-      _ <- send c "PUT" (paperUrl paper "/note") "{\"note\":\"Compare with section 3\"}"
-      shelf c "library" >>= (`shouldSatisfy` has "Compare with section 3")
+    it "drops a paper from the library once nothing is left on it" $ \c -> do
+      paper <- insertPaper c (fixture "Marked paper" day)
       _ <- send c "PUT" (paperUrl paper "/status") "{\"status\":\"toRead\"}"
-      _ <- send c "PUT" (paperUrl paper "/note") "{\"note\":\"  \"}"
-      shelf c "library" >>= (`shouldSatisfy` has "Annotated paper")
+      shelf c "library" >>= (`shouldSatisfy` has "Marked paper")
       ((.body) <$> send c "PUT" (paperUrl paper "/status") "{}") `shouldReturn` "{}"
-      shelf c "library" >>= (`shouldNotSatisfy` has "Annotated paper")
+      shelf c "library" >>= (`shouldNotSatisfy` has "Marked paper")
       queryText c "select count(*)::text from library_entries" `shouldReturn` "0"
 
     it "merges a user's entries when several copies of a paper merge into one" $ \c -> do
@@ -61,14 +58,14 @@ spec = around withCitadel $
         "insert into papers (arxiv_id, s2_corpus_id, oa_work_id, title, abstract, authors, published_on) values ('2601.00001', 77, 'W1', 'Kept', 'x', '{}', '2026-01-01');\
         \ insert into papers (acl_id, s2_corpus_id, title, abstract, authors, published_on) values ('2026.acl-long.1', 77, 'Copy one', 'x', '{}', '2026-01-01');\
         \ insert into papers (acl_id, oa_work_id, title, abstract, authors, published_on) values ('2026.acl-long.2', 'W1', 'Copy two', 'x', '{}', '2026-01-01');\
-        \ insert into library_entries (user_id, paper_id, status, starred, note)\
-        \ select 1, id, case title when 'Kept' then 'to-read' when 'Copy one' then 'read' end, title = 'Copy two', 'Same note' from papers"
+        \ insert into library_entries (user_id, paper_id, status, starred)\
+        \ select 1, id, case title when 'Kept' then 'to-read' when 'Copy one' then 'read' end, title = 'Copy two' from papers"
       exec c "insert into library_groups (user_id, name) values (1, 'Group'); insert into entry_groups select 1, id, 1 from papers where title = 'Copy two'"
       -- The kept version's PDF was removed; the copy's live one wins.
       exec c "insert into paper_files (user_id, paper_id, kind, sha256, size, source, deleted) select 1, id, 'pdf', case title when 'Kept' then 'removed' else 'live' end, 1, 'upload', title = 'Kept' from papers where title in ('Kept', 'Copy two')"
       _ <- runApp' c mergeDuplicates
-      queryText c "select count(*) || ' ' || string_agg(e.status || ' ' || e.starred || ' ' || e.note, ',') from library_entries e join papers p on p.id = e.paper_id where p.arxiv_id = '2601.00001'"
-        `shouldReturn` "1 read true Same note"
+      queryText c "select count(*) || ' ' || string_agg(e.status || ' ' || e.starred, ',') from library_entries e join papers p on p.id = e.paper_id where p.arxiv_id = '2601.00001'"
+        `shouldReturn` "1 read true"
       queryText c "select p.title from entry_groups g join papers p on p.id = g.paper_id" `shouldReturn` "Kept"
       queryText c "select p.title || ' ' || f.sha256 || ' ' || f.deleted from paper_files f join papers p on p.id = f.paper_id" `shouldReturn` "Kept live false"
 

@@ -13,7 +13,6 @@ export const libraryEntryGroupsItemMax = 9223372036854776000;
 export const LibraryEntry = zod.object({
   "groups": zod.array(zod.int().min(libraryEntryGroupsItemMin).max(libraryEntryGroupsItemMax)),
   "hasPdf": zod.boolean(),
-  "note": zod.string().optional(),
   "starred": zod.boolean(),
   "status": zod.enum(['toRead', 'haveRead']).optional()
 })

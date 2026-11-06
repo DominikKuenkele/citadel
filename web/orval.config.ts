@@ -9,6 +9,7 @@ export default defineConfig({
 			schemas: { path: './src/lib/api/generated/model', type: 'zod' },
 			client: 'fetch',
 			mode: 'single',
+			clean: true,
 			override: { fetch: { runtimeValidation: true } }
 		}
 	}

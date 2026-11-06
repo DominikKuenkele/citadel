@@ -9,11 +9,13 @@ import {
 } from 'zod';
 
 import {
+  AppToken,
   EntryOutcome,
   EntryState,
   GroupItem,
   GroupsOutcome,
   ImportOutcome,
+  LoginOutcome,
   Me,
   PaperPage,
   RankingWeights,
@@ -21,12 +23,14 @@ import {
   SeedState,
   StatusReport,
   TierTable,
+  TokenOutcome,
   TopicItem,
   TopicsState,
   VenueSuggestion,
   VenuesState
 } from './model';
 import type {
+  AppTokenOutput,
   EntryOutcomeOutput,
   EntryStateOutput,
   GetApiBibtexParams,
@@ -39,11 +43,13 @@ import type {
   GroupsOutcomeOutput,
   ImportOutcomeOutput,
   ImportRequest,
+  LoginExchange,
+  LoginOutcomeOutput,
+  LoginRequest,
   MeOutput,
   NewGroup,
   NewSeed,
   NewTopic,
-  NoteChange,
   PaperPageOutput,
   PostApiSettingsTiersMergeParams,
   PostApiSettingsTiersUnmergeParams,
@@ -57,6 +63,7 @@ import type {
   StatusReportOutput,
   TierChange,
   TierTableOutput,
+  TokenOutcomeOutput,
   TopicItemOutput,
   TopicsStateOutput,
   VenueMerge,
@@ -469,6 +476,130 @@ const res = await fetch(getPostApiImportUrl(),
 
 
 
+export type postApiLoginsResponse200 = {
+  data: LoginOutcomeOutput
+  status: 200
+}
+
+export type postApiLoginsResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiLoginsResponseSuccess = (postApiLoginsResponse200) & {
+  headers: Headers;
+};
+export type postApiLoginsResponseError = (postApiLoginsResponse400) & {
+  headers: Headers;
+};
+
+export type postApiLoginsResponse = (postApiLoginsResponseSuccess | postApiLoginsResponseError)
+
+export const getPostApiLoginsUrl = () => {
+
+
+
+
+  return `/api/logins`
+}
+
+export const postApiLogins = async (loginRequest?: LoginRequest, options?: RequestInit): Promise<postApiLoginsResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiLoginsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(loginRequest)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? LoginOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiLoginsResponse
+}
+
+
+
+export type postApiLoginsTokenResponse200 = {
+  data: TokenOutcomeOutput
+  status: 200
+}
+
+export type postApiLoginsTokenResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiLoginsTokenResponseSuccess = (postApiLoginsTokenResponse200) & {
+  headers: Headers;
+};
+export type postApiLoginsTokenResponseError = (postApiLoginsTokenResponse400) & {
+  headers: Headers;
+};
+
+export type postApiLoginsTokenResponse = (postApiLoginsTokenResponseSuccess | postApiLoginsTokenResponseError)
+
+export const getPostApiLoginsTokenUrl = () => {
+
+
+
+
+  return `/api/logins/token`
+}
+
+export const postApiLoginsToken = async (loginExchange?: LoginExchange, options?: RequestInit): Promise<postApiLoginsTokenResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiLoginsTokenUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(loginExchange)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TokenOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiLoginsTokenResponse
+}
+
+
+
 export type getApiMeResponse200 = {
   data: MeOutput
   status: 200
@@ -708,74 +839,6 @@ export const putApiPapersPaperIdGroupsGroupId = async (paperId: number,
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdGroupsGroupIdResponse
-}
-
-
-
-export type putApiPapersPaperIdNoteResponse200 = {
-  data: EntryStateOutput
-  status: 200
-}
-
-export type putApiPapersPaperIdNoteResponse400 = {
-  data: void
-  status: 400
-}
-
-export type putApiPapersPaperIdNoteResponse404 = {
-  data: void
-  status: 404
-}
-
-export type putApiPapersPaperIdNoteResponseSuccess = (putApiPapersPaperIdNoteResponse200) & {
-  headers: Headers;
-};
-export type putApiPapersPaperIdNoteResponseError = (putApiPapersPaperIdNoteResponse400 | putApiPapersPaperIdNoteResponse404) & {
-  headers: Headers;
-};
-
-export type putApiPapersPaperIdNoteResponse = (putApiPapersPaperIdNoteResponseSuccess | putApiPapersPaperIdNoteResponseError)
-
-export const getPutApiPapersPaperIdNoteUrl = (paperId: number,) => {
-
-
-
-
-  return `/api/papers/${paperId}/note`
-}
-
-export const putApiPapersPaperIdNote = async (paperId: number,
-    noteChange?: NoteChange, options?: RequestInit): Promise<putApiPapersPaperIdNoteResponse> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiPapersPaperIdNoteUrl(paperId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
-    body: JSON.stringify(noteChange)
-  }
-)
-
-  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
-  return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdNoteResponse
 }
 
 
@@ -1758,6 +1821,95 @@ export const getApiStatus = async ( options?: RequestInit): Promise<getApiStatus
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? StatusReport.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiStatusResponse
+}
+
+
+
+export type getApiTokensResponse200 = {
+  data: AppTokenOutput[]
+  status: 200
+}
+
+export type getApiTokensResponseSuccess = (getApiTokensResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getApiTokensResponse = (getApiTokensResponseSuccess)
+
+export const getGetApiTokensUrl = () => {
+
+
+
+
+  return `/api/tokens`
+}
+
+export const getApiTokens = async ( options?: RequestInit): Promise<getApiTokensResponse> => {
+
+  const res = await fetch(getGetApiTokensUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(AppToken).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiTokensResponse
+}
+
+
+
+export type deleteApiTokensTokenIdResponse200 = {
+  data: AppTokenOutput[]
+  status: 200
+}
+
+export type deleteApiTokensTokenIdResponse404 = {
+  data: void
+  status: 404
+}
+
+export type deleteApiTokensTokenIdResponseSuccess = (deleteApiTokensTokenIdResponse200) & {
+  headers: Headers;
+};
+export type deleteApiTokensTokenIdResponseError = (deleteApiTokensTokenIdResponse404) & {
+  headers: Headers;
+};
+
+export type deleteApiTokensTokenIdResponse = (deleteApiTokensTokenIdResponseSuccess | deleteApiTokensTokenIdResponseError)
+
+export const getDeleteApiTokensTokenIdUrl = (tokenId: number,) => {
+
+
+
+
+  return `/api/tokens/${tokenId}`
+}
+
+export const deleteApiTokensTokenId = async (tokenId: number, options?: RequestInit): Promise<deleteApiTokensTokenIdResponse> => {
+
+  const res = await fetch(getDeleteApiTokensTokenIdUrl(tokenId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(AppToken).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as deleteApiTokensTokenIdResponse
 }
 
 

@@ -30,6 +30,8 @@ spec = describe "the JSON API" $ do
     it "for topics, groups and venues" $ property (\t g v -> noNulls @[TopicItem] t && noNulls @[GroupItem] g && noNulls @[VenueSuggestion] v)
     it "for the answers to changes" $ property (\e s o p i g -> noNulls @EntryState e && noNulls @SeedState s && noNulls @EntryOutcome o && noNulls @SeedOutcome p && noNulls @ImportOutcome i && noNulls @GroupsOutcome g)
     it "for settings and status" $ property (\t r i v s -> noNulls @TopicsState t && noNulls @RankingWeights r && noNulls @TierTable i && noNulls @VenuesState v && noNulls @StatusReport s)
+    it "for app tokens" $ property (\t o -> noNulls @[AppToken] t && noNulls @TokenOutcome o)
+    it "for app logins" $ property (noNulls @LoginOutcome)
 
 noNulls :: forall a. (ToJSON a) => a -> Bool
 noNulls = go . toJSON
@@ -79,8 +81,6 @@ deriving via GenericArbitrary SeedOutcome instance Arbitrary SeedOutcome
 deriving via GenericArbitrary StatusChange instance Arbitrary StatusChange
 
 deriving via GenericArbitrary StarChange instance Arbitrary StarChange
-
-deriving via GenericArbitrary NoteChange instance Arbitrary NoteChange
 
 deriving via GenericArbitrary SeedChange instance Arbitrary SeedChange
 
@@ -133,3 +133,13 @@ deriving via GenericArbitrary Readiness instance Arbitrary Readiness
 deriving via GenericArbitrary Progress instance Arbitrary Progress
 
 deriving via GenericArbitrary RunItem instance Arbitrary RunItem
+
+deriving via GenericArbitrary AppToken instance Arbitrary AppToken
+
+deriving via GenericArbitrary LoginRequest instance Arbitrary LoginRequest
+
+deriving via GenericArbitrary LoginOutcome instance Arbitrary LoginOutcome
+
+deriving via GenericArbitrary LoginExchange instance Arbitrary LoginExchange
+
+deriving via GenericArbitrary TokenOutcome instance Arbitrary TokenOutcome

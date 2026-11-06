@@ -28,8 +28,8 @@ joined = around withCitadel $
       -- JabRef's tree below the open group, the papers in their groups, and JabRef's marks.
       queryText c "select string_agg(coalesce(p.name, '-') || '>' || g.name, ' ' order by g.id) from library_groups g left join library_groups p on p.id = g.parent_id"
         `shouldReturn` "->Inbox Inbox>Thesis Thesis>Related work"
-      let entryOf paper = queryText c ("select e.status || ' ' || e.note || ' ' || g.name from library_entries e join entry_groups eg using (user_id, paper_id) join library_groups g on g.id = eg.group_id where e.paper_id = " <> paper)
-      entryOf (showText known) `shouldReturn` "read Compare with section 3 Related work"
+      let entryOf paper = queryText c ("select e.status || ' ' || g.name from library_entries e join entry_groups eg using (user_id, paper_id) join library_groups g on g.id = eg.group_id where e.paper_id = " <> paper)
+      entryOf (showText known) `shouldReturn` "read Related work"
       queryText c "select string_agg(title || ':' || imported, ' ' order by title) from papers"
         `shouldReturn` "A Preprint:true Handwritten Notes:true Hierarchical Low-Rank Reparameterization:false Journal Article:true Second Workshop on Sign Language Processing:false"
       -- The entry named both versions, so they are one paper now, starred from its ranking.

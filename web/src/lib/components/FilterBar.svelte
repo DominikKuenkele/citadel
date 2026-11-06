@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { getApiVenues } from '#lib/api/generated/client.ts';
 	import type { VenueSuggestion } from '#lib/api/generated/model/index.ts';
-	import { activeFilters, type Filters } from '#lib/papers.ts';
+	import DateField from '#lib/components/DateField.svelte';
+	import Select from '#lib/components/Select.svelte';
+	import { activeFilters, type Filters, type View } from '#lib/papers.ts';
 
 	let {
 		filters,
 		withPeriod,
+		defaultView = 'cards',
 		onchange
 	}: {
 		filters: Filters;
 		withPeriod: boolean;
+		defaultView?: View;
 		// Typing replaces the history entry, so going back skips half-typed searches.
 		onchange: (next: Filters, options?: { replace?: boolean }) => void;
 	} = $props();
@@ -77,6 +81,9 @@
 	const bare =
 		'border-0 bg-transparent p-0 text-xs text-slate-900 focus:outline-none dark:text-slate-100 dark:[color-scheme:dark]';
 	const count = $derived(activeFilters(filters));
+	const view = $derived(filters.view ?? defaultView);
+	const showView = (next: View) =>
+		onchange({ ...filters, view: next === defaultView ? undefined : next });
 </script>
 
 {#snippet segments(label: string, options: [string, string, boolean, () => void][])}
@@ -156,23 +163,23 @@
 				])
 			)}
 		{/if}
-		<label class={pill}>
-			<input
-				type="date"
-				value={filters.from ?? ''}
-				onchange={(e) => set({ from: e.currentTarget.value || undefined, days: undefined })}
-				aria-label="Published from"
-				class={bare}
+		<div class="{pill} relative">
+			<DateField
+				value={filters.from}
+				placeholder="From"
+				label="Published from"
+				max={filters.to}
+				onchange={(from) => set({ from, days: undefined })}
 			/>
 			<span class="text-slate-400">–</span>
-			<input
-				type="date"
-				value={filters.to ?? ''}
-				onchange={(e) => set({ to: e.currentTarget.value || undefined, days: undefined })}
-				aria-label="Published until"
-				class={bare}
+			<DateField
+				value={filters.to}
+				placeholder="Until"
+				label="Published until"
+				min={filters.from}
+				onchange={(to) => set({ to, days: undefined })}
 			/>
-		</label>
+		</div>
 		<label class={pill}>
 			<span class="text-slate-500 dark:text-slate-400">Venue</span>
 			<input
@@ -208,34 +215,22 @@
 			</label>
 		{/if}
 		<div class="flex flex-wrap items-center gap-2 sm:ml-auto">
-			<label class={pill}>
+			<div class={pill}>
 				<span class="text-slate-500 dark:text-slate-400">Sort</span>
-				<select
+				<Select
 					value={filters.sort ?? 'total'}
-					onchange={(e) => set({ sort: e.currentTarget.value as Sort })}
-					aria-label="Sort by"
-					class="{bare} pr-1 font-medium"
-				>
-					{#each sorts as [key, text] (key)}<option value={key}>{text}</option>{/each}
-				</select>
-			</label>
+					options={sorts}
+					label="Sort by"
+					onchange={(sort) => set({ sort })}
+				/>
+			</div>
 			{@render segments('Sort direction', [
 				['desc', '↓', (filters.dir ?? 'desc') === 'desc', () => set({ dir: 'desc' })],
 				['asc', '↑', filters.dir === 'asc', () => set({ dir: 'asc' })]
 			])}
 			{@render segments('View', [
-				[
-					'cards',
-					'Cards',
-					filters.view !== 'compact',
-					() => onchange({ ...filters, view: undefined })
-				],
-				[
-					'compact',
-					'Compact',
-					filters.view === 'compact',
-					() => onchange({ ...filters, view: 'compact' })
-				]
+				['cards', 'Cards', view === 'cards', () => showView('cards')],
+				['compact', 'Compact', view === 'compact', () => showView('compact')]
 			])}
 		</div>
 	</div>

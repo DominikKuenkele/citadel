@@ -14,11 +14,13 @@
 		groups,
 		active,
 		href,
+		hideHref,
 		onchange
 	}: {
 		groups: GroupItem[];
 		active: number | undefined;
 		href: (group?: number) => string;
+		hideHref: string;
 		// After a change the list may show other papers, e.g. once a group is deleted.
 		onchange: (groups: GroupItem[]) => void;
 	} = $props();
@@ -119,9 +121,18 @@
 <div
 	class="rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900"
 >
-	<h2 class="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-		Groups
-	</h2>
+	<div class="mb-1 flex items-center justify-between">
+		<h2 class="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+			Groups
+		</h2>
+		<a
+			href={hideHref}
+			title="Hide groups"
+			aria-label="Hide groups"
+			class="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+			>«</a
+		>
+	</div>
 	<a
 		href={href()}
 		class={[

@@ -27,7 +27,7 @@ change (UserId userId) paperId f = Transaction.transaction Transaction.Serializa
     Transaction.statement
       (userId, paperId)
       [maybeStatement|
-        select status :: text?, starred :: bool, note :: text?,
+        select status :: text?, starred :: bool,
                coalesce((select array_agg(group_id) from entry_groups where user_id = $1 :: int8 and paper_id = $2 :: int8), '{}') :: int8[]
         from library_entries where user_id = $1 :: int8 and paper_id = $2 :: int8
       |]
@@ -35,16 +35,16 @@ change (UserId userId) paperId f = Transaction.transaction Transaction.Serializa
     Transaction.statement
       (userId, paperId)
       [singletonStatement| select exists (select from paper_files where user_id = $1 :: int8 and paper_id = $2 :: int8 and kind = 'pdf' and not deleted) :: bool |]
-  let entry = f (maybe noEntry {hasPdf} (\(status, starred, note, groups) -> Entry {status = status >>= parseStatus, starred, note, groups = Set.fromList (Vector.toList groups), hasPdf}) current)
+  let entry = f (maybe noEntry {hasPdf} (\(status, starred, groups) -> Entry {status = status >>= parseStatus, starred, groups = Set.fromList (Vector.toList groups), hasPdf}) current)
   if holdsAnything entry
     then do
       Transaction.statement
-        (userId, paperId, statusText <$> entry.status, entry.starred, entry.note)
+        (userId, paperId, statusText <$> entry.status, entry.starred)
         [resultlessStatement|
-          insert into library_entries (user_id, paper_id, status, starred, note)
-          values ($1 :: int8, $2 :: int8, $3 :: text?, $4 :: bool, $5 :: text?)
+          insert into library_entries (user_id, paper_id, status, starred)
+          values ($1 :: int8, $2 :: int8, $3 :: text?, $4 :: bool)
           on conflict (user_id, paper_id) do update
-          set status = excluded.status, starred = excluded.starred, note = excluded.note
+          set status = excluded.status, starred = excluded.starred
         |]
       let groups = Vector.fromList (Set.toList entry.groups)
       Transaction.statement

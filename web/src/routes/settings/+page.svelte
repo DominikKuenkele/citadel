@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppTokens from '#lib/components/AppTokens.svelte';
 	import HarvestedVenues from '#lib/components/HarvestedVenues.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import VenueTiers from '#lib/components/VenueTiers.svelte';
@@ -17,4 +18,5 @@
 	<WeightsForm weights={data.weights} />
 	<VenueTiers initial={data.tiers} />
 	<HarvestedVenues initial={data.venues} />
+	<AppTokens initial={data.tokens} />
 </div>

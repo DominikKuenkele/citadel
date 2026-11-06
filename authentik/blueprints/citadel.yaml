@@ -1,0 +1,41 @@
+version: 1
+metadata:
+  name: Citadel Local Dev
+  labels:
+    blueprints.goauthentik.io/instantiate: "true"
+    blueprints.goauthentik.io/description: |
+      Forward auth for local development, like production's: the proxy on
+      http://localhost:8081 asks the embedded outpost who is signed in.
+
+entries:
+  - model: authentik_providers_proxy.proxyprovider
+    id: citadel-provider
+    state: present
+    identifiers:
+      name: Citadel Local Dev
+    attrs:
+      mode: forward_single
+      external_host: http://localhost:8081
+      authorization_flow:
+        !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+
+  - model: authentik_core.application
+    state: present
+    identifiers:
+      slug: citadel
+    attrs:
+      name: Citadel
+      slug: citadel
+      provider: !KeyOf citadel-provider
+
+  - model: authentik_outposts.outpost
+    state: present
+    identifiers:
+      managed: goauthentik.io/outposts/embedded
+    attrs:
+      providers:
+        - !KeyOf citadel-provider
+      config:
+        authentik_host: http://localhost:9001
+        authentik_host_browser: http://localhost:9001

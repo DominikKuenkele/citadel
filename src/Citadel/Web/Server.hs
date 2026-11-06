@@ -2,6 +2,8 @@ module Citadel.Web.Server (application) where
 
 import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (runDb)
+import Citadel.Db.AppTokens (AppToken (..))
+import Citadel.Db.AppTokens qualified as AppTokens
 import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers (Progress (..), Readiness (..), Stats (..))
 import Citadel.Db.Papers qualified as Papers
@@ -14,12 +16,13 @@ import Citadel.Db.VenueTiers qualified as VenueTiers
 import Citadel.Db.Venues (VenueRow (..))
 import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
-import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupPath, groupTree, holdsAnything, withNote, withStar, withStatus)
+import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupPath, groupTree, holdsAnything, withStar, withStatus)
 import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
 import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (ratedTier)
+import Citadel.Pipeline.AppTokens qualified as Pipeline.AppTokens
 import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
 import Citadel.Pipeline.Import (ImportSummary (..))
 import Citadel.Pipeline.Import qualified as Pipeline.Import
@@ -61,8 +64,8 @@ application env = serve api (hoistServer api (Handler . ExceptT . try @_ @Server
     api = Proxy @Api
 
 -- The user is only looked up by the handlers that need one, so static files don't hit the db.
-server :: FilePath -> Maybe Text -> Maybe Text -> Routes (AsServerT App)
-server webDir subject username =
+server :: FilePath -> Maybe Text -> Maybe Text -> Maybe Text -> Routes (AsServerT App)
+server webDir subject username authorization =
   Routes
     { api =
         JsonRoutes
@@ -123,10 +126,6 @@ server webDir subject username =
               setHttpRoute "/api/papers/{paperId}/star"
               User user _ <- signedIn
               entryState <$> Pipeline.Library.changeEntry user paperId (withStar change.starred),
-            setNote = \paperId change -> do
-              setHttpRoute "/api/papers/{paperId}/note"
-              User user _ <- signedIn
-              entryState <$> Pipeline.Library.changeEntry user paperId (withNote change.note),
             joinGroup = \paperId groupId -> membership paperId groupId True,
             leaveGroup = \paperId groupId -> membership paperId groupId False,
             setSeed = \topicId paperId change -> do
@@ -254,7 +253,27 @@ server webDir subject username =
                     citations = progress stats.citations,
                     runs = [Json.RunItem {stage = r.stage, finishedAt = r.finishedAt, failure = r.failure} | r <- runs],
                     venues = map venueItem [v | v <- venues, v.included]
-                  }
+                  },
+            tokens = do
+              setHttpRoute "/api/tokens"
+              User user _ <- signedIn
+              tokenItems user,
+            grantLogin = \request -> do
+              setHttpRoute "/api/logins"
+              User user _ <- signedIn
+              Pipeline.AppTokens.grantLogin user request.device request.challenge request.returnTo <&> \case
+                Left reason -> Json.LoginRefused {reason}
+                Right redirect -> Json.LoginGranted {redirect},
+            exchangeLogin = \request -> do
+              setHttpRoute "/api/logins/token"
+              Pipeline.AppTokens.exchangeLogin request.code request.verifier <&> \case
+                Left reason -> Json.TokenRefused {reason}
+                Right token -> Json.TokenIssued {token},
+            deleteToken = \tokenId -> do
+              setHttpRoute "/api/tokens/{tokenId}"
+              User user _ <- signedIn
+              runDb (AppTokens.remove user tokenId)
+              tokenItems user
           },
       app = Tagged (clientApp webDir)
     }
@@ -283,11 +302,16 @@ server webDir subject username =
     venuesState notice = do
       venues <- runDb Venues.overview
       pure Json.VenuesState {venues = map venueItem venues, notice}
-    signedIn = do
-      devUser <- asks envDevUser
-      case subject <|> devUser of
-        Nothing -> throwIO err401
-        Just s -> runDb (Users.signIn s (fromMaybe s (username <|> devUser)))
+    tokenItems user = map (\t -> Json.AppToken {tokenId = t.tokenId, name = t.name, createdAt = t.createdAt}) <$> runDb (AppTokens.list user)
+    -- A request with a token goes by the token alone: the apps' requests bypass the auth proxy,
+    -- so nothing vouches for its headers on them.
+    signedIn = case authorization of
+      Just header -> maybe (throwIO err401) pure =<< Pipeline.AppTokens.userForHeader header
+      Nothing -> do
+        devUser <- asks envDevUser
+        case subject <|> devUser of
+          Nothing -> throwIO err401
+          Just s -> runDb (Users.signIn s (fromMaybe s (username <|> devUser)))
 
 notFound :: PaperRef -> Text
 notFound = \case
@@ -378,7 +402,7 @@ paperItem scored paper =
     }
 
 libraryEntry :: Entry -> Json.LibraryEntry
-libraryEntry e = Json.LibraryEntry {status = e.status, starred = e.starred, note = e.note, groups = Set.toList e.groups, hasPdf = e.hasPdf}
+libraryEntry e = Json.LibraryEntry {status = e.status, starred = e.starred, groups = Set.toList e.groups, hasPdf = e.hasPdf}
 
 lastMaybe :: [a] -> Maybe a
 lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing

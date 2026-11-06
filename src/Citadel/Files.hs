@@ -1,6 +1,6 @@
 -- Files stored by the SHA-256 of their content, as <dir>/<first two hex digits>/<hash>.pdf.
 -- A stored file never changes, so replacing a paper's PDF stores a new one.
-module Citadel.Files (store, pathOf, StoredOnDisk (..), listStored, removeStored) where
+module Citadel.Files (hex, store, pathOf, StoredOnDisk (..), listStored, removeStored) where
 
 import Control.Monad (filterM, forM)
 import Crypto.Hash.SHA256 qualified as SHA256
@@ -18,7 +18,7 @@ import System.FilePath (takeExtension, takeFileName, (<.>), (</>))
 -- its row is saved.
 store :: FilePath -> LBS.ByteString -> IO Text
 store dir content = do
-  let hash = decodeUtf8 (hex (SHA256.hashlazy content))
+  let hash = hex (SHA256.hashlazy content)
       path = pathOf dir hash
   exists <- doesFileExist path
   if exists
@@ -28,8 +28,10 @@ store dir content = do
       LBS.writeFile (path <.> "part") content
       renameFile (path <.> "part") path
       pure hash
+
+hex :: BS.ByteString -> Text
+hex = decodeUtf8 . BS.concatMap (\b -> BS.pack [digit (b `div` 16), digit (b `mod` 16)])
   where
-    hex = BS.concatMap (\b -> BS.pack [digit (b `div` 16), digit (b `mod` 16)])
     digit d = if d < 10 then 48 + d else 87 + d
 
 pathOf :: FilePath -> Text -> FilePath

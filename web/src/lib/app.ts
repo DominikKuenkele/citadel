@@ -1,0 +1,85 @@
+// The Tauri apps run the same client from their own files, built for one server. They sign in
+// once through the browser and then send a token of the device.
+import { ok } from '#lib/api/ok.ts';
+
+export const isApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+const server = import.meta.env.VITE_SERVER_URL;
+const tokenKey = 'citadel.token';
+
+export function signedIn(): boolean {
+	return localStorage.getItem(tokenKey) !== null;
+}
+
+export async function setUpApp(): Promise<void> {
+	const { fetch: appFetch } = await import('@tauri-apps/plugin-http');
+	const { openUrl } = await import('@tauri-apps/plugin-opener');
+
+	// The generated API calls use relative URLs. Tauri's HTTP plugin sends them from outside the
+	// webview, where the server needs no cross-origin rules.
+	const webviewFetch = globalThis.fetch;
+	globalThis.fetch = async (input, init) => {
+		if (typeof input !== 'string' || !input.startsWith('/api/')) return webviewFetch(input, init);
+		const headers = new Headers(init?.headers);
+		// Any Authorization header gets past the auth proxy's login, which the login's own last
+		// step can't go through: the app is still signing in.
+		const token = localStorage.getItem(tokenKey);
+		headers.set('Authorization', token ? `Bearer ${token}` : 'Login');
+		const response = await appFetch(server + input, { ...init, headers });
+		if (response.status === 401 && location.pathname !== '/connect') {
+			localStorage.removeItem(tokenKey);
+			location.assign('/connect');
+		}
+		return response;
+	};
+
+	// A webview doesn't open new windows; links out belong in the browser.
+	document.addEventListener('click', (event) => {
+		const link = (event.target as Element).closest?.('a[target="_blank"]');
+		if (link instanceof HTMLAnchorElement && link.protocol.startsWith('http')) {
+			event.preventDefault();
+			openUrl(link.href);
+		}
+	});
+}
+
+function randomHex(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(text: string): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+let stopWaiting: (() => void) | undefined;
+
+// Waits for the login in the system browser, which ends at a listener of the app. Answers why it
+// failed, if it did.
+export async function signInThroughBrowser(): Promise<string | undefined> {
+	const { invoke } = await import('@tauri-apps/api/core');
+	const { listen } = await import('@tauri-apps/api/event');
+	const { openUrl } = await import('@tauri-apps/plugin-opener');
+	const { postApiLoginsToken } = await import('#lib/api/generated/client.ts');
+
+	const verifier = randomHex();
+	const port = await invoke<number>('listen_for_login');
+	stopWaiting?.();
+	const code = new Promise<string>((resolve) => {
+		listen<string>('login-code', (event) => resolve(event.payload)).then(
+			(stop) => (stopWaiting = stop)
+		);
+	});
+	const query = new URLSearchParams({
+		device: navigator.userAgent.includes('Android') ? 'Android' : 'Desktop',
+		challenge: await sha256Hex(verifier),
+		returnTo: `http://127.0.0.1:${port}/callback`
+	});
+	await openUrl(`${server}/connect-app?${query}`);
+
+	const outcome = ok(await postApiLoginsToken({ code: await code, verifier }));
+	if (outcome.outcome === 'refused') return outcome.reason;
+	localStorage.setItem(tokenKey, outcome.token);
+	return undefined;
+}

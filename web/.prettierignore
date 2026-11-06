@@ -3,3 +3,4 @@ build
 src/lib/api/generated
 package-lock.json
 openapi.yaml
+src-tauri

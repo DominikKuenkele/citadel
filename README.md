@@ -2,7 +2,7 @@
 
 Keeps up with computational linguistics research: papers from arXiv, the ACL Anthology and selected
 venues in one ranked list, scored against your own topics, with a library of papers to read and to
-keep: reading list, starred papers, nested groups, notes, PDFs and BibTeX in and out.
+keep: reading list, starred papers, nested groups, PDFs and BibTeX in and out.
 
 ## Requirements
 
@@ -10,6 +10,7 @@ keep: reading list, starred papers, nested groups, notes, PDFs and BibTeX in and
 - libpq (`postgresql-libs` on Arch)
 - Docker, [Task](https://taskfile.dev)
 - Node 26 (`web/.nvmrc`) for the client
+- Rust and `webkit2gtk-4.1` for the desktop app
 
 ## Development
 
@@ -31,6 +32,19 @@ task web:build   # into web/build, which the server serves
 task web:check   # types and formatting
 task api         # after changing the JSON API: web/openapi.yaml and the client generated from it
 ```
+
+The desktop app (`web/src-tauri`, Tauri 2) is the same client, bundled:
+
+```sh
+task app:dev     # with live reload
+task app:build   # AppImage and deb in web/src-tauri/target/release/bundle
+```
+
+It is built for one server, named by `VITE_SERVER_URL` (`task app:dev` uses your local one, and
+`task app:build` needs it set, e.g. in `.env`). On first start it opens your browser, where you
+sign in as usual and confirm. The server then gives the device a token of its own: the browser returns a
+one-time code to the app, which trades it for the token with a secret only the app holds. Settings
+lists the signed-in devices under Apps, where you can revoke them.
 
 The JSON API is defined once, by its Servant types in `Citadel.Web.Json`; `citadel openapi`
 prints its OpenAPI description, from which Orval generates the client's typed calls and Zod
@@ -101,9 +115,14 @@ OpenAlex keys.
 Telemetry follows the standard `OTEL_*` variables, e.g. `OTEL_TRACES_SAMPLER` or
 `OTEL_SDK_DISABLED=true`.
 
+`task auth:up` runs the same locally: Authentik on http://localhost:9001 (`akadmin`/`akadmin`),
+set up by `authentik/blueprints/citadel.yaml`, and Traefik on http://localhost:8081 in front of
+`task up`, with the routes production needs in `proxy/routes.yaml`.
+
 Sign-in is left to Authentik forward auth in front of the app, which passes the user in
 `X-authentik-uid` and `X-authentik-username`; API calls without them get a 401
 (the client's own files are served to anyone). So the app must only be reachable through the
-proxy, and `DEV_USER`, which stands in for the header locally, must never be set there. Papers and
+proxy, except for `/api` requests with an `Authorization` header, which the desktop and Android
+apps send and which go by their token alone, and `DEV_USER`, which stands in for the header locally, must never be set there. Papers and
 venues are shared; topics, the library and score weights belong to each user. The first user to sign in takes over the data from
 before there were users.

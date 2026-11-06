@@ -31,6 +31,7 @@ library
     Citadel.Db
     Citadel.Db.Files
     Citadel.Db.Imports
+    Citadel.Db.AppTokens
     Citadel.Db.Library
     Citadel.Db.Papers
     Citadel.Db.Runs
@@ -42,6 +43,7 @@ library
     Citadel.Db.Venues
     Citadel.Db.Weights
     Citadel.Domain.AclId
+    Citadel.Domain.AppLogin
     Citadel.Domain.ArxivId
     Citadel.Domain.BibFile
     Citadel.Domain.BibTeX
@@ -55,6 +57,7 @@ library
     Citadel.Domain.User
     Citadel.Domain.Venue
     Citadel.Files
+    Citadel.Pipeline.AppTokens
     Citadel.Pipeline.BibTeX
     Citadel.Pipeline.Import
     Citadel.Pipeline.Ingest
@@ -86,6 +89,7 @@ library
     , zlib
     , bytestring
     , containers
+    , entropy
     , hasql                                 ^>=2.0
     , hasql-opentelemetry                   ^>=0.1
     , hasql-pool                            ^>=1.5
@@ -126,6 +130,7 @@ test-suite citadel-test
   hs-source-dirs:     test
   main-is:            Main.hs
   other-modules:
+    Citadel.Domain.AppLoginSpec
     Citadel.Domain.ArxivIdSpec
     Citadel.Domain.BibTeXSpec
     Citadel.Domain.ImportSpec

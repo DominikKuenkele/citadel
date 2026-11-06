@@ -298,19 +298,16 @@ mergeDuplicates =
         on conflict do nothing
       ),
       moved_entries as (
-        insert into library_entries (user_id, paper_id, status, starred, note, added_at)
+        insert into library_entries (user_id, paper_id, status, starred, added_at)
         select e.user_id, pairs.keep_id,
                case when bool_or(e.status = 'read') then 'read' else max(e.status) end,
-               bool_or(e.starred), string_agg(distinct e.note, chr(10) || chr(10)), min(e.added_at)
+               bool_or(e.starred), min(e.added_at)
         from library_entries e join pairs on e.paper_id = pairs.dup_id
         group by e.user_id, pairs.keep_id
         on conflict (user_id, paper_id) do update
         set status = case when 'read' in (library_entries.status, excluded.status) then 'read'
                           else coalesce(library_entries.status, excluded.status) end,
             starred = library_entries.starred or excluded.starred,
-            note = case when excluded.note is null or library_entries.note = excluded.note then library_entries.note
-                        when library_entries.note is null then excluded.note
-                        else library_entries.note || chr(10) || chr(10) || excluded.note end,
             added_at = least(library_entries.added_at, excluded.added_at)
       ),
       moved_files as (
@@ -686,7 +683,7 @@ signals (UserId userId) topicId search = do
         select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
                sims.positive :: float8?, sims.negative :: float8?,
                (select s.polarity from topic_seeds s join topics t on t.id = s.topic_id where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8 and s.paper_id = p.id) :: text?,
-               (le.paper_id is not null) :: bool, le.status :: text?, coalesce(le.starred, false) :: bool, le.note :: text?,
+               (le.paper_id is not null) :: bool, le.status :: text?, coalesce(le.starred, false) :: bool,
                (case when le.paper_id is not null then coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = $1 :: int8 and eg.paper_id = p.id), '{}') else '{}' end) :: int8[],
                (le.paper_id is not null and exists (select from paper_files pf where pf.user_id = $1 :: int8 and pf.paper_id = p.id and pf.kind = 'pdf' and not pf.deleted)) :: bool,
                vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?,
@@ -709,13 +706,13 @@ signals (UserId userId) topicId search = do
           authorReputation,
           similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
           verdict = verdict >>= parsePolarity,
-          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, note, groups = Set.fromList (Vector.toList groups), hasPdf} else Nothing,
+          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, groups = Set.fromList (Vector.toList groups), hasPdf} else Nothing,
           tier = tier >>= parseTier,
           inAnthology,
           venueKey,
           textRank = realToFrac <$> textRank
         }
-    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, note, groups, hasPdf, tier, inAnthology, venueKey, textRank) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, groups, hasPdf, tier, inAnthology, venueKey, textRank) <- toList rows
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]

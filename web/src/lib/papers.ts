@@ -1,7 +1,9 @@
 import { GetApiPapersParams } from '#lib/api/generated/model/index.ts';
 
 // The view and the group tree are the client's own; the shelf comes from the path.
-export type Filters = Omit<GetApiPapersParams, 'shelf'> & { view?: 'compact'; tree?: 'on' };
+// Unset, they are each page's default.
+export type View = 'cards' | 'compact';
+export type Filters = Omit<GetApiPapersParams, 'shelf'> & { view?: View; tree?: 'off' };
 
 const numeric = new Set(['days', 'topic', 'min', 'group', 'page']);
 
@@ -11,11 +13,11 @@ export function filtersFromUrl(params: URLSearchParams): Filters {
 	for (const [key, raw] of params) {
 		if (raw === '') continue;
 		if (key === 'view') {
-			if (raw === 'compact') filters.view = 'compact';
+			if (raw === 'compact' || raw === 'cards') filters.view = raw;
 			continue;
 		}
 		if (key === 'tree') {
-			if (raw === 'on') filters.tree = 'on';
+			if (raw === 'off') filters.tree = 'off';
 			continue;
 		}
 		if (key === 'shelf') continue;

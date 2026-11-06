@@ -22,7 +22,6 @@ module Citadel.Web.Json
     SeedOutcome (..),
     StatusChange (..),
     StarChange (..),
-    NoteChange (..),
     SeedChange (..),
     PdfFile (..),
     LibraryShelf (..),
@@ -51,6 +50,11 @@ module Citadel.Web.Json
     Readiness (..),
     Progress (..),
     RunItem (..),
+    AppToken (..),
+    LoginRequest (..),
+    LoginOutcome (..),
+    LoginExchange (..),
+    TokenOutcome (..),
     openApi,
   )
 where
@@ -86,7 +90,6 @@ data JsonRoutes mode = JsonRoutes
     venues :: mode :- "venues" :> QueryParam' '[Required, Strict] "q" Text :> Get '[JSON] [VenueSuggestion],
     setStatus :: mode :- "papers" :> Capture "paperId" Int64 :> "status" :> ReqBody '[JSON] StatusChange :> Put '[JSON] EntryState,
     setStar :: mode :- "papers" :> Capture "paperId" Int64 :> "star" :> ReqBody '[JSON] StarChange :> Put '[JSON] EntryState,
-    setNote :: mode :- "papers" :> Capture "paperId" Int64 :> "note" :> ReqBody '[JSON] NoteChange :> Put '[JSON] EntryState,
     joinGroup :: mode :- "papers" :> Capture "paperId" Int64 :> "groups" :> Capture "groupId" Int64 :> Put '[JSON] EntryOutcome,
     leaveGroup :: mode :- "papers" :> Capture "paperId" Int64 :> "groups" :> Capture "groupId" Int64 :> Delete '[JSON] EntryOutcome,
     setSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[JSON] SeedChange :> Put '[JSON] SeedOutcome,
@@ -116,7 +119,12 @@ data JsonRoutes mode = JsonRoutes
     addVenue :: mode :- "settings" :> "venues" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
     includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
     excludeVenue :: mode :- "settings" :> "venues" :> "exclude" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
-    status :: mode :- "status" :> Get '[JSON] StatusReport
+    status :: mode :- "status" :> Get '[JSON] StatusReport,
+    tokens :: mode :- "tokens" :> Get '[JSON] [AppToken],
+    grantLogin :: mode :- "logins" :> ReqBody '[JSON] LoginRequest :> Post '[JSON] LoginOutcome,
+    -- Needs no sign-in: the app has none yet, and proves itself with its secret.
+    exchangeLogin :: mode :- "logins" :> "token" :> ReqBody '[JSON] LoginExchange :> Post '[JSON] TokenOutcome,
+    deleteToken :: mode :- "tokens" :> Capture "tokenId" Int64 :> Delete '[JSON] [AppToken]
   }
   deriving stock (Generic)
 
@@ -193,7 +201,6 @@ data ScoreComponent = ScoreComponent
 data LibraryEntry = LibraryEntry
   { status :: Maybe ReadStatus,
     starred :: Bool,
-    note :: Maybe Text,
     groups :: [Int64],
     hasPdf :: Bool
   }
@@ -342,6 +349,27 @@ data RunItem = RunItem {stage :: Text, finishedAt :: UTCTime, failure :: Maybe T
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
+-- A device signed in with a token of its own.
+data AppToken = AppToken {tokenId :: Int64, name :: Text, createdAt :: UTCTime}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+-- `challenge` is the SHA-256, in hex, of a secret the app keeps; `returnTo` is where the app
+-- waits for the code.
+data LoginRequest = LoginRequest {device :: Text, challenge :: Text, returnTo :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data LoginOutcome = LoginGranted {redirect :: Text} | LoginRefused {reason :: Text}
+  deriving stock (Eq, Show, Generic)
+
+data LoginExchange = LoginExchange {code :: Text, verifier :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data TokenOutcome = TokenIssued {token :: Text} | TokenRefused {reason :: Text}
+  deriving stock (Eq, Show, Generic)
+
 -- In the tree's order, parents before their children.
 data GroupItem = GroupItem
   { groupId :: Int64,
@@ -384,10 +412,6 @@ newtype StatusChange = StatusChange {status :: Maybe ReadStatus}
   deriving anyclass (FromJSON, ToSchema)
 
 newtype StarChange = StarChange {starred :: Bool}
-  deriving stock (Eq, Show, Generic)
-  deriving anyclass (FromJSON, ToSchema)
-
-newtype NoteChange = NoteChange {note :: Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
 
@@ -580,10 +604,6 @@ instance ToJSON StarChange where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 
-instance ToJSON NoteChange where
-  toJSON = genericToJSON recordOptions
-  toEncoding = genericToEncoding recordOptions
-
 instance ToJSON SeedChange where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
@@ -619,6 +639,18 @@ instance ToSchema ImportOutcome where declareNamedSchema = genericDeclareNamedSc
 instance ToJSON GroupsOutcome where
   toJSON = genericToJSON outcomeOptions
   toEncoding = genericToEncoding outcomeOptions
+
+instance ToJSON TokenOutcome where
+  toJSON = genericToJSON outcomeOptions
+  toEncoding = genericToEncoding outcomeOptions
+
+instance ToSchema TokenOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
+
+instance ToJSON LoginOutcome where
+  toJSON = genericToJSON outcomeOptions
+  toEncoding = genericToEncoding outcomeOptions
+
+instance ToSchema LoginOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
 
 instance ToSchema GroupsOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
 
@@ -719,5 +751,17 @@ instance ToJSON Progress where
   toEncoding = genericToEncoding recordOptions
 
 instance ToJSON RunItem where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON AppToken where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON LoginRequest where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON LoginExchange where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions

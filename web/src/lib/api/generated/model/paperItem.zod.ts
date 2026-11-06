@@ -31,7 +31,6 @@ export const PaperItem = zod.object({
   "entry": zod.object({
   "groups": zod.array(zod.int().min(paperItemEntryGroupsItemMin).max(paperItemEntryGroupsItemMax)),
   "hasPdf": zod.boolean(),
-  "note": zod.string().optional(),
   "starred": zod.boolean(),
   "status": zod.enum(['toRead', 'haveRead']).optional()
 }).optional(),

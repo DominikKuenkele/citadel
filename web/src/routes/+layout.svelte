@@ -3,13 +3,14 @@
 	import { afterNavigate } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { getApiMe } from '#lib/api/generated/client.ts';
+	import { isApp, signedIn } from '#lib/app.ts';
 	import Navigation from '#lib/components/Navigation.svelte';
 	import { toggleTheme } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	const me = getApiMe().then((response) => response.data);
+	const me = isApp && !signedIn() ? undefined : getApiMe().then((response) => response.data);
 	let menuOpen = $state(false);
 	afterNavigate(() => (menuOpen = false));
 </script>
@@ -27,7 +28,7 @@
 		<span
 			class="ml-auto hidden truncate text-sm text-slate-500 md:ml-0 md:block dark:text-slate-400"
 		>
-			{#await me then { name }}{name}{/await}
+			{#await me then user}{user?.name}{/await}
 		</span>
 		<button
 			type="button"

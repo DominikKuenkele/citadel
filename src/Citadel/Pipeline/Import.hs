@@ -8,7 +8,7 @@ import Citadel.Db.Papers qualified as Papers
 import Citadel.Domain.BibFile (BibEntry (..), Item (Comment, Unreadable), jabrefGroups, parseBibFile)
 import Citadel.Domain.BibFile qualified as BibFile
 import Citadel.Domain.Import (ImportedPaper (..), importedPaper, mergeInto)
-import Citadel.Domain.Library (Entry (..), Group (..), inGroup, withNote, withStar, withStatus)
+import Citadel.Domain.Library (Entry (..), Group (..), inGroup, withStar, withStatus)
 import Citadel.Domain.User (UserId)
 import Citadel.Pipeline.Ingest (mergeDuplicates)
 import Citadel.Telemetry (logInfo, traced)
@@ -74,9 +74,7 @@ importBibtex user target text = traced "import_bibtex" $ do
         (names, _) -> foldM (\(ids, known) name -> first (ids <>) <$> placed known (target, name)) ([], byName) names
       -- Marks the user set in Citadel stay; JabRef's only fill in what's missing.
       let marks entry =
-            let grouped = foldr (`inGroup` True) entry groupIds
-                noted = maybe grouped (`withNote` grouped) (if isNothing entry.note then p.note else Nothing)
-             in withStar (entry.starred || p.starred) (withStatus (entry.status <|> p.status) noted)
+            withStar (entry.starred || p.starred) (withStatus (entry.status <|> p.status) (foldr (`inGroup` True) entry groupIds))
       _ <- runDb (Library.change user paperId marks)
       let counted
             | isJust existing = summary {matched = summary.matched + 1}

@@ -9,7 +9,6 @@ module Citadel.Domain.Library
     parseStatus,
     withStatus,
     withStar,
-    withNote,
     inGroup,
     Group (..),
     withSubgroups,
@@ -34,7 +33,6 @@ import GHC.Generics (Generic)
 data Entry = Entry
   { status :: Maybe ReadStatus,
     starred :: Bool,
-    note :: Maybe Text,
     groups :: Set Int64,
     -- Stored apart from the entry, but keeps the paper in the library like the marks do.
     hasPdf :: Bool
@@ -46,7 +44,7 @@ data ReadStatus = ToRead | HaveRead
 
 -- What a paper outside the library is marked with.
 noEntry :: Entry
-noEntry = Entry {status = Nothing, starred = False, note = Nothing, groups = Set.empty, hasPdf = False}
+noEntry = Entry {status = Nothing, starred = False, groups = Set.empty, hasPdf = False}
 
 -- An entry that holds nothing is removed, so clearing the last mark takes a paper out of
 -- the library.
@@ -76,10 +74,6 @@ withStatus status entry = entry {status}
 
 withStar :: Bool -> Entry -> Entry
 withStar starred entry = entry {starred}
-
--- A blank note is no note.
-withNote :: Text -> Entry -> Entry
-withNote text entry = entry {note = if Text.null (Text.strip text) then Nothing else Just text}
 
 inGroup :: Int64 -> Bool -> Entry -> Entry
 inGroup group member entry = entry {groups = (if member then Set.insert else Set.delete) group entry.groups}
