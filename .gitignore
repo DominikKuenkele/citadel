@@ -4,10 +4,6 @@
 
 dist-newstyle/
 
-# Built by `task css`
-static/app.css
-.bin/
-
 # Local cabal settings (e.g. unoptimised development builds)
 cabal.project.local
 

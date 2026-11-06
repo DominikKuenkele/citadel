@@ -6,14 +6,15 @@ module Citadel.E2E.Harness
     withCitadel,
     Response (..),
     get,
-    post,
-    delete,
     putBytes,
     sendJson,
+    fields,
+    newTopic,
+    addSeed,
     header,
     has,
     appearsBefore,
-    cards,
+    titles,
     showText,
     eventually,
     runApp',
@@ -37,8 +38,11 @@ import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Web.Server (application)
 import Control.Concurrent (threadDelay)
 import Control.Exception (bracket, throwIO)
+import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Lazy qualified as LBS
 import Data.CaseInsensitive qualified as CI
+import Data.Foldable (toList)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -54,7 +58,6 @@ import Hasql.Session qualified as Session
 import Hasql.Statement qualified as Statement
 import Network.HTTP.Client (Manager, RequestBody (..), defaultManagerSettings, httpLbs, method, newManager, parseRequest, requestBody, requestHeaders, responseBody, responseHeaders, responseStatus)
 import Network.HTTP.Types (RequestHeaders, statusCode)
-import Network.HTTP.Types.URI (renderSimpleQuery)
 import Network.Wai.Handler.Warp qualified as Warp
 import System.Environment (lookupEnv)
 import System.FilePath ((</>))
@@ -102,15 +105,8 @@ data Response = Response
 
 -- `user` is who the auth proxy says is signed in; Nothing sends no identity at all.
 get :: Citadel -> Maybe Text -> Text -> IO Response
-get c user path = send c user "GET" path []
+get c user path = sendBody c user "GET" path [] (RequestBodyBS "")
 
-post :: Citadel -> Maybe Text -> Text -> [(Text, Text)] -> IO Response
-post c user = send c user "POST"
-
-delete :: Citadel -> Maybe Text -> Text -> IO Response
-delete c user path = send c user "DELETE" path []
-
--- A request body that isn't a form, like an uploaded file.
 putBytes :: Citadel -> Maybe Text -> Text -> LBS.ByteString -> IO Response
 putBytes c user path content = sendBody c user "PUT" path [("Content-Type", "application/octet-stream")] (RequestBodyLBS content)
 
@@ -120,9 +116,18 @@ sendJson c user verb path content = sendBody c user verb path [("Content-Type", 
 header :: Text -> Response -> Maybe Text
 header name response = lookup (Text.toLower name) [(Text.toLower k, v) | (k, v) <- response.headers]
 
-send :: Citadel -> Maybe Text -> Text -> Text -> [(Text, Text)] -> IO Response
-send c user verb path form =
-  sendBody c user verb path [("Content-Type", "application/x-www-form-urlencoded") | not (null form)] (RequestBodyBS (renderSimpleQuery False [(encodeUtf8 k, encodeUtf8 v) | (k, v) <- form]))
+-- A JSON object of text fields.
+fields :: [(Aeson.Key, Text)] -> LBS.ByteString
+fields = Aeson.encode . Aeson.object . map (fmap Aeson.String)
+
+-- The new topic's id.
+newTopic :: Citadel -> Maybe Text -> Text -> IO Text
+newTopic c user name = do
+  _ <- sendJson c user "POST" "/api/topics" (fields [("name", name)])
+  queryText c ("select id::text from topics where name = " <> lit name)
+
+addSeed :: Citadel -> Maybe Text -> Text -> Text -> IO Response
+addSeed c user topicId ref = sendJson c user "POST" ("/api/topics/" <> topicId <> "/seeds") (fields [("paper", ref)])
 
 sendBody :: Citadel -> Maybe Text -> Text -> Text -> RequestHeaders -> RequestBody -> IO Response
 sendBody c user verb path contentHeaders content = do
@@ -153,9 +158,11 @@ appearsBefore first second response = case (offset first, offset second) of
   where
     offset needle = let (prefix, rest) = Text.breakOn needle response.body in if Text.null rest then Nothing else Just (Text.length prefix)
 
--- How many paper cards the page shows.
-cards :: Response -> Int
-cards response = Text.count "<article" response.body
+-- The titles of the papers a list answered with, in its order.
+titles :: Response -> [Text]
+titles response = case Aeson.decodeStrict (encodeUtf8 response.body) of
+  Just (Aeson.Object page) | Just (Aeson.Array papers) <- KeyMap.lookup "papers" page -> [t | Aeson.Object paper <- toList papers, Just (Aeson.String t) <- [KeyMap.lookup "title" paper]]
+  _ -> []
 
 showText :: (Show a) => a -> Text
 showText = Text.pack . show

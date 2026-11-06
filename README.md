@@ -2,7 +2,7 @@
 
 Keeps up with computational linguistics research: papers from arXiv, the ACL Anthology and selected
 venues in one ranked list, scored against your own topics, with a library of papers to read and to
-keep.
+keep: reading list, starred papers, nested groups, notes, PDFs and BibTeX in and out.
 
 ## Requirements
 
@@ -14,21 +14,20 @@ keep.
 ## Development
 
 ```sh
-task up          # dev containers + migrations + CSS + server on http://localhost:8080
+task up          # dev containers + migrations + client + server on http://localhost:8080
 task test        # unit tests
 task test:e2e    # end-to-end tests: fresh citadel_test database, fakes of arXiv, Anthology and S2
 task fmt
-task css -- --watch   # rebuild the stylesheet while editing templates
-task --list      # deps:up, deps:down, db:new, backfill, css
+task --list      # deps:up, deps:down, db:new, backfill
 ```
 
-The client app in `web/` (Svelte 5, TypeScript strict, Tailwind v4) is replacing the server's
-own pages; while it does, it is served under `/app`:
+The UI is the client app in `web/` (SvelteKit single-page app, Svelte 5, TypeScript strict,
+Tailwind v4), which the server serves from `WEB_DIR` for every path outside `/api`.
 
 ```sh
 task web:install # once, and after dependency changes
-task web:dev     # client with live reload on http://localhost:5173/app, API from `task up`
-task web:build   # into web/build, served by the server under /app
+task web:dev     # client with live reload on http://localhost:5173, API from `task up`
+task web:build   # into web/build, which the server serves
 task web:check   # types and formatting
 task api         # after changing the JSON API: web/openapi.yaml and the client generated from it
 ```
@@ -37,9 +36,6 @@ The JSON API is defined once, by its Servant types in `Citadel.Web.Json`; `citad
 prints its OpenAPI description, from which Orval generates the client's typed calls and Zod
 schemas, so every response is checked against what the server declared. Generated files are
 committed; `task api:check` fails when they are out of date.
-
-Styling is Tailwind v4: `task css` fetches the standalone CLI into `.bin/` on first use and builds
-`static/app.css` from the classes used in `src/`.
 
 Traces, logs and metrics: Grafana at http://localhost:3000.
 
@@ -106,8 +102,8 @@ Telemetry follows the standard `OTEL_*` variables, e.g. `OTEL_TRACES_SAMPLER` or
 `OTEL_SDK_DISABLED=true`.
 
 Sign-in is left to Authentik forward auth in front of the app, which passes the user in
-`X-authentik-uid` and `X-authentik-username`; requests without them get a 401. So the app
-must only be reachable through the proxy, and `DEV_USER`, which stands in for the header
-locally, must never be set there. Papers and venues are shared; topics, the library (to read,
-starred) and score weights belong to each user. The first user to sign in takes over the data from
+`X-authentik-uid` and `X-authentik-username`; API calls without them get a 401
+(the client's own files are served to anyone). So the app must only be reachable through the
+proxy, and `DEV_USER`, which stands in for the header locally, must never be set there. Papers and
+venues are shared; topics, the library and score weights belong to each user. The first user to sign in takes over the data from
 before there were users.

@@ -1,4 +1,4 @@
-module Citadel.Domain.Venue (Tier (..), parseTier, tierText, tierLabel, ratedTier, tierValue, venueKey, resolveVenue, Aliases, Cooccurrence (..), Alias (..), learnAliases) where
+module Citadel.Domain.Venue (Tier (..), parseTier, tierText, ratedTier, tierValue, venueKey, resolveVenue, Aliases, Cooccurrence (..), Alias (..), learnAliases) where
 
 import Citadel.Domain.AclId (AclId, aclIdText)
 import Data.Char (isDigit)
@@ -22,13 +22,6 @@ tierText = \case
   Tier2 -> "tier2"
   Workshop -> "workshop"
   Preprint -> "preprint"
-
-tierLabel :: Tier -> Text
-tierLabel = \case
-  Tier1 -> "Tier 1"
-  Tier2 -> "Tier 2"
-  Workshop -> "Workshop"
-  Preprint -> "Preprint"
 
 -- The Anthology only holds peer-reviewed work, so an unrated venue of it counts as a
 -- workshop; any other unrated venue as a preprint.

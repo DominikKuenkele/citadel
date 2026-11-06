@@ -1,4 +1,4 @@
-module Citadel.Pipeline.BibTeX (bibtexFor, Key (..), keysFor, currentKeys) where
+module Citadel.Pipeline.BibTeX (bibtexFor, Key (..), currentKeys) where
 
 import Citadel.App (App)
 import Citadel.Db (runDb)

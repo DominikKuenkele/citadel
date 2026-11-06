@@ -1,7 +1,9 @@
 module Citadel.E2E.ImportSpec (spec) where
 
 import Citadel.E2E.Harness
+import Data.Aeson (encode, object, (.=))
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Time (fromGregorian)
 import Test.Hspec
 
@@ -16,13 +18,12 @@ joined = around withCitadel $
       -- A preprint and its Anthology version, not merged yet.
       preprint <- insertPaper c (fixture "Hierarchical Low-Rank Reparameterization" day) {arxivId = Just "2610.37068"}
       _ <- insertPaper c (fixture "Hierarchical Low-Rank Reparameterization (Anthology)" day) {aclId = Just "2026.trustnlp-main.4"}
-      _ <- post c alice "/library/groups" [("name", "Inbox"), ("parent", "")]
+      _ <- sendJson c alice "POST" "/api/groups" "{\"name\":\"Inbox\"}"
       inbox <- queryText c "select id::text from library_groups"
 
-      summary <- post c alice "/library/import" [("bibtex", jabrefLibrary), ("group", inbox)]
+      summary <- sendJson c alice "POST" "/api/import" (encode (object ["bibtex" .= jabrefLibrary, "group" .= (read (Text.unpack inbox) :: Int)]))
       summary.body
-        `shouldBe` "Imported 5 entries: 2 already in Citadel, 3 new (1 without an Anthology id, arXiv id or DOI).\n\
-                   \1 entry couldn't be read: @misc{broken, title = {Never closed\n"
+        `shouldBe` "{\"outcome\":\"done\",\"matched\":2,\"created\":3,\"withoutIdentifier\":1,\"unreadable\":[\"@misc{broken, title = {Never closed\"]}"
 
       -- JabRef's tree below the open group, the papers in their groups, and JabRef's marks.
       queryText c "select string_agg(coalesce(p.name, '-') || '>' || g.name, ' ' order by g.id) from library_groups g left join library_groups p on p.id = g.parent_id"
@@ -34,20 +35,20 @@ joined = around withCitadel $
       -- The entry named both versions, so they are one paper now, starred from its ranking.
       queryText c ("select acl_id || ' ' || e.starred from papers p join library_entries e on e.paper_id = p.id where p.id = " <> showText preprint)
         `shouldReturn` "2026.trustnlp-main.4 true"
-      merged <- get c alice ("/papers/" <> showText preprint <> "/bibtex")
+      merged <- get c alice ("/api/papers/" <> showText preprint <> "/bibtex")
       merged `shouldSatisfy` has "@inproceedings{chen2026,"
       merged `shouldNotSatisfy` has "file ="
       queryText c "select count(*)::text from entry_groups eg join library_groups g on g.id = eg.group_id where g.name = 'Inbox'" `shouldReturn` "4"
 
       -- The user's own entry and key are what they cite with.
-      cited <- get c alice ("/papers/" <> showText known <> "/bibtex")
+      cited <- get c alice ("/api/papers/" <> showText known <> "/bibtex")
       cited.body `shouldBe` "@inproceedings{singh2026,\n  title = {Second Workshop on Sign Language Processing},\n  year = 2026,\n  url = {https://aclanthology.org/2026.wslp-1.1/},\n  readstatus = {read},\n  groups = {Related work},\n  comment = {Compare with section 3}\n}"
 
       -- Papers only an import knows show for those who have them, not for everyone.
-      alices <- get c alice "/"
+      alices <- get c alice "/api/papers"
       alices `shouldSatisfy` has "Journal Article"
       alices `shouldSatisfy` has "Cognitive Science"
-      bobs <- get c (Just "bob") "/"
+      bobs <- get c (Just "bob") "/api/papers"
       bobs `shouldNotSatisfy` has "Journal Article"
       bobs `shouldSatisfy` has "Second Workshop on Sign Language Processing"
   where
@@ -57,12 +58,12 @@ joined = around withCitadel $
 imported :: Spec
 imported = around withCitadel $
   it "puts entries no group takes into a group Imported, which takes them out again when deleted" $ \c -> do
-    _ <- post c alice "/library/import" [("bibtex", "@misc{notes1999,\n  title = {Handwritten Notes},\n  year = 1999\n}"), ("group", "")]
+    _ <- sendJson c alice "POST" "/api/import" (encode (object ["bibtex" .= ("@misc{notes1999,\n  title = {Handwritten Notes},\n  year = 1999\n}" :: Text)]))
     queryText c "select string_agg(name, ' ') from library_groups" `shouldReturn` "Imported"
-    get c alice "/library" >>= (`shouldSatisfy` has "Handwritten Notes")
+    get c alice "/api/papers?shelf=library" >>= (`shouldSatisfy` has "Handwritten Notes")
     group <- queryText c "select id::text from library_groups"
-    _ <- delete c alice ("/library/groups/" <> group)
-    get c alice "/library" >>= (`shouldNotSatisfy` has "Handwritten Notes")
+    _ <- sendJson c alice "DELETE" ("/api/groups/" <> group) ""
+    get c alice "/api/papers?shelf=library" >>= (`shouldNotSatisfy` has "Handwritten Notes")
   where
     alice = Just "alice"
 

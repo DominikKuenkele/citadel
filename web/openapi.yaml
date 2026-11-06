@@ -231,6 +231,20 @@ components:
       required:
       - name
       type: object
+    NewSeed:
+      properties:
+        paper:
+          type: string
+      required:
+      - paper
+      type: object
+    NewTopic:
+      properties:
+        name:
+          type: string
+      required:
+      - name
+      type: object
     NoteChange:
       properties:
         note:
@@ -312,11 +326,103 @@ components:
       - positive
       - negative
       type: string
+    Progress:
+      properties:
+        done:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        due:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        notApplicable:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        retryLater:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - done
+      - retryLater
+      - due
+      - notApplicable
+      type: object
+    RankingWeights:
+      properties:
+        authors:
+          format: double
+          type: number
+        citations:
+          format: double
+          type: number
+        recency:
+          format: double
+          type: number
+        topic:
+          format: double
+          type: number
+        venue:
+          format: double
+          type: number
+      required:
+      - topic
+      - recency
+      - citations
+      - authors
+      - venue
+      type: object
     ReadStatus:
       enum:
       - toRead
       - haveRead
       type: string
+    Readiness:
+      properties:
+        embeddedOnly:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        knownOnly:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        neither:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        ready:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - ready
+      - embeddedOnly
+      - knownOnly
+      - neither
+      type: object
+    RunItem:
+      properties:
+        failure:
+          type: string
+        finishedAt:
+          $ref: '#/components/schemas/UTCTime'
+        stage:
+          type: string
+      required:
+      - stage
+      - finishedAt
+      type: object
     Score:
       properties:
         components:
@@ -369,6 +475,27 @@ components:
       required:
       - polarity
       type: object
+    SeedItem:
+      properties:
+        hasEmbedding:
+          type: boolean
+        link:
+          type: string
+        paperId:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        polarity:
+          $ref: '#/components/schemas/Polarity'
+        title:
+          type: string
+      required:
+      - paperId
+      - title
+      - polarity
+      - hasEmbedding
+      type: object
     SeedOutcome:
       oneOf:
       - properties:
@@ -412,6 +539,69 @@ components:
         status:
           $ref: '#/components/schemas/ReadStatus'
       type: object
+    StatusReport:
+      properties:
+        citations:
+          $ref: '#/components/schemas/Progress'
+        embedding:
+          $ref: '#/components/schemas/Progress'
+        fromAnthology:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        fromArxiv:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        fromVenuesOnly:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        importLimit:
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        latestAnthology:
+          $ref: '#/components/schemas/Day'
+        latestArxiv:
+          $ref: '#/components/schemas/Day'
+        model:
+          type: string
+        openAlex:
+          $ref: '#/components/schemas/Progress'
+        papers:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        readiness:
+          $ref: '#/components/schemas/Readiness'
+        runs:
+          items:
+            $ref: '#/components/schemas/RunItem'
+          type: array
+        semanticScholar:
+          $ref: '#/components/schemas/Progress'
+        venues:
+          items:
+            $ref: '#/components/schemas/VenueItem'
+          type: array
+      required:
+      - papers
+      - fromArxiv
+      - fromAnthology
+      - fromVenuesOnly
+      - readiness
+      - embedding
+      - semanticScholar
+      - openAlex
+      - citations
+      - runs
+      - venues
+      type: object
     Tier:
       enum:
       - tier1
@@ -419,10 +609,67 @@ components:
       - workshop
       - preprint
       type: string
+    TierChange:
+      properties:
+        tier:
+          $ref: '#/components/schemas/Tier'
+        venue:
+          type: string
+      required:
+      - venue
+      type: object
+    TierItem:
+      properties:
+        aliases:
+          items:
+            $ref: '#/components/schemas/VenueAlias'
+          type: array
+        defaultTier:
+          $ref: '#/components/schemas/Tier'
+        example:
+          type: string
+        mergeable:
+          type: boolean
+        papers:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        tier:
+          $ref: '#/components/schemas/Tier'
+        venue:
+          type: string
+      required:
+      - venue
+      - papers
+      - defaultTier
+      - mergeable
+      - aliases
+      type: object
+    TierTable:
+      properties:
+        mergeTargets:
+          items:
+            type: string
+          type: array
+        notice:
+          type: string
+        tiers:
+          items:
+            $ref: '#/components/schemas/TierItem'
+          type: array
+      required:
+      - tiers
+      - mergeTargets
+      type: object
     TopicItem:
       properties:
         name:
           type: string
+        seeds:
+          items:
+            $ref: '#/components/schemas/SeedItem'
+          type: array
         topicId:
           format: int64
           maximum: 9223372036854775807
@@ -431,7 +678,82 @@ components:
       required:
       - topicId
       - name
+      - seeds
       type: object
+    TopicsState:
+      properties:
+        notice:
+          type: string
+        topics:
+          items:
+            $ref: '#/components/schemas/TopicItem'
+          type: array
+      required:
+      - topics
+      type: object
+    UTCTime:
+      example: 2016-07-22T00:00:00Z
+      format: yyyy-mm-ddThh:MM:ssZ
+      type: string
+    VenueAlias:
+      properties:
+        manual:
+          type: boolean
+        name:
+          type: string
+        source:
+          $ref: '#/components/schemas/VenueSource'
+        sourceId:
+          type: string
+      required:
+      - source
+      - sourceId
+      - name
+      - manual
+      type: object
+    VenueItem:
+      properties:
+        harvestedAt:
+          $ref: '#/components/schemas/UTCTime'
+        included:
+          type: boolean
+        mostlyViaAnthology:
+          type: boolean
+        name:
+          type: string
+        papers:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - name
+      - papers
+      - mostlyViaAnthology
+      - included
+      type: object
+    VenueMerge:
+      properties:
+        target:
+          type: string
+        venue:
+          type: string
+      required:
+      - venue
+      - target
+      type: object
+    VenueName:
+      properties:
+        name:
+          type: string
+      required:
+      - name
+      type: object
+    VenueSource:
+      enum:
+      - semanticScholar
+      - openAlex
+      type: string
     VenueSuggestion:
       properties:
         example:
@@ -446,6 +768,27 @@ components:
       required:
       - venue
       - papers
+      type: object
+    VenueUnmerge:
+      properties:
+        source:
+          $ref: '#/components/schemas/VenueSource'
+        sourceId:
+          type: string
+      required:
+      - source
+      - sourceId
+      type: object
+    VenuesState:
+      properties:
+        notice:
+          type: string
+        venues:
+          items:
+            $ref: '#/components/schemas/VenueItem'
+          type: array
+      required:
+      - venues
       type: object
 info:
   title: Citadel
@@ -1028,6 +1371,177 @@ paths:
           description: Invalid `body`
         '404':
           description: '`paperId` not found'
+  /api/settings/tiers:
+    get:
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TierTable'
+          description: ''
+        '400':
+          description: Invalid `q`
+    put:
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/TierChange'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TierTable'
+          description: ''
+        '400':
+          description: Invalid `body` or `q`
+  /api/settings/tiers/merge:
+    post:
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/VenueMerge'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TierTable'
+          description: ''
+        '400':
+          description: Invalid `body` or `q`
+  /api/settings/tiers/unmerge:
+    post:
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/VenueUnmerge'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TierTable'
+          description: ''
+        '400':
+          description: Invalid `body` or `q`
+  /api/settings/venues:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/VenuesState'
+          description: ''
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/VenueName'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/VenuesState'
+          description: ''
+        '400':
+          description: Invalid `body`
+  /api/settings/venues/exclude:
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/VenueName'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/VenuesState'
+          description: ''
+        '400':
+          description: Invalid `body`
+  /api/settings/venues/include:
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/VenueName'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/VenuesState'
+          description: ''
+        '400':
+          description: Invalid `body`
+  /api/settings/weights:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/RankingWeights'
+          description: ''
+    put:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/RankingWeights'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/RankingWeights'
+          description: ''
+        '400':
+          description: Invalid `body`
+  /api/status:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/StatusReport'
+          description: ''
   /api/topics:
     get:
       responses:
@@ -1039,6 +1553,21 @@ paths:
                   $ref: '#/components/schemas/TopicItem'
                 type: array
           description: ''
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/NewTopic'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TopicsState'
+          description: ''
+        '400':
+          description: Invalid `body`
   /api/topics/{topicId}/papers/{paperId}/seed:
     delete:
       parameters:
@@ -1101,6 +1630,33 @@ paths:
           description: Invalid `body`
         '404':
           description: '`topicId` or `paperId` not found'
+  /api/topics/{topicId}/seeds:
+    post:
+      parameters:
+      - in: path
+        name: topicId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/NewSeed'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TopicsState'
+          description: ''
+        '400':
+          description: Invalid `body`
+        '404':
+          description: '`topicId` not found'
   /api/venues:
     get:
       parameters:

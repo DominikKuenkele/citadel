@@ -32,6 +32,25 @@ module Citadel.Web.Json
     GroupName (..),
     GroupPlace (..),
     GroupsOutcome (..),
+    SeedItem (..),
+    NewTopic (..),
+    NewSeed (..),
+    TopicsState (..),
+    RankingWeights (..),
+    TierTable (..),
+    TierItem (..),
+    VenueAlias (..),
+    VenueSource (..),
+    TierChange (..),
+    VenueMerge (..),
+    VenueUnmerge (..),
+    VenueName (..),
+    VenueItem (..),
+    VenuesState (..),
+    StatusReport (..),
+    Readiness (..),
+    Progress (..),
+    RunItem (..),
     openApi,
   )
 where
@@ -41,7 +60,6 @@ import Citadel.Domain.Paper (DatePrecision (..))
 import Citadel.Domain.Scoring (Direction (..), Factor (..), SortBy (..))
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.Venue (Tier (..))
-import Citadel.Web.Html (PDF)
 import Data.Aeson (FromJSON (..), Options (..), SumEncoding (..), ToJSON (..), defaultOptions, genericParseJSON, genericToEncoding, genericToJSON)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Char (isLower, toLower)
@@ -53,7 +71,7 @@ import Data.OpenApi qualified as OpenApi
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Time (Day)
+import Data.Time (Day, UTCTime)
 import GHC.Generics (Generic)
 import Servant.API
 import Servant.OpenApi (toOpenApi)
@@ -84,7 +102,21 @@ data JsonRoutes mode = JsonRoutes
     createGroup :: mode :- "groups" :> ReqBody '[JSON] NewGroup :> Post '[JSON] GroupsOutcome,
     renameGroup :: mode :- "groups" :> Capture "groupId" Int64 :> "name" :> ReqBody '[JSON] GroupName :> Put '[JSON] GroupsOutcome,
     moveGroup :: mode :- "groups" :> Capture "groupId" Int64 :> "place" :> ReqBody '[JSON] GroupPlace :> Put '[JSON] GroupsOutcome,
-    deleteGroup :: mode :- "groups" :> Capture "groupId" Int64 :> Delete '[JSON] GroupsOutcome
+    deleteGroup :: mode :- "groups" :> Capture "groupId" Int64 :> Delete '[JSON] GroupsOutcome,
+    createTopic :: mode :- "topics" :> ReqBody '[JSON] NewTopic :> Post '[JSON] TopicsState,
+    addSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> ReqBody '[JSON] NewSeed :> Post '[JSON] TopicsState,
+    weights :: mode :- "settings" :> "weights" :> Get '[JSON] RankingWeights,
+    setWeights :: mode :- "settings" :> "weights" :> ReqBody '[JSON] RankingWeights :> Put '[JSON] RankingWeights,
+    -- `q` filters the table by venue or proceedings title; the changes answer with it.
+    tiers :: mode :- "settings" :> "tiers" :> QueryParam "q" Text :> Get '[JSON] TierTable,
+    setTier :: mode :- "settings" :> "tiers" :> QueryParam "q" Text :> ReqBody '[JSON] TierChange :> Put '[JSON] TierTable,
+    mergeVenue :: mode :- "settings" :> "tiers" :> "merge" :> QueryParam "q" Text :> ReqBody '[JSON] VenueMerge :> Post '[JSON] TierTable,
+    unmergeVenue :: mode :- "settings" :> "tiers" :> "unmerge" :> QueryParam "q" Text :> ReqBody '[JSON] VenueUnmerge :> Post '[JSON] TierTable,
+    harvestedVenues :: mode :- "settings" :> "venues" :> Get '[JSON] VenuesState,
+    addVenue :: mode :- "settings" :> "venues" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
+    includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
+    excludeVenue :: mode :- "settings" :> "venues" :> "exclude" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
+    status :: mode :- "status" :> Get '[JSON] StatusReport
   }
   deriving stock (Generic)
 
@@ -170,8 +202,143 @@ data LibraryEntry = LibraryEntry
 
 data TopicItem = TopicItem
   { topicId :: Int64,
-    name :: Text
+    name :: Text,
+    seeds :: [SeedItem]
   }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data SeedItem = SeedItem
+  { paperId :: Int64,
+    title :: Text,
+    link :: Maybe Text,
+    polarity :: Polarity,
+    hasEmbedding :: Bool
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+newtype NewTopic = NewTopic {name :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+-- An arXiv or Anthology id, or a link to the paper there.
+newtype NewSeed = NewSeed {paper :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+-- What a change left, and what the user should read about it, such as why it was refused.
+data TopicsState = TopicsState {topics :: [TopicItem], notice :: Maybe Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+-- Only the ratio between the weights matters; 0 turns a component off.
+data RankingWeights = RankingWeights
+  { topic :: Double,
+    recency :: Double,
+    citations :: Double,
+    authors :: Double,
+    venue :: Double
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+-- `mergeTargets` are what a venue can be marked the same as.
+data TierTable = TierTable {tiers :: [TierItem], mergeTargets :: [Text], notice :: Maybe Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data TierItem = TierItem
+  { venue :: Text,
+    example :: Maybe Text,
+    papers :: Int64,
+    tier :: Maybe Tier,
+    -- What it counts as without a tier of its own.
+    defaultTier :: Tier,
+    -- Anthology venues go by their id, so they can't be marked the same as another.
+    mergeable :: Bool,
+    aliases :: [VenueAlias]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+-- Another source's venue standing for this one; only a manual one can be taken back.
+data VenueAlias = VenueAlias
+  { source :: VenueSource,
+    sourceId :: Text,
+    name :: Text,
+    manual :: Bool
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data VenueSource = SemanticScholar | OpenAlex
+  deriving stock (Eq, Show, Generic)
+
+-- No tier leaves the venue to its default.
+data TierChange = TierChange {venue :: Text, tier :: Maybe Tier}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data VenueMerge = VenueMerge {venue :: Text, target :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data VenueUnmerge = VenueUnmerge {source :: VenueSource, sourceId :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+newtype VenueName = VenueName {name :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data VenuesState = VenuesState {venues :: [VenueItem], notice :: Maybe Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+-- A venue papers are stored from; included ones are harvested from Semantic Scholar.
+data VenueItem = VenueItem
+  { name :: Text,
+    papers :: Int64,
+    mostlyViaAnthology :: Bool,
+    included :: Bool,
+    harvestedAt :: Maybe UTCTime
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data StatusReport = StatusReport
+  { importLimit :: Maybe Int,
+    -- The embedder's model, if it could be reached.
+    model :: Maybe Text,
+    papers :: Int64,
+    fromArxiv :: Int64,
+    fromAnthology :: Int64,
+    fromVenuesOnly :: Int64,
+    latestArxiv :: Maybe Day,
+    latestAnthology :: Maybe Day,
+    readiness :: Readiness,
+    embedding :: Progress,
+    semanticScholar :: Progress,
+    openAlex :: Progress,
+    citations :: Progress,
+    -- The last run of each kind of background work, by its stage name.
+    runs :: [RunItem],
+    venues :: [VenueItem]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+-- Each adds up to all papers.
+data Readiness = Readiness {ready :: Int64, embeddedOnly :: Int64, knownOnly :: Int64, neither :: Int64}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data Progress = Progress {done :: Int64, retryLater :: Int64, due :: Int64, notApplicable :: Int64}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data RunItem = RunItem {stage :: Text, finishedAt :: UTCTime, failure :: Maybe Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
@@ -233,11 +400,17 @@ newtype PdfFile = PdfFile LBS.ByteString
 instance ToSchema PdfFile where
   declareNamedSchema _ = pure (OpenApi.NamedSchema Nothing mempty {OpenApi._schemaType = Just OpenApi.OpenApiString, OpenApi._schemaFormat = Just "binary"})
 
-instance MimeRender PDF PdfFile where
-  mimeRender p (PdfFile content) = mimeRender p content
+data PDF
 
+instance Accept PDF where
+  contentType _ = "application/pdf"
+
+instance MimeRender PDF PdfFile where
+  mimeRender _ (PdfFile content) = content
+
+-- Browsers send an uploaded file with its own type.
 instance MimeUnrender PDF PdfFile where
-  mimeUnrender p = fmap PdfFile . mimeUnrender p
+  mimeUnrender _ = Right . PdfFile
 
 instance MimeUnrender OctetStream PdfFile where
   mimeUnrender p = fmap PdfFile . mimeUnrender p
@@ -303,6 +476,8 @@ instance ToJSON ReadStatus where toJSON = genericToJSON enumOptions; toEncoding 
 
 instance ToJSON Polarity where toJSON = genericToJSON enumOptions; toEncoding = genericToEncoding enumOptions
 
+instance ToJSON VenueSource where toJSON = genericToJSON enumOptions; toEncoding = genericToEncoding enumOptions
+
 instance ToSchema Factor where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions enumOptions)
 
 instance ToSchema Tier where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions enumOptions)
@@ -312,6 +487,8 @@ instance ToSchema DatePrecision where declareNamedSchema = genericDeclareNamedSc
 instance ToSchema ReadStatus where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions enumOptions)
 
 instance ToSchema Polarity where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions enumOptions)
+
+instance ToSchema VenueSource where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions enumOptions)
 
 sortNames :: [(SortBy, Text)]
 sortNames = [(ByTotal, "total"), (ByTopic, "topic"), (ByText, "text"), (ByRecency, "recency"), (ByCitations, "citations"), (ByAuthors, "authors"), (ByVenue, "venue")]
@@ -391,6 +568,10 @@ instance FromJSON ReadStatus where parseJSON = genericParseJSON enumOptions
 
 instance FromJSON Polarity where parseJSON = genericParseJSON enumOptions
 
+instance FromJSON Tier where parseJSON = genericParseJSON enumOptions
+
+instance FromJSON VenueSource where parseJSON = genericParseJSON enumOptions
+
 instance ToJSON StatusChange where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
@@ -468,3 +649,75 @@ instance ToHttpApiData LibraryShelf where
 
 instance ToParamSchema LibraryShelf where
   toParamSchema _ = enumSchema (map snd shelfNames)
+
+instance ToJSON SeedItem where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON NewTopic where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON NewSeed where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON TopicsState where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON RankingWeights where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON TierTable where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON TierItem where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON VenueAlias where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON TierChange where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON VenueMerge where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON VenueUnmerge where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON VenueName where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON VenuesState where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON VenueItem where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON StatusReport where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON Readiness where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON Progress where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON RunItem where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions

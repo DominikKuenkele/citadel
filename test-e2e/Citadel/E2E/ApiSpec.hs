@@ -24,7 +24,7 @@ changed = around withCitadel $
       starred <- sendJson c alice "PUT" (url "/star") "{\"starred\":true}"
       starred.body `shouldBe` "{\"entry\":{\"starred\":true,\"groups\":[],\"hasPdf\":false}}"
 
-      _ <- post c alice "/library/groups" [("name", "Thesis"), ("parent", "")]
+      _ <- sendJson c alice "POST" "/api/groups" "{\"name\":\"Thesis\"}"
       thesis <- queryText c "select id::text from library_groups"
       joined <- sendJson c alice "PUT" (url ("/groups/" <> thesis)) ""
       joined `shouldSatisfy` has ("\"outcome\":\"changed\"")

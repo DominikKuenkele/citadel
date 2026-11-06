@@ -685,7 +685,7 @@ signals (UserId userId) topicId search = do
         )
         select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
                sims.positive :: float8?, sims.negative :: float8?,
-               (select seeds.polarity from seeds where seeds.id = p.id) :: text?,
+               (select s.polarity from topic_seeds s join topics t on t.id = s.topic_id where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8 and s.paper_id = p.id) :: text?,
                (le.paper_id is not null) :: bool, le.status :: text?, coalesce(le.starred, false) :: bool, le.note :: text?,
                (case when le.paper_id is not null then coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = $1 :: int8 and eg.paper_id = p.id), '{}') else '{}' end) :: int8[],
                (le.paper_id is not null and exists (select from paper_files pf where pf.user_id = $1 :: int8 and pf.paper_id = p.id and pf.kind = 'pdf' and not pf.deleted)) :: bool,

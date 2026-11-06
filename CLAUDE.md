@@ -3,8 +3,8 @@
 Keeps up with computational linguistics research: papers from arXiv cs.CL, the whole ACL
 Anthology and selected venues, enriched via Semantic Scholar, in one ranked, filterable list with
 a transparent score, plus a per-user library and topics defined by seed papers. Haskell,
-PostgreSQL + pgvector; the UI moves from server-rendered htmx to a Svelte client (`web/`) that
-also works offline and becomes desktop and Android apps (Tauri). Commands: `README.md`.
+PostgreSQL + pgvector; the UI is a Svelte client (`web/`) that is to work offline and become
+desktop and Android apps (Tauri). Commands: `README.md`.
 
 ## Principles
 
@@ -12,13 +12,13 @@ also works offline and becomes desktop and Android apps (Tauri). Commands: `READ
   real need shows up.
 - Comments only where necessary, explaining a non-obvious why.
 - Unit tests for real logic (parsing, ranking, rules); one end-to-end test per feature on its
-  main path (`test-e2e/`, against fakes of the upstream sources). Don't test trivial code or
-  libraries.
+  main path (`test-e2e/`, through the JSON API, against fakes of the upstream sources). Don't
+  test trivial code or libraries.
 
 ## Architecture
 
 ```
-Citadel.Web.*       routes, handlers, the JSON API (Web.Json), HTML pages until replaced — no business logic
+Citadel.Web.*       routes, handlers, the JSON API (Web.Json) — no business logic
 Citadel.Pipeline.*  use cases orchestrating sources, domain and db
 Citadel.Sources.*   external API clients (arXiv, ACL Anthology, Semantic Scholar, OpenAlex)
 Citadel.Db.*        hasql-th statements, one module per table/aggregate

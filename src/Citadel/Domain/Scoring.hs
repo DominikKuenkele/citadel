@@ -105,10 +105,6 @@ data ListQuery = ListQuery
     minRelevance :: Maybe Double,
     venue :: Maybe Text,
     group :: Maybe Int64,
-    -- Cards folded to their header, to browse faster.
-    compact :: Bool,
-    -- The library with its group tree beside the papers.
-    groupView :: Bool,
     sortBy :: SortBy,
     direction :: Direction,
     page :: Int

@@ -114,11 +114,10 @@ spec = around withCitadel $ describe "the hourly run" $ do
     writeIORef c.upstream.s2Papers (knownPapers False)
     runApp' c runStepsOnce
     anthologyPaper <- queryText c "select id::text from papers where acl_id = '2026.trustnlp-main.4' and arxiv_id is null"
-    _ <- post c alice "/topics" [("name", "Topic")]
-    topicId <- queryText c "select id::text from topics"
-    _ <- post c alice ("/topics/" <> topicId <> "/seeds") [("paper", "2026.trustnlp-main.4")]
-    _ <- post c alice ("/papers/" <> anthologyPaper <> "/status") [("status", "to-read")]
-    _ <- post c alice ("/papers/" <> anthologyPaper <> "/star") [("starred", "true")]
+    topicId <- newTopic c alice "Topic"
+    _ <- addSeed c alice topicId "2026.trustnlp-main.4"
+    _ <- sendJson c alice "PUT" ("/api/papers/" <> anthologyPaper <> "/status") "{\"status\":\"toRead\"}"
+    _ <- sendJson c alice "PUT" ("/api/papers/" <> anthologyPaper <> "/star") "{\"starred\":true}"
     eventually (("" /=) <$> queryText c ("select looked_up_at::text from papers where id = " <> anthologyPaper))
 
     writeIORef c.upstream.s2Papers (knownPapers True)

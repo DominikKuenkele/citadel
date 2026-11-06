@@ -11,9 +11,7 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ fallback: 'index.html' }),
-			// Until the server's own pages are gone from the root.
-			paths: { base: '/app' }
+			adapter: adapter({ fallback: 'index.html' })
 		})
 	],
 	server: {

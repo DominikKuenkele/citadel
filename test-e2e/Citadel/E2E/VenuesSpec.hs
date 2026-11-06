@@ -16,8 +16,10 @@ spec = around withCitadel $
       runApp' c learnVenueAliases
       queryText c "select source || ' ' || source_id || ' ' || venue || ' ' || papers from venue_aliases" `shouldReturn` "s2 Annual Meeting of the ACL acl 6"
       queryText c ("select venue_key from papers where id = " <> showText outside) `shouldReturn` "acl"
-      page <- get c alice "/settings/tiers?q=acl"
-      page `shouldSatisfy` has "Semantic Scholar: Annual Meeting of the ACL"
+      table <- get c alice "/api/settings/tiers?q=acl"
+      table `shouldSatisfy` has "\"source\":\"semanticScholar\",\"sourceId\":\"Annual Meeting of the ACL\""
+      -- Anthology venues go by their id.
+      table `shouldSatisfy` has "\"mergeable\":false"
 
     it "rates a venue by another one marked the same in Settings, until that is undone" $ \c -> do
       paper <- insertPaper c (fixture "At a renamed venue" day) {s2Venue = Just "Interspeech Conference"}
@@ -27,15 +29,15 @@ spec = around withCitadel $
       _ <- insertPaper c (fixture "At the venue" day) {s2Venue = Just "Interspeech"}
       let venueKeys = queryText c ("select string_agg(venue_key, ' ' order by id) from papers where id in (" <> showText paper <> ", " <> showText preprint <> ")")
 
-      unknown <- post c alice "/settings/tiers/merge" [("venue", "Interspeech Conference"), ("target", "Interspeec")]
-      unknown `shouldSatisfy` has "There is no venue Interspeec."
-      _ <- post c alice "/settings/tiers/merge" [("venue", "Interspeech Conference"), ("target", "Interspeech")]
+      let merge target = sendJson c alice "POST" "/api/settings/tiers/merge" (fields [("venue", "Interspeech Conference"), ("target", target)])
+      merge "Interspeec" >>= (`shouldSatisfy` has "There is no venue Interspeec.")
+      _ <- merge "Interspeech"
       venueKeys `shouldReturn` "Interspeech Interspeech"
       queryText c "select string_agg(source || ':' || source_id, ' ' order by source, source_id) from venue_aliases where manual" `shouldReturn` "openalex:S1 s2:Interspeech Conference"
 
-      page <- post c alice "/settings/tiers/unmerge" [("source", "s2"), ("sourceId", "Interspeech Conference")]
+      table <- sendJson c alice "POST" "/api/settings/tiers/unmerge" (fields [("source", "semanticScholar"), ("sourceId", "Interspeech Conference")])
       queryText c ("select venue_key from papers where id = " <> showText paper) `shouldReturn` "Interspeech Conference"
-      page `shouldSatisfy` has "Interspeech Conference"
+      table `shouldSatisfy` has "Interspeech Conference"
   where
     day = fromGregorian 2024 6 1
     alice = Just ("alice" :: Text)

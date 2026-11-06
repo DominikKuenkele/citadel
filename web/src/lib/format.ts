@@ -24,6 +24,17 @@ export function publishedLabel(day: string, precision: DatePrecision): string {
 	}
 }
 
+// In the viewer's time zone.
+export function dateTimeLabel(iso: string): string {
+	const t = new Date(iso);
+	const two = (n: number) => String(n).padStart(2, '0');
+	return `${two(t.getDate())}.${two(t.getMonth() + 1)}.${t.getFullYear()} ${two(t.getHours())}:${two(t.getMinutes())}`;
+}
+
+export function countLabel(n: number): string {
+	return n.toLocaleString('en');
+}
+
 export function percent(x: number): string {
 	return `${Math.round(x * 100)}%`;
 }

@@ -16,16 +16,22 @@ import {
   ImportOutcome,
   Me,
   PaperPage,
+  RankingWeights,
   SeedOutcome,
   SeedState,
+  StatusReport,
+  TierTable,
   TopicItem,
-  VenueSuggestion
+  TopicsState,
+  VenueSuggestion,
+  VenuesState
 } from './model';
 import type {
   EntryOutcomeOutput,
   EntryStateOutput,
   GetApiBibtexParams,
   GetApiPapersParams,
+  GetApiSettingsTiersParams,
   GetApiVenuesParams,
   GroupItemOutput,
   GroupName,
@@ -35,15 +41,29 @@ import type {
   ImportRequest,
   MeOutput,
   NewGroup,
+  NewSeed,
+  NewTopic,
   NoteChange,
   PaperPageOutput,
+  PostApiSettingsTiersMergeParams,
+  PostApiSettingsTiersUnmergeParams,
+  PutApiSettingsTiersParams,
+  RankingWeightsOutput,
   SeedChange,
   SeedOutcomeOutput,
   SeedStateOutput,
   StarChange,
   StatusChange,
+  StatusReportOutput,
+  TierChange,
+  TierTableOutput,
   TopicItemOutput,
-  VenueSuggestionOutput
+  TopicsStateOutput,
+  VenueMerge,
+  VenueName,
+  VenueSuggestionOutput,
+  VenueUnmerge,
+  VenuesStateOutput
 } from './model';
 
 export type getApiBibtexResponse200 = {
@@ -1106,6 +1126,642 @@ const res = await fetch(getPutApiPapersPaperIdStatusUrl(paperId),
 
 
 
+export type getApiSettingsTiersResponse200 = {
+  data: TierTableOutput
+  status: 200
+}
+
+export type getApiSettingsTiersResponse400 = {
+  data: void
+  status: 400
+}
+
+export type getApiSettingsTiersResponseSuccess = (getApiSettingsTiersResponse200) & {
+  headers: Headers;
+};
+export type getApiSettingsTiersResponseError = (getApiSettingsTiersResponse400) & {
+  headers: Headers;
+};
+
+export type getApiSettingsTiersResponse = (getApiSettingsTiersResponseSuccess | getApiSettingsTiersResponseError)
+
+export const getGetApiSettingsTiersUrl = (params?: GetApiSettingsTiersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/settings/tiers?${stringifiedParams}` : `/api/settings/tiers`
+}
+
+export const getApiSettingsTiers = async (params?: GetApiSettingsTiersParams, options?: RequestInit): Promise<getApiSettingsTiersResponse> => {
+
+  const res = await fetch(getGetApiSettingsTiersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiSettingsTiersResponse
+}
+
+
+
+export type putApiSettingsTiersResponse200 = {
+  data: TierTableOutput
+  status: 200
+}
+
+export type putApiSettingsTiersResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiSettingsTiersResponseSuccess = (putApiSettingsTiersResponse200) & {
+  headers: Headers;
+};
+export type putApiSettingsTiersResponseError = (putApiSettingsTiersResponse400) & {
+  headers: Headers;
+};
+
+export type putApiSettingsTiersResponse = (putApiSettingsTiersResponseSuccess | putApiSettingsTiersResponseError)
+
+export const getPutApiSettingsTiersUrl = (params?: PutApiSettingsTiersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/settings/tiers?${stringifiedParams}` : `/api/settings/tiers`
+}
+
+export const putApiSettingsTiers = async (tierChange?: TierChange,
+    params?: PutApiSettingsTiersParams, options?: RequestInit): Promise<putApiSettingsTiersResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiSettingsTiersUrl(params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(tierChange)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiSettingsTiersResponse
+}
+
+
+
+export type postApiSettingsTiersMergeResponse200 = {
+  data: TierTableOutput
+  status: 200
+}
+
+export type postApiSettingsTiersMergeResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiSettingsTiersMergeResponseSuccess = (postApiSettingsTiersMergeResponse200) & {
+  headers: Headers;
+};
+export type postApiSettingsTiersMergeResponseError = (postApiSettingsTiersMergeResponse400) & {
+  headers: Headers;
+};
+
+export type postApiSettingsTiersMergeResponse = (postApiSettingsTiersMergeResponseSuccess | postApiSettingsTiersMergeResponseError)
+
+export const getPostApiSettingsTiersMergeUrl = (params?: PostApiSettingsTiersMergeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/settings/tiers/merge?${stringifiedParams}` : `/api/settings/tiers/merge`
+}
+
+export const postApiSettingsTiersMerge = async (venueMerge?: VenueMerge,
+    params?: PostApiSettingsTiersMergeParams, options?: RequestInit): Promise<postApiSettingsTiersMergeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiSettingsTiersMergeUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(venueMerge)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiSettingsTiersMergeResponse
+}
+
+
+
+export type postApiSettingsTiersUnmergeResponse200 = {
+  data: TierTableOutput
+  status: 200
+}
+
+export type postApiSettingsTiersUnmergeResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiSettingsTiersUnmergeResponseSuccess = (postApiSettingsTiersUnmergeResponse200) & {
+  headers: Headers;
+};
+export type postApiSettingsTiersUnmergeResponseError = (postApiSettingsTiersUnmergeResponse400) & {
+  headers: Headers;
+};
+
+export type postApiSettingsTiersUnmergeResponse = (postApiSettingsTiersUnmergeResponseSuccess | postApiSettingsTiersUnmergeResponseError)
+
+export const getPostApiSettingsTiersUnmergeUrl = (params?: PostApiSettingsTiersUnmergeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/settings/tiers/unmerge?${stringifiedParams}` : `/api/settings/tiers/unmerge`
+}
+
+export const postApiSettingsTiersUnmerge = async (venueUnmerge?: VenueUnmerge,
+    params?: PostApiSettingsTiersUnmergeParams, options?: RequestInit): Promise<postApiSettingsTiersUnmergeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiSettingsTiersUnmergeUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(venueUnmerge)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiSettingsTiersUnmergeResponse
+}
+
+
+
+export type getApiSettingsVenuesResponse200 = {
+  data: VenuesStateOutput
+  status: 200
+}
+
+export type getApiSettingsVenuesResponseSuccess = (getApiSettingsVenuesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getApiSettingsVenuesResponse = (getApiSettingsVenuesResponseSuccess)
+
+export const getGetApiSettingsVenuesUrl = () => {
+
+
+
+
+  return `/api/settings/venues`
+}
+
+export const getApiSettingsVenues = async ( options?: RequestInit): Promise<getApiSettingsVenuesResponse> => {
+
+  const res = await fetch(getGetApiSettingsVenuesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiSettingsVenuesResponse
+}
+
+
+
+export type postApiSettingsVenuesResponse200 = {
+  data: VenuesStateOutput
+  status: 200
+}
+
+export type postApiSettingsVenuesResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiSettingsVenuesResponseSuccess = (postApiSettingsVenuesResponse200) & {
+  headers: Headers;
+};
+export type postApiSettingsVenuesResponseError = (postApiSettingsVenuesResponse400) & {
+  headers: Headers;
+};
+
+export type postApiSettingsVenuesResponse = (postApiSettingsVenuesResponseSuccess | postApiSettingsVenuesResponseError)
+
+export const getPostApiSettingsVenuesUrl = () => {
+
+
+
+
+  return `/api/settings/venues`
+}
+
+export const postApiSettingsVenues = async (venueName?: VenueName, options?: RequestInit): Promise<postApiSettingsVenuesResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiSettingsVenuesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(venueName)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiSettingsVenuesResponse
+}
+
+
+
+export type postApiSettingsVenuesExcludeResponse200 = {
+  data: VenuesStateOutput
+  status: 200
+}
+
+export type postApiSettingsVenuesExcludeResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiSettingsVenuesExcludeResponseSuccess = (postApiSettingsVenuesExcludeResponse200) & {
+  headers: Headers;
+};
+export type postApiSettingsVenuesExcludeResponseError = (postApiSettingsVenuesExcludeResponse400) & {
+  headers: Headers;
+};
+
+export type postApiSettingsVenuesExcludeResponse = (postApiSettingsVenuesExcludeResponseSuccess | postApiSettingsVenuesExcludeResponseError)
+
+export const getPostApiSettingsVenuesExcludeUrl = () => {
+
+
+
+
+  return `/api/settings/venues/exclude`
+}
+
+export const postApiSettingsVenuesExclude = async (venueName?: VenueName, options?: RequestInit): Promise<postApiSettingsVenuesExcludeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiSettingsVenuesExcludeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(venueName)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiSettingsVenuesExcludeResponse
+}
+
+
+
+export type postApiSettingsVenuesIncludeResponse200 = {
+  data: VenuesStateOutput
+  status: 200
+}
+
+export type postApiSettingsVenuesIncludeResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiSettingsVenuesIncludeResponseSuccess = (postApiSettingsVenuesIncludeResponse200) & {
+  headers: Headers;
+};
+export type postApiSettingsVenuesIncludeResponseError = (postApiSettingsVenuesIncludeResponse400) & {
+  headers: Headers;
+};
+
+export type postApiSettingsVenuesIncludeResponse = (postApiSettingsVenuesIncludeResponseSuccess | postApiSettingsVenuesIncludeResponseError)
+
+export const getPostApiSettingsVenuesIncludeUrl = () => {
+
+
+
+
+  return `/api/settings/venues/include`
+}
+
+export const postApiSettingsVenuesInclude = async (venueName?: VenueName, options?: RequestInit): Promise<postApiSettingsVenuesIncludeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiSettingsVenuesIncludeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(venueName)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiSettingsVenuesIncludeResponse
+}
+
+
+
+export type getApiSettingsWeightsResponse200 = {
+  data: RankingWeightsOutput
+  status: 200
+}
+
+export type getApiSettingsWeightsResponseSuccess = (getApiSettingsWeightsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getApiSettingsWeightsResponse = (getApiSettingsWeightsResponseSuccess)
+
+export const getGetApiSettingsWeightsUrl = () => {
+
+
+
+
+  return `/api/settings/weights`
+}
+
+export const getApiSettingsWeights = async ( options?: RequestInit): Promise<getApiSettingsWeightsResponse> => {
+
+  const res = await fetch(getGetApiSettingsWeightsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? RankingWeights.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiSettingsWeightsResponse
+}
+
+
+
+export type putApiSettingsWeightsResponse200 = {
+  data: RankingWeightsOutput
+  status: 200
+}
+
+export type putApiSettingsWeightsResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiSettingsWeightsResponseSuccess = (putApiSettingsWeightsResponse200) & {
+  headers: Headers;
+};
+export type putApiSettingsWeightsResponseError = (putApiSettingsWeightsResponse400) & {
+  headers: Headers;
+};
+
+export type putApiSettingsWeightsResponse = (putApiSettingsWeightsResponseSuccess | putApiSettingsWeightsResponseError)
+
+export const getPutApiSettingsWeightsUrl = () => {
+
+
+
+
+  return `/api/settings/weights`
+}
+
+export const putApiSettingsWeights = async (rankingWeights?: RankingWeights, options?: RequestInit): Promise<putApiSettingsWeightsResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiSettingsWeightsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(rankingWeights)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? RankingWeights.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiSettingsWeightsResponse
+}
+
+
+
+export type getApiStatusResponse200 = {
+  data: StatusReportOutput
+  status: 200
+}
+
+export type getApiStatusResponseSuccess = (getApiStatusResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getApiStatusResponse = (getApiStatusResponseSuccess)
+
+export const getGetApiStatusUrl = () => {
+
+
+
+
+  return `/api/status`
+}
+
+export const getApiStatus = async ( options?: RequestInit): Promise<getApiStatusResponse> => {
+
+  const res = await fetch(getGetApiStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? StatusReport.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiStatusResponse
+}
+
+
+
 export type getApiTopicsResponse200 = {
   data: TopicItemOutput[]
   status: 200
@@ -1143,6 +1799,68 @@ export const getApiTopics = async ( options?: RequestInit): Promise<getApiTopics
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? zod.array(TopicItem).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiTopicsResponse
+}
+
+
+
+export type postApiTopicsResponse200 = {
+  data: TopicsStateOutput
+  status: 200
+}
+
+export type postApiTopicsResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiTopicsResponseSuccess = (postApiTopicsResponse200) & {
+  headers: Headers;
+};
+export type postApiTopicsResponseError = (postApiTopicsResponse400) & {
+  headers: Headers;
+};
+
+export type postApiTopicsResponse = (postApiTopicsResponseSuccess | postApiTopicsResponseError)
+
+export const getPostApiTopicsUrl = () => {
+
+
+
+
+  return `/api/topics`
+}
+
+export const postApiTopics = async (newTopic?: NewTopic, options?: RequestInit): Promise<postApiTopicsResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiTopicsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(newTopic)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TopicsState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiTopicsResponse
 }
 
 
@@ -1263,6 +1981,74 @@ const res = await fetch(getPutApiTopicsTopicIdPapersPaperIdSeedUrl(topicId,paper
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? SeedOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiTopicsTopicIdPapersPaperIdSeedResponse
+}
+
+
+
+export type postApiTopicsTopicIdSeedsResponse200 = {
+  data: TopicsStateOutput
+  status: 200
+}
+
+export type postApiTopicsTopicIdSeedsResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiTopicsTopicIdSeedsResponse404 = {
+  data: void
+  status: 404
+}
+
+export type postApiTopicsTopicIdSeedsResponseSuccess = (postApiTopicsTopicIdSeedsResponse200) & {
+  headers: Headers;
+};
+export type postApiTopicsTopicIdSeedsResponseError = (postApiTopicsTopicIdSeedsResponse400 | postApiTopicsTopicIdSeedsResponse404) & {
+  headers: Headers;
+};
+
+export type postApiTopicsTopicIdSeedsResponse = (postApiTopicsTopicIdSeedsResponseSuccess | postApiTopicsTopicIdSeedsResponseError)
+
+export const getPostApiTopicsTopicIdSeedsUrl = (topicId: number,) => {
+
+
+
+
+  return `/api/topics/${topicId}/seeds`
+}
+
+export const postApiTopicsTopicIdSeeds = async (topicId: number,
+    newSeed?: NewSeed, options?: RequestInit): Promise<postApiTopicsTopicIdSeedsResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiTopicsTopicIdSeedsUrl(topicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(newSeed)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TopicsState.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiTopicsTopicIdSeedsResponse
 }
 
 

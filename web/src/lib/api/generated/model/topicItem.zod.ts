@@ -6,12 +6,22 @@
  */
 import * as zod from 'zod';
 
+export const topicItemSeedsItemPaperIdMin = -9223372036854776000;
+export const topicItemSeedsItemPaperIdMax = 9223372036854776000;
+
 export const topicItemTopicIdMin = -9223372036854776000;
 export const topicItemTopicIdMax = 9223372036854776000;
 
 
 export const TopicItem = zod.object({
   "name": zod.string(),
+  "seeds": zod.array(zod.object({
+  "hasEmbedding": zod.boolean(),
+  "link": zod.string().optional(),
+  "paperId": zod.int().min(topicItemSeedsItemPaperIdMin).max(topicItemSeedsItemPaperIdMax),
+  "polarity": zod.enum(['positive', 'negative']),
+  "title": zod.string()
+})),
   "topicId": zod.int().min(topicItemTopicIdMin).max(topicItemTopicIdMax)
 })
 
