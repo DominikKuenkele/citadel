@@ -54,7 +54,8 @@ export const SyncedPaper = zod.object({
   "sourcePdf": zod.string().optional(),
   "tier": zod.enum(['tier1', 'tier2', 'workshop', 'preprint']),
   "title": zod.string(),
-  "venue": zod.string().optional()
+  "venue": zod.string().optional(),
+  "venueKey": zod.string().optional()
 }),
   "pdf": zod.string().optional()
 })

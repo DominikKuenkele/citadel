@@ -52,7 +52,7 @@ spec = around withCitadel $
       paper <- insertPaper c (fixture "Marked paper" day)
       _ <- send c "PUT" (paperUrl paper "/status") "{\"status\":\"toRead\"}"
       shelf c "library" >>= (`shouldSatisfy` has "Marked paper")
-      ((.body) <$> send c "PUT" (paperUrl paper "/status") "{}") `shouldReturn` "{}"
+      ((.body) <$> send c "PUT" (paperUrl paper "/status") "{}") `shouldReturn` "{\"outcome\":\"left\"}"
       shelf c "library" >>= (`shouldNotSatisfy` has "Marked paper")
       queryText c "select count(*)::text from library_entries" `shouldReturn` "0"
 
@@ -165,7 +165,7 @@ spec = around withCitadel $
       forM_ stored removeFile
       (.status) <$> get c alice (url "") `shouldReturn` 404
 
-      ((.body) <$> send c "DELETE" (url "") "") `shouldReturn` "{}"
+      ((.body) <$> send c "DELETE" (url "") "") `shouldReturn` "{\"outcome\":\"left\"}"
       (.status) <$> get c alice (url "") `shouldReturn` 404
       queryText c "select deleted::text from paper_files" `shouldReturn` "true"
       queryText c "select count(*)::text from library_entries" `shouldReturn` "0"

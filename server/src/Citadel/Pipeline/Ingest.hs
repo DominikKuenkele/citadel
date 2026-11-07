@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates) where
+module Citadel.Pipeline.Ingest (Step (..), steps, runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
@@ -41,26 +41,30 @@ import UnliftIO.Exception (displayException, tryAny)
 -- Every step finds its own work in the database, so each runs in its own loop and none
 -- waits for another; one that keeps failing, like a source that is down, holds up nothing.
 runWorkers :: App ()
-runWorkers = mapConcurrently_ (\(name, pause, step) -> forever (runStep name step >> liftIO (threadDelay (pause * 1000000)))) steps
+runWorkers = mapConcurrently_ (\Step {name, pause, work} -> forever (runStep name work >> liftIO (threadDelay (pause * 1000000)))) steps
 
 -- For the tests: every step once, in the order a paper goes through them.
 runStepsOnce :: App ()
-runStepsOnce = for_ steps (\(name, _, step) -> runStep name step)
+runStepsOnce = for_ steps (\step -> runStep step.name step.work)
 
--- Names, and seconds to wait after each pass. Workers that ask a source what changed run
--- hourly, since the sources change at most daily; workers that process what the database
--- marks as due run continuously, as an idle pass costs only a count.
-steps :: [(Text, Int, App ())]
+-- `pause` is the seconds to wait after each pass; the label and rhythm are what the status page
+-- says about the step.
+data Step = Step {name :: Text, label :: Text, rhythm :: Text, pause :: Int, work :: App ()}
+
+-- Workers that ask a source what changed run hourly, since the sources change at most daily;
+-- workers that process what the database marks as due run continuously, as an idle pass costs
+-- only a count.
+steps :: [Step]
 steps =
-  [ ("arxiv", hour, harvestRecent),
-    ("anthology", hour, syncAnthology),
-    ("venues", hour, harvestVenues),
-    ("venue-aliases", day, learnVenueAliases),
-    ("file-cleanup", day, cleanUpFiles),
-    ("embeddings", minute, embedPending),
-    ("enrichment", minute, enrichPending),
-    ("openalex", minute, openAlexPending),
-    ("citations", minute, refreshCitations)
+  [ Step "arxiv" "arXiv harvest" "hourly, the last three days" hour harvestRecent,
+    Step "anthology" "Anthology" "checked hourly, imported when the dump changed, at most daily" hour syncAnthology,
+    Step "venues" "Venue harvest" "hourly, each venue once a day" hour harvestVenues,
+    Step "venue-aliases" "Venue aliases" "daily, learned from papers placed by more than one source" day learnVenueAliases,
+    Step "file-cleanup" "File cleanup" "daily, stored files no PDF refers to any more" day cleanUpFiles,
+    Step "embeddings" "Embedding" "continuously, newest papers first" minute embedPending,
+    Step "enrichment" "Semantic Scholar lookup" "continuously, unknown papers again a day later" minute enrichPending,
+    Step "openalex" "OpenAlex lookup" "continuously, found papers again after a week, unknown ones after a day" minute openAlexPending,
+    Step "citations" "Citation refresh" "continuously, each paper once a day" minute refreshCitations
   ]
   where
     minute = 60

@@ -16,7 +16,6 @@ module Citadel.Web.Json
     TopicItem (..),
     GroupItem (..),
     VenueSuggestion (..),
-    EntryState (..),
     SeedState (..),
     EntryOutcome (..),
     SeedOutcome (..),
@@ -37,6 +36,7 @@ module Citadel.Web.Json
     TopicsState (..),
     RankingWeights (..),
     TierTable (..),
+    TierScore (..),
     TierItem (..),
     VenueAlias (..),
     VenueSource (..),
@@ -49,7 +49,7 @@ module Citadel.Web.Json
     StatusReport (..),
     Readiness (..),
     Progress (..),
-    RunItem (..),
+    WorkerItem (..),
     SyncChanges (..),
     SyncedPaper (..),
     SyncRequest (..),
@@ -95,8 +95,8 @@ data JsonRoutes mode = JsonRoutes
     topics :: mode :- "topics" :> Get '[JSON] [TopicItem],
     groups :: mode :- "groups" :> Get '[JSON] [GroupItem],
     venues :: mode :- "venues" :> QueryParam' '[Required, Strict] "q" Text :> Get '[JSON] [VenueSuggestion],
-    setStatus :: mode :- "papers" :> Capture "paperId" Int64 :> "status" :> ReqBody '[JSON] StatusChange :> Put '[JSON] EntryState,
-    setStar :: mode :- "papers" :> Capture "paperId" Int64 :> "star" :> ReqBody '[JSON] StarChange :> Put '[JSON] EntryState,
+    setStatus :: mode :- "papers" :> Capture "paperId" Int64 :> "status" :> ReqBody '[JSON] StatusChange :> Put '[JSON] EntryOutcome,
+    setStar :: mode :- "papers" :> Capture "paperId" Int64 :> "star" :> ReqBody '[JSON] StarChange :> Put '[JSON] EntryOutcome,
     joinGroup :: mode :- "papers" :> Capture "paperId" Int64 :> "groups" :> Capture "groupId" Int64 :> Put '[JSON] EntryOutcome,
     leaveGroup :: mode :- "papers" :> Capture "paperId" Int64 :> "groups" :> Capture "groupId" Int64 :> Delete '[JSON] EntryOutcome,
     setSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[JSON] SeedChange :> Put '[JSON] SeedOutcome,
@@ -104,7 +104,7 @@ data JsonRoutes mode = JsonRoutes
     pdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Get '[PDF] (Headers '[Header "Content-Disposition" Text] PdfFile),
     importPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> "import" :> Post '[JSON] EntryOutcome,
     uploadPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> ReqBody '[PDF, OctetStream] PdfFile :> Put '[JSON] EntryOutcome,
-    removePdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Delete '[JSON] EntryState,
+    removePdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Delete '[JSON] EntryOutcome,
     bibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text,
     -- Of the papers the list with these filters shows.
     listBibtex :: mode :- "bibtex" :> PaperQuery (Get '[PlainText] Text),
@@ -173,6 +173,8 @@ data PaperItem = PaperItem
     abstract :: Text,
     comment :: Maybe Text,
     venue :: Maybe Text,
+    -- What the venue filter goes by; `venue` is only the name to show.
+    venueKey :: Maybe Text,
     publishedOn :: Day,
     datePrecision :: DatePrecision,
     citationCount :: Maybe Int32,
@@ -262,7 +264,11 @@ data RankingWeights = RankingWeights
   deriving anyclass (FromJSON, ToSchema)
 
 -- `mergeTargets` are what a venue can be marked the same as.
-data TierTable = TierTable {tiers :: [TierItem], mergeTargets :: [Text], notice :: Maybe Text}
+data TierTable = TierTable {tiers :: [TierItem], tierScores :: [TierScore], mergeTargets :: [Text], notice :: Maybe Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data TierScore = TierScore {tier :: Tier, value :: Double}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
@@ -341,7 +347,7 @@ data StatusReport = StatusReport
     openAlex :: Progress,
     citations :: Progress,
     -- The last run of each kind of background work, by its stage name.
-    runs :: [RunItem],
+    workers :: [WorkerItem],
     venues :: [VenueItem]
   }
   deriving stock (Eq, Show, Generic)
@@ -356,7 +362,8 @@ data Progress = Progress {done :: Int64, retryLater :: Int64, due :: Int64, notA
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
-data RunItem = RunItem {stage :: Text, finishedAt :: UTCTime, failure :: Maybe Text}
+-- Without `finishedAt` the worker has not run yet.
+data WorkerItem = WorkerItem {stage :: Text, label :: Text, rhythm :: Text, finishedAt :: Maybe UTCTime, failure :: Maybe Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
@@ -432,11 +439,6 @@ data VenueSuggestion = VenueSuggestion
     example :: Maybe Text,
     papers :: Int64
   }
-  deriving stock (Eq, Show, Generic)
-  deriving anyclass (ToSchema)
-
--- A paper that leaves the library comes back without an entry.
-newtype EntryState = EntryState {entry :: Maybe LibraryEntry}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
@@ -626,10 +628,6 @@ instance ToJSON VenueSuggestion where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 
-instance ToJSON EntryState where
-  toJSON = genericToJSON recordOptions
-  toEncoding = genericToEncoding recordOptions
-
 instance ToJSON SeedState where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
@@ -772,6 +770,10 @@ instance ToJSON RankingWeights where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 
+instance ToJSON TierScore where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
 instance ToJSON TierTable where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
@@ -820,7 +822,7 @@ instance ToJSON Progress where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 
-instance ToJSON RunItem where
+instance ToJSON WorkerItem where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 

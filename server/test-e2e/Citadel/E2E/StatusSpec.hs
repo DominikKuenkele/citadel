@@ -34,11 +34,11 @@ spec = around withCitadel $
       report `shouldSatisfy` has "\"citations\":{\"done\":0,\"retryLater\":0,\"due\":0,\"notApplicable\":8}"
       report `shouldSatisfy` has "{\"name\":\"Interspeech\",\"papers\":0,\"mostlyViaAnthology\":false,\"included\":true}"
 
--- The runs of a report, each with whether it failed.
+-- The workers of a report, each with whether it failed.
 newtype Runs = Runs {runs :: [(Text, Bool)]}
 
 instance FromJSON Runs where
-  parseJSON = withObject "report" $ \report -> Runs <$> (report .: "runs" >>= traverse run)
+  parseJSON = withObject "report" $ \report -> Runs <$> (report .: "workers" >>= traverse run)
     where
       run :: Value -> Parser (Text, Bool)
       run = withObject "run" $ \r -> (,) <$> r .: "stage" <*> (isJust @Text <$> r .:? "failure")

@@ -11,7 +11,6 @@ import {
 import {
   AppToken,
   EntryOutcome,
-  EntryState,
   GroupItem,
   GroupsOutcome,
   ImportOutcome,
@@ -34,7 +33,6 @@ import {
 import type {
   AppTokenOutput,
   EntryOutcomeOutput,
-  EntryStateOutput,
   GetApiBibtexParams,
   GetApiPapersParams,
   GetApiSettingsTiersParams,
@@ -850,7 +848,7 @@ export const putApiPapersPaperIdGroupsGroupId = async (paperId: number,
 
 
 export type deleteApiPapersPaperIdPdfResponse200 = {
-  data: EntryStateOutput
+  data: EntryOutcomeOutput
   status: 200
 }
 
@@ -891,7 +889,7 @@ export const deleteApiPapersPaperIdPdf = async (paperId: number, options?: Reque
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as deleteApiPapersPaperIdPdfResponse
 }
 
@@ -1060,7 +1058,7 @@ export const postApiPapersPaperIdPdfImport = async (paperId: number, options?: R
 
 
 export type putApiPapersPaperIdStarResponse200 = {
-  data: EntryStateOutput
+  data: EntryOutcomeOutput
   status: 200
 }
 
@@ -1121,14 +1119,14 @@ const res = await fetch(getPutApiPapersPaperIdStarUrl(paperId),
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdStarResponse
 }
 
 
 
 export type putApiPapersPaperIdStatusResponse200 = {
-  data: EntryStateOutput
+  data: EntryOutcomeOutput
   status: 200
 }
 
@@ -1189,7 +1187,7 @@ const res = await fetch(getPutApiPapersPaperIdStatusUrl(paperId),
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryState.parse(parsedBody) : parsedBody
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdStatusResponse
 }
 

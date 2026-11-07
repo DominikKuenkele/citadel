@@ -21,11 +21,12 @@ import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
 import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
-import Citadel.Domain.Venue (ratedTier)
+import Citadel.Domain.Venue (ratedTier, tierValue)
 import Citadel.Pipeline.AppTokens qualified as Pipeline.AppTokens
 import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
 import Citadel.Pipeline.Import (ImportSummary (..))
 import Citadel.Pipeline.Import qualified as Pipeline.Import
+import Citadel.Pipeline.Ingest (Step (..), steps)
 import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (listPapers, selectedPapers)
 import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
@@ -44,6 +45,7 @@ import Control.Monad.Except (ExceptT (..))
 import Control.Monad.Reader (asks, liftIO)
 import Data.Functor ((<&>))
 import Data.Int (Int64)
+import Data.List (find)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import Data.Proxy (Proxy (..))
@@ -123,11 +125,11 @@ server webDir subject username authorization =
             setStatus = \paperId change -> do
               setHttpRoute "/api/papers/{paperId}/status"
               User user _ <- signedIn
-              entryState <$> Pipeline.Library.changeEntry user paperId (withStatus change.status),
+              changed =<< Pipeline.Library.changeEntry user paperId (withStatus change.status),
             setStar = \paperId change -> do
               setHttpRoute "/api/papers/{paperId}/star"
               User user _ <- signedIn
-              entryState <$> Pipeline.Library.changeEntry user paperId (withStar change.starred),
+              changed =<< Pipeline.Library.changeEntry user paperId (withStar change.starred),
             joinGroup = \paperId groupId -> membership paperId groupId True,
             leaveGroup = \paperId groupId -> membership paperId groupId False,
             setSeed = \topicId paperId change -> do
@@ -157,7 +159,7 @@ server webDir subject username authorization =
             removePdf = \paperId -> do
               setHttpRoute "/api/papers/{paperId}/pdf"
               User user _ <- signedIn
-              entryState <$> Pipeline.Pdfs.removePdf user paperId,
+              changed =<< Pipeline.Pdfs.removePdf user paperId,
             bibtex = \paperId -> do
               setHttpRoute "/api/papers/{paperId}/bibtex"
               User user _ <- signedIn
@@ -253,7 +255,11 @@ server webDir subject username authorization =
                     semanticScholar = progress stats.semanticScholar,
                     openAlex = progress stats.openAlex,
                     citations = progress stats.citations,
-                    runs = [Json.RunItem {stage = r.stage, finishedAt = r.finishedAt, failure = r.failure} | r <- runs],
+                    workers =
+                      [ Json.WorkerItem {stage = step.name, label = step.label, rhythm = step.rhythm, finishedAt = (.finishedAt) <$> run, failure = run >>= (.failure)}
+                      | step <- steps,
+                        let run = find (\r -> r.stage == step.name) runs
+                      ],
                     venues = map venueItem [v | v <- venues, v.included]
                   },
             syncChanges = \since -> do
@@ -314,7 +320,7 @@ server webDir subject username authorization =
       Pipeline.Library.setMembership user paperId groupId member >>= \case
         Just entry -> changed entry
         Nothing -> refused "There is no such group."
-    changed entry = pure (maybe Json.EntryLeft (\e -> Json.EntryChanged {entry = e}) (entryState entry).entry)
+    changed entry = pure (if holdsAnything entry then Json.EntryChanged {entry = libraryEntry entry} else Json.EntryLeft)
     refused reason = pure Json.EntryRefused {reason}
     -- The name as it is where the browser can take it, in ASCII where it can't.
     inlineAs name =
@@ -322,7 +328,7 @@ server webDir subject username authorization =
     tierTable search notice = do
       rows <- runDb (VenueTiers.tierRows (mfilter (not . Text.null) (Text.strip <$> search)))
       mergeTargets <- runDb VenueTiers.mergeTargets
-      pure Json.TierTable {tiers = map tierItem rows, mergeTargets, notice}
+      pure Json.TierTable {tiers = map tierItem rows, tierScores = [Json.TierScore {tier, value = tierValue tier} | tier <- [minBound .. maxBound]], mergeTargets, notice}
     venuesState notice = do
       venues <- runDb Venues.overview
       pure Json.VenuesState {venues = map venueItem venues, notice}
@@ -405,6 +411,7 @@ paperItem scored paper =
       abstract = paper.abstract,
       comment = paper.comment,
       venue = paper.venue,
+      venueKey = scored.signals.venueKey,
       publishedOn = paper.publishedOn,
       datePrecision = paper.datePrecision,
       citationCount = paper.citationCount,
@@ -430,9 +437,6 @@ libraryEntry e = Json.LibraryEntry {status = e.status, starred = e.starred, grou
 
 lastMaybe :: [a] -> Maybe a
 lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing
-
-entryState :: Entry -> Json.EntryState
-entryState e = Json.EntryState {entry = if holdsAnything e then Just (libraryEntry e) else Nothing}
 
 listQuery :: Maybe Text -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
 listQuery search days from to topic minFit venue group sort direction page =

@@ -13,6 +13,10 @@ export const tierTableTiersItemPapersMax = 9223372036854776000;
 export const TierTable = zod.object({
   "mergeTargets": zod.array(zod.string()),
   "notice": zod.string().optional(),
+  "tierScores": zod.array(zod.object({
+  "tier": zod.enum(['tier1', 'tier2', 'workshop', 'preprint']),
+  "value": zod.number()
+})),
   "tiers": zod.array(zod.object({
   "aliases": zod.array(zod.object({
   "manual": zod.boolean(),

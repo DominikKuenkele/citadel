@@ -236,11 +236,6 @@ components:
         - outcome
         title: EntryRefused
         type: object
-    EntryState:
-      properties:
-        entry:
-          $ref: '#/components/schemas/LibraryEntry'
-      type: object
     Factor:
       enum:
       - topicFit
@@ -544,6 +539,8 @@ components:
           type: string
         venue:
           type: string
+        venueKey:
+          type: string
       required:
       - paperId
       - title
@@ -662,18 +659,6 @@ components:
       - embeddedOnly
       - knownOnly
       - neither
-      type: object
-    RunItem:
-      properties:
-        failure:
-          type: string
-        finishedAt:
-          $ref: '#/components/schemas/UTCTime'
-        stage:
-          type: string
-      required:
-      - stage
-      - finishedAt
       type: object
     Score:
       properties:
@@ -831,15 +816,15 @@ components:
           type: integer
         readiness:
           $ref: '#/components/schemas/Readiness'
-        runs:
-          items:
-            $ref: '#/components/schemas/RunItem'
-          type: array
         semanticScholar:
           $ref: '#/components/schemas/Progress'
         venues:
           items:
             $ref: '#/components/schemas/VenueItem'
+          type: array
+        workers:
+          items:
+            $ref: '#/components/schemas/WorkerItem'
           type: array
       required:
       - papers
@@ -851,7 +836,7 @@ components:
       - semanticScholar
       - openAlex
       - citations
-      - runs
+      - workers
       - venues
       type: object
     SyncAnswer:
@@ -981,6 +966,17 @@ components:
       - mergeable
       - aliases
       type: object
+    TierScore:
+      properties:
+        tier:
+          $ref: '#/components/schemas/Tier'
+        value:
+          format: double
+          type: number
+      required:
+      - tier
+      - value
+      type: object
     TierTable:
       properties:
         mergeTargets:
@@ -989,12 +985,17 @@ components:
           type: array
         notice:
           type: string
+        tierScores:
+          items:
+            $ref: '#/components/schemas/TierScore'
+          type: array
         tiers:
           items:
             $ref: '#/components/schemas/TierItem'
           type: array
       required:
       - tiers
+      - tierScores
       - mergeTargets
       type: object
     TokenOutcome:
@@ -1150,6 +1151,23 @@ components:
           type: array
       required:
       - venues
+      type: object
+    WorkerItem:
+      properties:
+        failure:
+          type: string
+        finishedAt:
+          $ref: '#/components/schemas/UTCTime'
+        label:
+          type: string
+        rhythm:
+          type: string
+        stage:
+          type: string
+      required:
+      - stage
+      - label
+      - rhythm
       type: object
 info:
   title: Citadel
@@ -1616,7 +1634,7 @@ paths:
           content:
             application/json;charset=utf-8:
               schema:
-                $ref: '#/components/schemas/EntryState'
+                $ref: '#/components/schemas/EntryOutcome'
           description: ''
         '404':
           description: '`paperId` not found'
@@ -1716,7 +1734,7 @@ paths:
           content:
             application/json;charset=utf-8:
               schema:
-                $ref: '#/components/schemas/EntryState'
+                $ref: '#/components/schemas/EntryOutcome'
           description: ''
         '400':
           description: Invalid `body`
@@ -1743,7 +1761,7 @@ paths:
           content:
             application/json;charset=utf-8:
               schema:
-                $ref: '#/components/schemas/EntryState'
+                $ref: '#/components/schemas/EntryOutcome'
           description: ''
         '400':
           description: Invalid `body`

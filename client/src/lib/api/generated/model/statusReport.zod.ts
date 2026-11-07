@@ -118,11 +118,6 @@ export const StatusReport = zod.object({
   "neither": zod.int().min(statusReportReadinessNeitherMin).max(statusReportReadinessNeitherMax),
   "ready": zod.int().min(statusReportReadinessReadyMin).max(statusReportReadinessReadyMax)
 }),
-  "runs": zod.array(zod.object({
-  "failure": zod.string().optional(),
-  "finishedAt": zod.string(),
-  "stage": zod.string()
-})),
   "semanticScholar": zod.object({
   "done": zod.int().min(statusReportSemanticScholarDoneMin).max(statusReportSemanticScholarDoneMax),
   "due": zod.int().min(statusReportSemanticScholarDueMin).max(statusReportSemanticScholarDueMax),
@@ -135,6 +130,13 @@ export const StatusReport = zod.object({
   "mostlyViaAnthology": zod.boolean(),
   "name": zod.string(),
   "papers": zod.int().min(statusReportVenuesItemPapersMin).max(statusReportVenuesItemPapersMax)
+})),
+  "workers": zod.array(zod.object({
+  "failure": zod.string().optional(),
+  "finishedAt": zod.string().optional(),
+  "label": zod.string(),
+  "rhythm": zod.string(),
+  "stage": zod.string()
 }))
 })
 

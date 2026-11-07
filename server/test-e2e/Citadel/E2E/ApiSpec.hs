@@ -22,7 +22,7 @@ changed = around withCitadel $
 
       let url action = "/api/papers/" <> showText paper <> action
       starred <- sendJson c alice "PUT" (url "/star") "{\"starred\":true}"
-      starred.body `shouldBe` "{\"entry\":{\"starred\":true,\"groups\":[],\"hasPdf\":false}}"
+      starred.body `shouldBe` "{\"outcome\":\"changed\",\"entry\":{\"starred\":true,\"groups\":[],\"hasPdf\":false}}"
 
       _ <- sendJson c alice "POST" "/api/groups" "{\"name\":\"Thesis\"}"
       thesis <- queryText c "select id::text from library_groups"
@@ -36,7 +36,7 @@ changed = around withCitadel $
         `shouldReturn` "{\"outcome\":\"refused\",\"reason\":\"Neither the Anthology nor arXiv has this paper, so there is no PDF to import; upload one instead.\"}"
 
       _ <- sendJson c alice "DELETE" (url ("/groups/" <> thesis)) ""
-      ((.body) <$> sendJson c alice "PUT" (url "/star") "{\"starred\":false}") `shouldReturn` "{}"
+      ((.body) <$> sendJson c alice "PUT" (url "/star") "{\"starred\":false}") `shouldReturn` "{\"outcome\":\"left\"}"
   where
     alice = Just "alice"
     day = fromGregorian 2026 3 1

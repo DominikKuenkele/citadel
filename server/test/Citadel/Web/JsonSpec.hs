@@ -29,7 +29,7 @@ spec = describe "the JSON API" $ do
   describe "never sends null" $ do
     it "for paper pages" $ property (noNulls @PaperPage)
     it "for topics, groups and venues" $ property (\t g v -> noNulls @[TopicItem] t && noNulls @[GroupItem] g && noNulls @[VenueSuggestion] v)
-    it "for the answers to changes" $ property (\e s o p i g -> noNulls @EntryState e && noNulls @SeedState s && noNulls @EntryOutcome o && noNulls @SeedOutcome p && noNulls @ImportOutcome i && noNulls @GroupsOutcome g)
+    it "for the answers to changes" $ property (\s o p i g -> noNulls @SeedState s && noNulls @EntryOutcome o && noNulls @SeedOutcome p && noNulls @ImportOutcome i && noNulls @GroupsOutcome g)
     it "for settings and status" $ property (\t r i v s -> noNulls @TopicsState t && noNulls @RankingWeights r && noNulls @TierTable i && noNulls @VenuesState v && noNulls @StatusReport s)
     it "for app tokens" $ property (\t o -> noNulls @[AppToken] t && noNulls @TokenOutcome o)
     it "for app logins" $ property (noNulls @LoginOutcome)
@@ -72,8 +72,6 @@ deriving via GenericArbitrary ReadStatus instance Arbitrary ReadStatus
 
 deriving via GenericArbitrary Polarity instance Arbitrary Polarity
 
-deriving via GenericArbitrary EntryState instance Arbitrary EntryState
-
 deriving via GenericArbitrary SeedState instance Arbitrary SeedState
 
 deriving via GenericArbitrary EntryOutcome instance Arbitrary EntryOutcome
@@ -110,6 +108,8 @@ deriving via GenericArbitrary RankingWeights instance Arbitrary RankingWeights
 
 deriving via GenericArbitrary TierTable instance Arbitrary TierTable
 
+deriving via GenericArbitrary TierScore instance Arbitrary TierScore
+
 deriving via GenericArbitrary TierItem instance Arbitrary TierItem
 
 deriving via GenericArbitrary VenueAlias instance Arbitrary VenueAlias
@@ -134,7 +134,7 @@ deriving via GenericArbitrary Readiness instance Arbitrary Readiness
 
 deriving via GenericArbitrary Progress instance Arbitrary Progress
 
-deriving via GenericArbitrary RunItem instance Arbitrary RunItem
+deriving via GenericArbitrary WorkerItem instance Arbitrary WorkerItem
 
 deriving via GenericArbitrary AppToken instance Arbitrary AppToken
 
