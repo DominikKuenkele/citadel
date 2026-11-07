@@ -78,7 +78,16 @@
 >
 	<div class="mx-auto flex max-w-6xl items-center gap-x-2 px-6">
 		<a href={resolve('/')}>
-			<img src={asset('logo.png')} alt="Citadel" class="h-12 w-auto shrink-0 rounded-lg sm:h-20" />
+			<!-- At its shown sizes, as WebKit scales images down coarsely. -->
+			<img
+				src={asset('logo-160.png')}
+				srcset="{asset('logo-48.png')} 48w, {asset('logo-80.png')} 80w, {asset(
+					'logo-160.png'
+				)} 160w, {asset('logo-240.png')} 240w"
+				sizes="(min-width: 640px) 80px, 48px"
+				alt="Citadel"
+				class="h-12 w-auto shrink-0 rounded-lg sm:h-20"
+			/>
 		</a>
 		<nav class="hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1">
 			<Navigation />
