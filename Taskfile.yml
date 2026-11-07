@@ -7,14 +7,14 @@ tasks:
   up:
     desc: Start the dev containers, apply migrations, build the client and run the server (http://localhost:8080)
     cmds:
-      - task: deps:up
+      - task: up:deps
       - task: web:build
       - cabal run citadel
     env:
       DEV_USER: dev
       IMPORT_LIMIT: "1000"
 
-  deps:up:
+  up:deps:
     desc: >
       Start Postgres (localhost:5432), the embedder (localhost:8000) and the observability
       stack (Grafana on http://localhost:3000), then apply migrations
@@ -22,17 +22,83 @@ tasks:
       - docker compose up -d --wait db otel embedder
       - docker compose run --rm migrate
 
-  auth:up:
+  up:auth:
     desc: >
       Start Authentik (http://localhost:9001, akadmin/akadmin) and the proxy in front of `task up`,
       so http://localhost:8081 signs in like production
     cmds:
       - docker compose --profile auth up -d --wait authentik-server authentik-worker proxy
 
-  deps:down:
+  up:web:
+    desc: >
+      Run the client with live reload on http://localhost:5173, its API calls going to the
+      server of `task up`
+    dir: web
+    cmds:
+      - npm run dev
+
+  down:
     desc: Stop the dev containers, keeping their data
     cmds:
       - docker compose --profile auth stop
+
+  install:
+    desc: Install the client's dependencies, exactly as locked, and the browser its tests run in
+    dir: web
+    cmds:
+      - npm ci
+      - npx playwright install chromium
+
+  web:build:
+    internal: true
+    dir: web
+    cmds:
+      - npm run build
+
+  test:
+    desc: Run the unit tests of the server and the client
+    cmds:
+      - cabal test citadel-test
+      - npm --prefix web test
+
+  test:e2e:
+    desc: >
+      Run the end-to-end tests: the server against a fresh citadel_test database and fakes of
+      arXiv, the Anthology and Semantic Scholar, then the client in a browser against a fake API
+    cmds:
+      - docker compose up -d --wait db
+      - docker compose exec -T db psql -q -U citadel -d citadel -c "drop database if exists citadel_test" -c "create database citadel_test"
+      - docker compose run --rm -e DATABASE_URL=postgres://citadel:citadel@db:5432/citadel_test?sslmode=disable migrate
+      - cabal test citadel-e2e
+      - npm --prefix web run test:client
+
+  check:
+    desc: Fail on unformatted code, the client's type errors, or an out-of-date API description
+    cmds:
+      - ormolu --mode check $(find app src test test-e2e -name '*.hs')
+      - npm --prefix web run check
+      - task: api
+      - git diff --exit-code -- web/openapi.yaml web/src/lib/api/generated
+
+  fmt:
+    desc: Format the sources of the server and the client
+    cmds:
+      - ormolu --mode inplace $(find app src test test-e2e -name '*.hs')
+      - npm --prefix web run format
+
+  api:
+    desc: >
+      Write the JSON API's description (web/openapi.yaml) from the server's types, and generate
+      the client's typed calls and Zod checks from it; run after changing the API
+    cmds:
+      - cabal run -v0 citadel -- openapi > web/openapi.yaml
+      - npm --prefix web run api
+
+  icons:
+    desc: Make every app icon, the launch screen, the favicon and the logos from web/brand
+    dir: web
+    cmds:
+      - sh brand/icons.sh
 
   backfill:
     desc: >
@@ -43,21 +109,6 @@ tasks:
       - cabal run citadel -- backfill {{.CLI_ARGS}}
     env:
       IMPORT_LIMIT: "1000"
-
-  test:
-    desc: Run the unit tests
-    cmds:
-      - cabal test citadel-test
-
-  test:e2e:
-    desc: >
-      Run the end-to-end tests against a fresh citadel_test database, with fakes of
-      arXiv, the Anthology and Semantic Scholar
-    cmds:
-      - docker compose up -d --wait db
-      - docker compose exec -T db psql -q -U citadel -d citadel -c "drop database if exists citadel_test" -c "create database citadel_test"
-      - docker compose run --rm -e DATABASE_URL=postgres://citadel:citadel@db:5432/citadel_test?sslmode=disable migrate
-      - cabal test citadel-e2e
 
   db:reset:
     desc: Drop and recreate the local database, then migrate; the next `task up` imports a small set again
@@ -74,63 +125,13 @@ tasks:
     cmds:
       - docker compose run --rm migrate new {{.CLI_ARGS}}
 
-  fmt:
-    desc: Format all Haskell sources with ormolu (the client's with `task web:fmt`)
-    cmds:
-      - ormolu --mode inplace $(find app src test -name '*.hs')
-
-  api:
-    desc: >
-      Write the JSON API's description (web/openapi.yaml) from the server's types, and generate
-      the client's typed calls and Zod checks from it; run after changing the API
-    cmds:
-      - cabal run -v0 citadel -- openapi > web/openapi.yaml
-      - npm --prefix web run api
-
-  api:check:
-    desc: Fail if the API's description or the client generated from it is out of date
-    cmds:
-      - task: api
-      - git diff --exit-code -- web/openapi.yaml web/src/lib/api/generated
-
-  web:install:
-    desc: Install the client's dependencies, exactly as locked
-    dir: web
-    cmds:
-      - npm ci
-
-  web:dev:
-    desc: >
-      Run the client with live reload on http://localhost:5173, its API calls going to the
-      server of `task up`
-    dir: web
-    cmds:
-      - npm run dev
-
-  web:build:
-    desc: Build the client into web/build, which the server serves
-    dir: web
-    cmds:
-      - npm run build
-
-  app:dev:
+  app:desktop:
     desc: Run the development app, Citadel Dev, with live reload, built for the server of `task up`
     dir: web
     env:
       VITE_SERVER_URL: http://localhost:8080
     cmds:
       - npx tauri dev --config src-tauri/tauri.dev.conf.json
-
-  app:build:
-    desc: >
-      Build the desktop app into web/src-tauri/target/release/bundle, for the server named by
-      VITE_SERVER_URL, e.g. in .env
-    dir: web
-    preconditions:
-      - sh: test -n "$VITE_SERVER_URL"
-        msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
-    cmds:
-      - npx tauri build
 
   app:android:
     desc: >
@@ -150,7 +151,18 @@ tasks:
       - adb reverse tcp:8080 tcp:8080
       - adb shell monkey -p de.dominikkuenkele.citadel.dev -c android.intent.category.LAUNCHER 1
 
-  app:android:build:
+  release:desktop:
+    desc: >
+      Build the desktop app into web/src-tauri/target/release/bundle, for the server named by
+      VITE_SERVER_URL, e.g. in .env
+    dir: web
+    preconditions:
+      - sh: test -n "$VITE_SERVER_URL"
+        msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
+    cmds:
+      - npx tauri build
+
+  release:android:
     desc: >
       Build the Android app into web/src-tauri/gen/android/app/build/outputs, for the server named
       by VITE_SERVER_URL, e.g. in .env
@@ -160,21 +172,3 @@ tasks:
         msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
     cmds:
       - npx tauri android build --target aarch64 --apk
-
-  web:check:
-    desc: Type-check the client and check its formatting
-    dir: web
-    cmds:
-      - npm run check
-
-  web:test:
-    desc: Run the client's unit tests
-    dir: web
-    cmds:
-      - npm test
-
-  web:fmt:
-    desc: Format the client's sources with Prettier
-    dir: web
-    cmds:
-      - npm run format

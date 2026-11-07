@@ -18,37 +18,36 @@ keep: reading list, starred papers, nested groups, PDFs and BibTeX in and out.
 
 ```sh
 task up          # dev containers + migrations + client + server on http://localhost:8080
-task test        # unit tests
-task test:e2e    # end-to-end tests: fresh citadel_test database, fakes of arXiv, Anthology and S2
+task test        # unit tests of the server and the client
+task test:e2e    # end-to-end: server against fakes of its sources, client in a browser
+task check       # formatting, the client's types, API description up to date
 task fmt
-task --list      # deps:up, deps:down, db:new, backfill
+task --list      # the rest: up:deps, up:auth, down, db:new, db:reset, backfill
 ```
 
 The UI is the client app in `web/` (SvelteKit single-page app, Svelte 5, TypeScript strict,
 Tailwind v4), which the server serves from `WEB_DIR` for every path outside `/api`.
 
 ```sh
-task web:install # once, and after dependency changes
-task web:dev     # client with live reload on http://localhost:5173, API from `task up`
-task web:build   # into web/build, which the server serves
-task web:check   # types and formatting
-task web:test    # the client's unit tests
+task install     # once, and after dependency changes
+task up:web      # client with live reload on http://localhost:5173, API from `task up`
 task api         # after changing the JSON API: web/openapi.yaml and the client generated from it
+task icons       # all icons, the launch screen and logos from web/brand (needs ImageMagick)
 ```
 
 The desktop app (`web/src-tauri`, Tauri 2) is the same client, bundled:
 
 ```sh
-task app:dev     # with live reload
-task app:build   # AppImage and deb in web/src-tauri/target/release/bundle
-task app:android # the development app on the phone connected through adb
-task app:android:build  # the Android app's APK
+task app:desktop     # the development app with live reload
+task app:android     # the development app on the phone connected through adb
+task release:desktop # AppImage and deb in web/src-tauri/target/release/bundle
+task release:android # the Android app's APK
 ```
 
-`task app:dev` and `task app:android` give the development app, Citadel Dev, which installs beside
+`task app:desktop` and `task app:android` give the development app, Citadel Dev, which installs beside
 the released one with its own id, sign-in and `citadel-dev://` link. An app is built for one
-server, named by `VITE_SERVER_URL` (`task app:dev` uses your local one, and
-`task app:build` needs it set, e.g. in `.env`). On first start it opens your browser, where you
+server, named by `VITE_SERVER_URL` (`task app:desktop` uses your local one, and
+`task release:desktop` needs it set, e.g. in `.env`). On first start it opens your browser, where you
 sign in as usual and confirm. The server then gives the device a token of its own: the browser returns a
 one-time code to the app, which trades it for the token with a secret only the app holds. Settings
 lists the signed-in devices under Apps, where you can revoke them.
@@ -56,7 +55,7 @@ lists the signed-in devices under Apps, where you can revoke them.
 The JSON API is defined once, by its Servant types in `Citadel.Web.Json`; `citadel openapi`
 prints its OpenAPI description, from which Orval generates the client's typed calls and Zod
 schemas, so every response is checked against what the server declared. Generated files are
-committed; `task api:check` fails when they are out of date.
+committed; `task check` fails when they are out of date.
 
 Traces, logs and metrics: Grafana at http://localhost:3000.
 
@@ -122,7 +121,7 @@ OpenAlex keys.
 Telemetry follows the standard `OTEL_*` variables, e.g. `OTEL_TRACES_SAMPLER` or
 `OTEL_SDK_DISABLED=true`.
 
-`task auth:up` runs the same locally: Authentik on http://localhost:9001 (`akadmin`/`akadmin`),
+`task up:auth` runs the same locally: Authentik on http://localhost:9001 (`akadmin`/`akadmin`),
 set up by `authentik/blueprints/citadel.yaml`, and Traefik on http://localhost:8081 in front of
 `task up`, with the routes production needs in `proxy/routes.yaml`.
 
