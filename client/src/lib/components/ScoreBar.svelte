@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { Score } from '#lib/api/generated/model/index.ts';
+	import type { Score, Tier } from '#lib/api/generated/model/index.ts';
 	import { factorColour, factorLabel, percent, rawLabel } from '#lib/format.ts';
 
-	let { score, detailed }: { score: Score; detailed: boolean } = $props();
+	let { score, tier, detailed }: { score: Score; tier: Tier; detailed: boolean } = $props();
 
 	const totalWeight = $derived(score.components.reduce((sum, c) => sum + c.weight, 0));
 	const share = (weight: number) => (totalWeight <= 0 ? 0 : weight / totalWeight);
@@ -45,7 +45,7 @@
 				factorLabel[c.factor],
 				c.value,
 				factorColour[c.factor],
-				`${rawLabel(c, score)} · weight ${c.weight.toFixed(2)}`
+				`${rawLabel(c, score, tier)} · weight ${c.weight.toFixed(2)}`
 			)}
 		{/each}
 		{#if score.textMatch !== undefined}

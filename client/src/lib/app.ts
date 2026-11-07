@@ -1,11 +1,15 @@
 // The Tauri apps run the same client from their own files, built for one server. They sign in
 // once through the browser and then send a token of the device.
 import { ok } from '#lib/api/ok.ts';
+import { showToast } from '#lib/ui/toast.svelte.ts';
 
 export const isApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 const server = import.meta.env.VITE_SERVER_URL;
 const tokenKey = 'citadel.token';
+
+// The server didn't answer at all, as opposed to answering that something is wrong.
+export class Unreachable extends Error {}
 
 export function signedIn(): boolean {
 	return localStorage.getItem(tokenKey) !== null;
@@ -25,7 +29,9 @@ export async function setUpApp(): Promise<void> {
 		// step can't go through: the app is still signing in.
 		const token = localStorage.getItem(tokenKey);
 		headers.set('Authorization', token ? `Bearer ${token}` : 'Login');
-		const response = await appFetch(server + input, { ...init, headers });
+		const response = await appFetch(server + input, { ...init, headers }).catch(() => {
+			throw new Unreachable();
+		});
 		if (response.status === 401 && location.pathname !== '/connect') {
 			localStorage.removeItem(tokenKey);
 			location.assign('/connect');
@@ -34,8 +40,8 @@ export async function setUpApp(): Promise<void> {
 	};
 
 	// Whatever only the server can do, tried without one.
-	addEventListener('unhandledrejection', () => {
-		if (!navigator.onLine) alert('That needs a connection.');
+	addEventListener('unhandledrejection', (event) => {
+		if (event.reason instanceof Unreachable) showToast('That needs a connection.');
 	});
 
 	// A webview doesn't open new windows; links out belong in the browser.

@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { getApiVenues } from '#lib/api/generated/client.ts';
+	import { onDestroy } from 'svelte';
 	import type { VenueSuggestion } from '#lib/api/generated/model/index.ts';
 	import DateField from '#lib/components/DateField.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import type { Sort } from '#lib/library/types.ts';
 	import type { Filters, View } from '#lib/papers.ts';
 
 	let {
@@ -10,6 +11,8 @@
 		withPeriod,
 		withStatus = false,
 		defaultView = 'cards',
+		sortable,
+		suggestVenues,
 		onchange
 	}: {
 		filters: Filters;
@@ -17,12 +20,13 @@
 		// The library's own filters.
 		withStatus?: boolean;
 		defaultView?: View;
+		sortable: Sort[];
+		suggestVenues: (query: string) => Promise<VenueSuggestion[]>;
 		// Typing replaces the history entry, so going back skips half-typed searches.
 		onchange: (next: Filters, options?: { replace?: boolean }) => void;
 	} = $props();
 
-	type Sort = NonNullable<Filters['sort']>;
-	const sorts: [Sort, string][] = [
+	const sortLabels: [Sort, string][] = [
 		['total', 'Total score'],
 		['topic', 'Topic fit'],
 		['text', 'Text match'],
@@ -31,6 +35,16 @@
 		['authors', 'Author reputation'],
 		['venue', 'Venue tier']
 	];
+	// Ordering by what isn't asked for says nothing; one already set stays readable.
+	const sorts = $derived(
+		sortLabels.filter(
+			([sort]) =>
+				sort === filters.sort ||
+				(sortable.includes(sort) &&
+					(sort !== 'topic' || filters.topic !== undefined) &&
+					(sort !== 'text' || filters.q !== undefined))
+		)
+	);
 	const statuses: [NonNullable<Filters['shelf']>, string][] = [
 		['library', 'Any'],
 		['reading-list', 'Reading list'],
@@ -70,37 +84,49 @@
 	}
 
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	let venueTimer: ReturnType<typeof setTimeout> | undefined;
+	// Whatever was typed last in the page left behind stays there.
+	onDestroy(() => {
+		clearTimeout(searchTimer);
+		clearTimeout(venueTimer);
+	});
+
 	function typed() {
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(() => set({ q: search.trim() || undefined }, { replace: true }), 350);
 	}
 
-	let venueTimer: ReturnType<typeof setTimeout> | undefined;
-	function typedVenue() {
+	// The latest asking; an answer to any earlier one is out of date.
+	let asked = 0;
+
+	function suggest(text: string) {
+		const asking = ++asked;
 		clearTimeout(venueTimer);
-		const text = venue.trim();
-		if (!text) {
-			suggestions = [];
-			if (filters.venue) set({ venue: undefined });
-			return;
-		}
+		suggestions = [];
+		if (!text) return;
 		// A partly typed venue matches nothing, so it only suggests until one is picked.
 		venueTimer = setTimeout(async () => {
-			const response = await getApiVenues({ q: text });
-			suggestions = response.status === 200 ? response.data : [];
+			const found = await suggestVenues(text).catch(() => []);
+			if (asking === asked) suggestions = found;
 		}, 200);
 	}
 
+	function typedVenue() {
+		const text = venue.trim();
+		suggest(text);
+		if (!text && filters.venue) set({ venue: undefined });
+	}
+
 	function pickVenue(key: string) {
-		suggestions = [];
+		suggest('');
 		venue = key;
 		set({ venue: key });
 	}
 
 	const pill =
-		'inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs max-md:px-3 max-md:py-2.5 dark:bg-slate-800';
+		'inline-flex items-center gap-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 text-xs max-md:px-3 max-md:py-2.5';
 	const bare =
-		'border-0 bg-transparent p-0 text-xs text-slate-900 focus:outline-none dark:text-slate-100 dark:[color-scheme:dark]';
+		'border-0 bg-transparent p-0 text-xs text-slate-900 dark:text-slate-100 focus:outline-none dark:[color-scheme:dark]';
 	const view = $derived(filters.view ?? defaultView);
 	const showView = (next: View) =>
 		onchange({ ...filters, view: next === defaultView ? undefined : next });
@@ -108,7 +134,7 @@
 
 {#snippet segments(label: string, options: [string, string, boolean, () => void][])}
 	<div
-		class="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800"
+		class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5"
 		role="radiogroup"
 		aria-label={label}
 	>
@@ -121,8 +147,8 @@
 				class={[
 					'rounded-md px-2.5 py-1 text-xs font-medium transition-colors max-md:px-3 max-md:py-2',
 					checked
-						? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100'
-						: 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+						? 'bg-white text-slate-900 dark:text-slate-100 shadow-sm dark:bg-slate-700'
+						: 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
 				]}>{text}</button
 			>
 		{/each}
@@ -135,7 +161,7 @@
 		clearTimeout(searchTimer);
 		set({ q: search.trim() || undefined });
 	}}
-	class="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+	class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm"
 >
 	<div class="flex items-center gap-2 pr-2">
 		<label class="flex min-w-0 flex-1 items-center gap-2.5 pl-3.5">
@@ -153,12 +179,12 @@
 				oninput={typed}
 				placeholder="Search title, abstract, authors…"
 				aria-label="Search"
-				class="w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+				class="w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none dark:placeholder:text-slate-500"
 			/>
 		</label>
 	</div>
 	<div
-		class="flex flex-wrap items-center gap-2 border-t border-slate-100 px-2.5 py-2 dark:border-slate-800"
+		class="flex flex-wrap items-center gap-2 border-t border-slate-100 dark:border-slate-800 px-2.5 py-2"
 	>
 		{#if withPeriod}
 			{@render segments(
@@ -278,7 +304,7 @@
 		</div>
 	</div>
 	{#if suggestions.length > 0}
-		<ul class="max-h-72 overflow-y-auto border-t border-slate-100 py-1 dark:border-slate-800">
+		<ul class="max-h-72 overflow-y-auto border-t border-slate-100 dark:border-slate-800 py-1">
 			{#each suggestions as s (s.venue)}
 				<li>
 					<button

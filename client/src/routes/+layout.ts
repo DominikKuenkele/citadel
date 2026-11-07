@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { isApp, signedIn } from '#lib/app.ts';
+import { library } from '#lib/library/library.ts';
 import type { LayoutLoad } from './$types';
 
 // Rendered in the browser only, so the same build runs in the Tauri apps.
@@ -7,10 +8,15 @@ export const ssr = false;
 
 let started = false;
 
-export const load: LayoutLoad = async ({ url }) => {
-	if (isApp && !signedIn() && url.pathname !== '/connect') redirect(307, '/connect');
+export const load: LayoutLoad = async ({ url, depends, untrack }) => {
+	depends('app:groups');
+	const path = untrack(() => url.pathname);
+	if (isApp && !signedIn() && path !== '/connect') redirect(307, '/connect');
 	const starting = !started;
 	started = true;
 	// Rankings need the server; what's on the device doesn't.
-	if (isApp && starting && !navigator.onLine && url.pathname === '/') redirect(307, '/library');
+	if (isApp && starting && !navigator.onLine && path === '/') redirect(307, '/library');
+	if (path.startsWith('/connect')) return { groups: [] };
+	// A page's own load reports a failure; here it would leave no layout for the error page.
+	return { groups: await library.groups().catch(() => []) };
 };

@@ -19,6 +19,8 @@
 
 	let pages = $derived([first]);
 	let loading = $state(false);
+	// The list that a page could not be loaded for.
+	let failedFor: PaperPage | undefined = $state();
 
 	// Rankings can shift between two pages, which must not show a paper twice.
 	const papers = $derived([
@@ -28,9 +30,18 @@
 
 	async function loadMore() {
 		if (loading || !more) return;
+		const list = first;
 		loading = true;
-		const next = await loadPage(pages.length + 1).finally(() => (loading = false));
-		pages = [...pages, next];
+		try {
+			const next = await loadPage(pages.length + 1);
+			// By now the filters may have changed, and with them the list.
+			if (list === first) pages = [...pages, next];
+		} catch (error) {
+			console.warn('Loading a page failed', error);
+			failedFor = list;
+		} finally {
+			loading = false;
+		}
 	}
 
 	// Well before the end, so scrolling doesn't stop; again after each page, in case it is
@@ -56,7 +67,19 @@
 		{@render empty()}
 	{/each}
 </div>
-{#if more}
+{#if more && failedFor === first}
+	<p class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+		The next papers could not be loaded.
+		<button
+			type="button"
+			class="text-blue-600 dark:text-blue-400 hover:underline"
+			onclick={() => {
+				failedFor = undefined;
+				loadMore();
+			}}>Try again</button
+		>
+	</p>
+{:else if more}
 	<p {@attach nearEnd} class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
 		Loading…
 	</p>

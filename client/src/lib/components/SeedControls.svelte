@@ -6,6 +6,7 @@
 	import type { Polarity, TopicItem } from '#lib/api/generated/model/index.ts';
 	import { ok } from '#lib/api/ok.ts';
 	import Select from '#lib/components/Select.svelte';
+	import { showToast } from '#lib/ui/toast.svelte.ts';
 
 	let {
 		paperId,
@@ -35,7 +36,7 @@
 				seed = r.seed;
 			} else {
 				seed = before;
-				alert(r.reason);
+				showToast(r.reason);
 			}
 		} catch (error) {
 			seed = before;
@@ -49,13 +50,13 @@
 			await putApiTopicsTopicIdPapersPaperIdSeed(topic.topicId, paperId, { polarity: 'positive' })
 		);
 		if (r.outcome === 'changed') seededAs = topic.name;
-		else alert(r.reason);
+		else showToast(r.reason);
 	}
 
 	const on =
 		'border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300';
 	const off =
-		'border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800';
+		'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800';
 </script>
 
 {#if topicId !== undefined}

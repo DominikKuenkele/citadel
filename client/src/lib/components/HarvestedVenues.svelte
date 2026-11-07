@@ -80,7 +80,7 @@
 								'rounded border px-2.5 py-1 text-xs',
 								venue.included
 									? 'border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300'
-									: 'border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800'
+									: 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
 							]}>{venue.included ? '✓ Included' : 'Include'}</button
 						>
 					</td>

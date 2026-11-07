@@ -9,7 +9,11 @@ declare global {
 	}
 
 	namespace App {
-		// interface Error {}
+		interface Error {
+			message: string;
+			// There is no server to be had, as opposed to something being wrong.
+			unreachable?: boolean;
+		}
 		// interface Locals {}
 		// interface PageData {}
 		// interface PageState {}

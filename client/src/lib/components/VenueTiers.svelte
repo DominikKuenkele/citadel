@@ -16,7 +16,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import Section from '#lib/components/Section.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import { tierLabel } from '#lib/format.ts';
+	import { percent, tierLabel } from '#lib/format.ts';
 	import { buttonClass, inputClass, smallInputClass } from '#lib/ui/styles.ts';
 
 	let { initial }: { initial: TierTable } = $props();
@@ -27,6 +27,9 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const tiers = Object.keys(tierLabel) as Tier[];
+	const scores = $derived(
+		table.tierScores.map(({ tier, value }) => `${tierLabel[tier]} ${percent(value)}`).join(', ')
+	);
 	const sourceLabel: Record<VenueSource, string> = {
 		semanticScholar: 'Semantic Scholar',
 		openAlex: 'OpenAlex'
@@ -59,7 +62,7 @@
 
 <Section
 	label="Venue tiers"
-	hint="Tier 1 scores 100%, tier 2 70%, workshops 40% and preprints 10%. A venue without a tier counts as a workshop if it is in the ACL Anthology and as a preprint otherwise. Anthology venues go by their id, so ACL includes its short papers and demos. Other sources' names for a venue are learned from papers placed by more than one; where that doesn't work, mark a venue the same as another."
+	hint="Scores: {scores}. A venue without a tier counts as a workshop if it is in the ACL Anthology and as a preprint otherwise. Anthology venues go by their id, so ACL includes its short papers and demos. Other sources' names for a venue are learned from papers placed by more than one; where that doesn't work, mark a venue the same as another."
 >
 	<input
 		type="search"

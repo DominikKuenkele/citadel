@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { recalled } from '#lib/filterMemory.ts';
-	import { shownPath } from '#lib/pending.svelte.ts';
+	import { recalled } from '#lib/filterMemory.svelte.ts';
+	import { shownPath } from '#lib/pending.ts';
 	import { isActive, tabs } from '#lib/tabs.ts';
 </script>
 
 <nav
 	aria-label="Pages"
-	class="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white md:hidden dark:border-slate-800 dark:bg-slate-900"
+	class="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 md:hidden"
 >
 	{#each tabs as { href, label, icon } (href)}
 		{@const active = isActive(href, shownPath())}

@@ -6,9 +6,11 @@
 	);
 </script>
 
-{#if syncState.offline}
+{#if syncState.trouble}
 	<p class="mb-2 text-center text-xs text-slate-500 dark:text-slate-400">
-		Offline{syncState.waiting > 0 ? ` · ${waiting}` : ''}
+		{syncState.trouble === 'offline' ? 'Offline' : "Can't sync right now"}{syncState.waiting > 0
+			? ` · ${waiting}`
+			: ''}
 	</p>
 {/if}
 {#each syncState.refused as reason, index (index)}

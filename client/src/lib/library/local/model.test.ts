@@ -7,6 +7,7 @@ import {
 	replay,
 	temporaryGroupId,
 	withRealIds,
+	venueSuggestions,
 	type Snapshot
 } from './model.ts';
 
@@ -227,10 +228,18 @@ describe('listing the library', () => {
 		expect(titles({ q: 'ammars' })).toEqual([]);
 	});
 
-	it('filters by age', () => {
-		const recent = paper(9, { publishedOn: new Date().toISOString().slice(0, 10) });
-		const list = listPage({ ...library, papers: [...library.papers, recent] }, { days: 7 });
-		expect(list.papers.map((p) => p.paperId)).toEqual([9]);
+	it('filters by the venue the server files a paper under, not by its name', () => {
+		const venues = {
+			...library,
+			papers: [
+				paper(1, { venue: 'Annual Meeting of the ACL', venueKey: 'acl' }),
+				paper(2, { venue: 'Oracle Papers', venueKey: 'oracle' })
+			]
+		};
+		expect(listPage(venues, { venue: 'ACL' }).papers.map((p) => p.paperId)).toEqual([1]);
+		expect(venueSuggestions(venues, 'annual')).toEqual([
+			{ venue: 'acl', papers: 1, example: 'Annual Meeting of the ACL' }
+		]);
 	});
 
 	it('pages', () => {

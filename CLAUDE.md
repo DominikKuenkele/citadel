@@ -27,7 +27,8 @@ server/             the Haskell server, in these layers:
   Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO
 services/embedder   SPECTER2 sidecar (Python): title and abstract in, vector out
 client/             the client: SvelteKit single-page app, TypeScript strict, Tailwind
-client/src/lib/library/local  the apps' offline library: last pull + queue of changes, as files
+client/src/lib/library  one interface, two implementations: api.ts (web) and local/ (the apps'
+                    offline library: last pull + queue of changes, as files on the device)
 client/src-tauri    the desktop and Android apps: Tauri 2 around that same client
 dev/                the local sign-in setup: Authentik blueprint and proxy routes
 ```

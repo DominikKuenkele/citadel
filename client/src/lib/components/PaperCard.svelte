@@ -52,7 +52,7 @@
 			draggable={!grabbable}
 			target="_blank"
 			rel="noopener noreferrer"
-			class="text-blue-600 hover:underline dark:text-blue-400">{paper.title}</a
+			class="text-blue-600 dark:text-blue-400 hover:underline">{paper.title}</a
 		>
 	{:else}
 		{paper.title}
@@ -78,7 +78,7 @@
 	ondragstart={startDrag}
 	onmousedown={pressed}
 	onclick={clicked}
-	class="mb-2 cursor-pointer rounded-lg border border-slate-200 bg-white p-2.5 sm:px-3 dark:border-slate-800 dark:bg-slate-900"
+	class="mb-2 cursor-pointer rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:px-3"
 >
 	<div class="flex flex-wrap items-start gap-x-2 sm:flex-nowrap">
 		<h3 class="min-w-0 flex-1 pt-1 text-sm font-semibold">{@render title()}</h3>
@@ -88,7 +88,7 @@
 			aria-label={open ? 'Hide details' : 'Show details'}
 			title={open ? 'Hide details' : 'Show details'}
 			onclick={() => (open = !open)}
-			class="flex h-8 w-6 shrink-0 items-center justify-center rounded text-slate-400 max-md:h-11 max-md:w-11 hover:bg-slate-100 hover:text-slate-600 sm:order-last dark:hover:bg-slate-800 dark:hover:text-slate-200"
+			class="flex h-8 w-6 shrink-0 items-center justify-center rounded text-slate-400 max-md:h-11 max-md:w-11 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 sm:order-last dark:hover:text-slate-200"
 		>
 			<svg
 				viewBox="0 0 20 20"
@@ -115,18 +115,18 @@
 	{#if open}
 		<div class="mt-2.5">
 			{#if paper.comment}
-				<p data-text class="mb-2 cursor-text text-xs text-slate-500 italic dark:text-slate-400">
+				<p data-text class="mb-2 cursor-text text-xs text-slate-500 dark:text-slate-400 italic">
 					{paper.comment}
 				</p>
 			{/if}
 			<p data-text class="cursor-text text-sm text-slate-700 dark:text-slate-300">
 				{paper.abstract}
 			</p>
-			<ScoreBar score={paper.score} detailed />
+			<ScoreBar score={paper.score} tier={paper.tier} detailed />
 			{@render children?.()}
 		</div>
 	{:else if preview}
 		<p class="mt-2.5 line-clamp-3 text-sm text-slate-700 dark:text-slate-300">{paper.abstract}</p>
-		<ScoreBar score={paper.score} detailed={false} />
+		<ScoreBar score={paper.score} tier={paper.tier} detailed={false} />
 	{/if}
 </article>

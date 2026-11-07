@@ -8,7 +8,8 @@ import type {
 	PaperItem,
 	PaperPage,
 	SyncChanges,
-	SyncedPaper
+	SyncedPaper,
+	VenueSuggestion
 } from '#lib/api/generated/model/index.ts';
 import type { Filters } from '#lib/papers.ts';
 
@@ -163,18 +164,11 @@ function matchesSearch(paper: PaperItem, words: string[]): boolean {
 	return words.every((word) => prefixes.some((w) => w.startsWith(word)));
 }
 
-function daysAgo(days: number): string {
-	const date = new Date();
-	date.setUTCDate(date.getUTCDate() - days);
-	return date.toISOString().slice(0, 10);
-}
-
 function filtered(snapshot: Snapshot, filters: Filters): PaperItem[] {
 	const words = filters.q?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
 	const inGroups =
 		filters.group === undefined ? undefined : subgroups(snapshot.groups, filters.group);
 	const venue = filters.venue?.toLowerCase();
-	const since = filters.days === undefined ? undefined : daysAgo(filters.days);
 	return snapshot.papers
 		.map((synced) => synced.paper)
 		.filter(
@@ -183,18 +177,16 @@ function filtered(snapshot: Snapshot, filters: Filters): PaperItem[] {
 				(filters.shelf !== 'read' || paper.entry?.status === 'haveRead') &&
 				(!filters.starred || paper.entry?.starred) &&
 				(!inGroups || paper.entry?.groups.some((g) => inGroups.has(g))) &&
-				(!since || paper.publishedOn >= since) &&
 				(!filters.from || paper.publishedOn >= filters.from) &&
 				(!filters.to || paper.publishedOn <= filters.to) &&
-				(!venue || paper.venue?.toLowerCase().includes(venue)) &&
+				(!venue || paper.venueKey?.toLowerCase() === venue) &&
 				matchesSearch(paper, words)
 		);
 }
 
-const sortKeys: Record<NonNullable<Filters['sort']>, (paper: PaperItem) => number | string> = {
-	total: (p) => p.score.total,
-	text: (p) => p.score.total,
-	topic: (p) => factorValue(p, 'topicFit'),
+const sortKeys: Partial<
+	Record<NonNullable<Filters['sort']>, (paper: PaperItem) => number | string>
+> = {
 	recency: (p) => p.publishedOn,
 	citations: (p) => factorValue(p, 'citations'),
 	authors: (p) => factorValue(p, 'authorReputation'),
@@ -202,7 +194,7 @@ const sortKeys: Record<NonNullable<Filters['sort']>, (paper: PaperItem) => numbe
 };
 
 export function listPage(snapshot: Snapshot, filters: Filters, page = 1): PaperPage {
-	const key = sortKeys[filters.sort ?? 'total'];
+	const key = sortKeys[filters.sort ?? 'total'] ?? ((paper) => paper.score.total);
 	const direction = filters.dir === 'asc' ? 1 : -1;
 	const papers = filtered(snapshot, filters).sort((a, b) => {
 		const [x, y] = [key(a), key(b)];
@@ -224,6 +216,22 @@ export function pulled(snapshot: Snapshot, answer: SyncChanges, whole: boolean):
 		papers: [...kept, ...answer.papers],
 		groups: answer.groups
 	};
+}
+
+export function venueSuggestions(snapshot: Snapshot, query: string): VenueSuggestion[] {
+	const wanted = query.toLowerCase();
+	const found = new Map<string, VenueSuggestion>();
+	for (const { paper } of snapshot.papers) {
+		const venue = paper.venueKey;
+		if (!venue || !`${venue} ${paper.venue ?? ''}`.toLowerCase().includes(wanted)) continue;
+		const known = found.get(venue);
+		found.set(venue, {
+			venue,
+			papers: (known?.papers ?? 0) + 1,
+			...(paper.venue ? { example: paper.venue } : {})
+		});
+	}
+	return [...found.values()].sort((a, b) => b.papers - a.papers);
 }
 
 export const temporaryGroupId = ({ groups }: Snapshot): number =>

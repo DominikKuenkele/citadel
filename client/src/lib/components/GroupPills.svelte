@@ -1,9 +1,8 @@
 <script lang="ts">
 	import type { GroupItem, LibraryEntry } from '#lib/api/generated/model/index.ts';
-	import Popover from '#lib/components/Popover.svelte';
-	import { dismissible } from '#lib/ui/dismissible.ts';
-	import { afterChange, optimistically } from '#lib/library/entries.ts';
-	import * as library from '#lib/library/library.ts';
+	import Menu from '#lib/components/Menu.svelte';
+	import { optimistically } from '#lib/library/entries.ts';
+	import { library } from '#lib/library/library.ts';
 
 	let {
 		paperId,
@@ -26,18 +25,14 @@
 		open = false;
 		const before = entry;
 		const groups = [...(before?.groups ?? []), groupId];
-		await optimistically(before, { groups }, show, async () => {
-			return afterChange(await library.joinGroup(paperId, groupId), before);
-		});
+		await optimistically(before, { groups }, show, () => library.joinGroup(paperId, groupId));
 		onchange?.();
 	}
 
 	async function leave(groupId: number) {
 		const before = entry;
 		const groups = (before?.groups ?? []).filter((id) => id !== groupId);
-		await optimistically(before, { groups }, show, async () => {
-			return afterChange(await library.leaveGroup(paperId, groupId), before);
-		});
+		await optimistically(before, { groups }, show, () => library.leaveGroup(paperId, groupId));
 		onchange?.();
 	}
 </script>
@@ -48,7 +43,7 @@
 	>
 		{#each groups.filter((g) => member.has(g.groupId)) as g (g.groupId)}
 			<span
-				class="inline-flex items-center rounded-full bg-slate-100 py-0.5 pl-2 text-slate-700 max-md:pl-3 dark:bg-slate-800 dark:text-slate-200"
+				class="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 py-0.5 pl-2 text-slate-700 dark:text-slate-200 max-md:pl-3"
 			>
 				{g.path.join(' / ')}
 				<button
@@ -61,33 +56,31 @@
 				>
 			</span>
 		{/each}
-		<div class="relative" {@attach dismissible(() => (open = false))}>
-			<button
-				type="button"
-				onclick={() => (open = !open)}
-				title="Add to a group"
-				aria-label="Add to a group"
-				aria-expanded={open}
-				class="rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-slate-500 max-md:px-3.5 max-md:py-1.5 max-md:text-base hover:border-slate-400 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
-				>+</button
-			>
-			{#if open}
-				<Popover
+		<Menu
+			title="Add to a group"
+			place="md:left-0 md:mt-1 md:max-h-72 md:w-64 md:overflow-y-auto md:p-1"
+			bind:open
+		>
+			{#snippet trigger()}
+				<button
+					type="button"
+					onclick={() => (open = !open)}
 					title="Add to a group"
-					place="md:left-0 md:mt-1 md:max-h-72 md:w-64 md:overflow-y-auto md:p-1"
-					onclose={() => (open = false)}
+					aria-label="Add to a group"
+					aria-expanded={open}
+					class="rounded-full border border-dashed border-slate-300 dark:border-slate-700 px-2 py-0.5 text-slate-500 dark:text-slate-400 max-md:px-3.5 max-md:py-1.5 max-md:text-base hover:border-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+					>+</button
 				>
-					{#each groups.filter((g) => !member.has(g.groupId)) as g (g.groupId)}
-						<button
-							type="button"
-							onclick={() => join(g.groupId)}
-							style:padding-left="{0.5 + g.depth * 0.9}rem"
-							class="block w-full rounded py-1 pr-2 text-left text-slate-700 max-md:py-2.5 max-md:text-sm hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-							>{g.name}</button
-						>
-					{/each}
-				</Popover>
-			{/if}
-		</div>
+			{/snippet}
+			{#each groups.filter((g) => !member.has(g.groupId)) as g (g.groupId)}
+				<button
+					type="button"
+					onclick={() => join(g.groupId)}
+					style:padding-left="{0.5 + g.depth * 0.9}rem"
+					class="block w-full rounded py-1 pr-2 text-left text-slate-700 dark:text-slate-200 max-md:py-2.5 max-md:text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+					>{g.name}</button
+				>
+			{/each}
+		</Menu>
 	</div>
 {/if}

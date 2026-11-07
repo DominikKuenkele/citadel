@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { WorkerItem } from '#lib/api/generated/model/index.ts';
 	import ProgressBar from '#lib/components/ProgressBar.svelte';
 	import Section from '#lib/components/Section.svelte';
 	import { countLabel, dateTimeLabel, publishedLabel } from '#lib/format.ts';
@@ -7,27 +8,10 @@
 	let { data }: PageProps = $props();
 
 	const status = $derived(data.status);
-	const workers: [string, string, string][] = [
-		['arxiv', 'arXiv harvest', 'hourly, the last three days'],
-		['anthology', 'Anthology', 'checked hourly, imported when the dump changed, at most daily'],
-		['venues', 'Venue harvest', 'hourly, each venue once a day'],
-		['venue-aliases', 'Venue aliases', 'daily, learned from papers placed by more than one source'],
-		['file-cleanup', 'File cleanup', 'daily, stored files no PDF refers to any more'],
-		['embeddings', 'Embedding', 'continuously, newest papers first'],
-		['enrichment', 'Semantic Scholar lookup', 'continuously, unknown papers again a day later'],
-		[
-			'openalex',
-			'OpenAlex lookup',
-			'continuously, found papers again after a week, unknown ones after a day'
-		],
-		['citations', 'Citation refresh', 'continuously, each paper once a day']
-	];
-
-	function runState(stage: string): string {
-		const run = status.runs.find((r) => r.stage === stage);
-		if (!run) return 'never ran';
-		const at = dateTimeLabel(run.finishedAt);
-		return run.failure ? `failed ${at}: ${run.failure}` : `completed ${at}`;
+	function runState({ finishedAt, failure }: WorkerItem): string {
+		if (!finishedAt) return 'never ran';
+		const at = dateTimeLabel(finishedAt);
+		return failure ? `failed ${at}: ${failure}` : `completed ${at}`;
 	}
 
 	const latest = (day: string | undefined) =>
@@ -57,8 +41,8 @@
 	>
 		<table class="w-full text-sm">
 			<tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-				{#each workers as [stage, label, rhythm] (stage)}
-					{@render row(label, `${runState(stage)} · ${rhythm}`)}
+				{#each status.workers as worker (worker.stage)}
+					{@render row(worker.label, `${runState(worker)} · ${worker.rhythm}`)}
 				{/each}
 			</tbody>
 		</table>

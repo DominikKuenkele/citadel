@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { getApiPapersPaperIdBibtex } from '#lib/api/generated/client.ts';
 	import type { LibraryEntry, ReadStatus } from '#lib/api/generated/model/index.ts';
-	import * as library from '#lib/library/library.ts';
-	import Popover from '#lib/components/Popover.svelte';
-	import { dismissible } from '#lib/ui/dismissible.ts';
 	import { afterChange, optimistically } from '#lib/library/entries.ts';
+	import { library } from '#lib/library/library.ts';
+	import Menu from '#lib/components/Menu.svelte';
+	import { menuItemClass as item } from '#lib/ui/styles.ts';
 
 	let {
 		paperId,
@@ -19,16 +19,12 @@
 
 	async function setStar() {
 		const starred = !entry?.starred;
-		await optimistically(entry, { starred }, show, async () => {
-			return library.setStar(paperId, starred);
-		});
+		await optimistically(entry, { starred }, show, () => library.setStar(paperId, starred));
 	}
 
 	async function setStatus(status: ReadStatus) {
 		const next = entry?.status === status ? undefined : status;
-		await optimistically(entry, { status: next }, show, async () => {
-			return library.setStatus(paperId, next);
-		});
+		await optimistically(entry, { status: next }, show, () => library.setStatus(paperId, next));
 	}
 
 	async function importPdf() {
@@ -43,7 +39,8 @@
 
 	async function removePdf() {
 		menuOpen = false;
-		if (confirm('Remove the stored PDF?')) entry = await library.removePdf(paperId);
+		if (confirm('Remove the stored PDF?'))
+			entry = afterChange(await library.removePdf(paperId), entry);
 	}
 
 	async function copyBibtex() {
@@ -55,9 +52,7 @@
 	}
 
 	const off =
-		'border-slate-300 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800';
-	const item =
-		'block w-full rounded px-2 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 max-md:py-3 max-md:text-sm';
+		'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800';
 </script>
 
 {#snippet toggle(
@@ -90,72 +85,66 @@
 {/snippet}
 
 <span class="flex gap-1.5 max-sm:gap-2.5">
-	<div class="relative" {@attach dismissible(() => (menuOpen = false))}>
-		<!-- With a PDF, a click opens it and the menu is a right-click (a long press) away. -->
-		<button
-			type="button"
-			onclick={() => (entry?.hasPdf ? library.openPdf(paperId) : (menuOpen = !menuOpen))}
-			oncontextmenu={(e) => {
-				e.preventDefault();
-				menuOpen = !menuOpen;
-			}}
-			title={entry?.hasPdf ? 'Open the PDF; right-click for more' : 'Add a PDF'}
-			aria-label={entry?.hasPdf ? 'PDF' : 'Add a PDF'}
-			aria-expanded={menuOpen}
-			class={[
-				'flex h-8 items-center rounded-md border px-2 text-xs font-medium max-sm:h-10 max-sm:px-3',
-				entry?.hasPdf
-					? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300'
-					: off
-			]}>PDF</button
-		>
-		{#if menuOpen}
-			<Popover
-				title="PDF"
-				place="md:right-0 md:mt-1 md:w-56 md:p-1 md:text-xs"
-				onclose={() => (menuOpen = false)}
+	<Menu title="PDF" place="md:right-0 md:mt-1 md:w-56 md:p-1 md:text-xs" bind:open={menuOpen}>
+		{#snippet trigger()}
+			<!-- With a PDF, a click opens it and the menu is a right-click (a long press) away. -->
+			<button
+				type="button"
+				onclick={() => (entry?.hasPdf ? library.openPdf(paperId) : (menuOpen = !menuOpen))}
+				oncontextmenu={(e) => {
+					e.preventDefault();
+					menuOpen = !menuOpen;
+				}}
+				title={entry?.hasPdf ? 'Open the PDF; right-click for more' : 'Add a PDF'}
+				aria-label={entry?.hasPdf ? 'PDF' : 'Add a PDF'}
+				aria-expanded={menuOpen}
+				class={[
+					'flex h-8 items-center rounded-md border px-2 text-xs font-medium max-sm:h-10 max-sm:px-3',
+					entry?.hasPdf
+						? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300'
+						: off
+				]}>PDF</button
 			>
-				{#if entry?.hasPdf}
-					<button
-						type="button"
-						onclick={() => {
-							menuOpen = false;
-							library.openPdf(paperId);
-						}}
-						class={item}>Open</button
-					>
-				{/if}
-				{#if sourcePdf}
-					<a
-						href={sourcePdf}
-						target="_blank"
-						rel="noopener noreferrer"
-						onclick={() => (menuOpen = false)}
-						class={item}>Open at the source</a
-					>
-				{/if}
-				<button type="button" onclick={importPdf} class={item}
-					>{entry?.hasPdf
-						? 'Import again from the source'
-						: 'Import from the Anthology or arXiv'}</button
-				>
-				<label class="{item} cursor-pointer">
-					{entry?.hasPdf ? 'Replace with a file…' : 'Upload a file…'}
-					<input
-						type="file"
-						accept="application/pdf"
-						class="sr-only"
-						onchange={(e) => uploadPdf(e.currentTarget.files?.[0])}
-					/>
-				</label>
-				{#if entry?.hasPdf}
-					<button type="button" onclick={removePdf} class="{item} text-red-600 dark:text-red-400"
-						>Remove</button
-					>
-				{/if}
-			</Popover>
+		{/snippet}
+		{#if entry?.hasPdf}
+			<button
+				type="button"
+				onclick={() => {
+					menuOpen = false;
+					library.openPdf(paperId);
+				}}
+				class={item}>Open</button
+			>
 		{/if}
-	</div>
+		{#if sourcePdf}
+			<a
+				href={sourcePdf}
+				target="_blank"
+				rel="noopener noreferrer"
+				onclick={() => (menuOpen = false)}
+				class={item}>Open at the source</a
+			>
+		{/if}
+		<button type="button" onclick={importPdf} class={item}
+			>{entry?.hasPdf
+				? 'Import again from the source'
+				: 'Import from the Anthology or arXiv'}</button
+		>
+		<label class="{item} cursor-pointer">
+			{entry?.hasPdf ? 'Replace with a file…' : 'Upload a file…'}
+			<input
+				type="file"
+				accept="application/pdf"
+				class="sr-only"
+				onchange={(e) => uploadPdf(e.currentTarget.files?.[0])}
+			/>
+		</label>
+		{#if entry?.hasPdf}
+			<button type="button" onclick={removePdf} class="{item} text-red-600 dark:text-red-400"
+				>Remove</button
+			>
+		{/if}
+	</Menu>
 	{@render toggle(
 		entry?.starred ?? false,
 		entry?.starred ? 'Unstar' : 'Star: worth keeping',

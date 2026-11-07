@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { fakeApi } from './fakeApi.ts';
 
+const listed = {
+	authors: [],
+	abstract: '',
+	publishedOn: '2026-01-01',
+	datePrecision: 'day',
+	tier: 'tier1',
+	score: { total: 0.5, components: [] }
+};
+
 test('lists the papers and searches them on the server', async ({ page }) => {
 	const api = await fakeApi(page);
 	await page.goto('/');
@@ -77,4 +86,60 @@ test('makes a paper a seed of a topic through the themed menu', async ({ page })
 	await page.getByRole('option', { name: 'Syntax' }).getByRole('button').click();
 	await expect(tile.getByText('Seed of Syntax')).toBeVisible();
 	expect(api.changes()[0]?.path).toBe('/api/topics/5/papers/1/seed');
+});
+
+test('tab links lead back to the filters a page was left with', async ({ page }) => {
+	await fakeApi(page);
+	await page.goto('/');
+	await page.getByLabel('Search').fill('speech');
+	await expect(page).toHaveURL(/q=speech/);
+
+	await page.getByRole('link', { name: 'Library', exact: true }).locator('visible=true').click();
+	await expect(page).toHaveURL(/library/);
+	await page.getByRole('link', { name: 'Papers', exact: true }).locator('visible=true').click();
+	await expect(page).toHaveURL(/q=speech/);
+});
+
+test('leaving a page drops the search still being typed', async ({ page }) => {
+	await fakeApi(page);
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Parsing with grammars' })).toBeVisible();
+
+	await page.getByLabel('Search').pressSequentially('sp');
+	await page.getByRole('link', { name: 'Settings', exact: true }).locator('visible=true').click();
+	await page.waitForTimeout(600);
+	await expect(page).toHaveURL(/settings/);
+});
+
+test('a page still loading stays out of a list filtered meanwhile', async ({ page }) => {
+	await fakeApi(page);
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(
+		(url) => url.pathname === '/api/papers',
+		async (route) => {
+			const url = new URL(route.request().url());
+			const list = url.searchParams.get('q') ?? 'old';
+			const number = Number(url.searchParams.get('page') ?? 1);
+			if (number === 2) await held;
+			const papers = Array.from({ length: 20 }, (_, index) => ({
+				...listed,
+				paperId: 1000 * number + index + (list === 'old' ? 0 : 500),
+				title: `${list} ${number}-${index}`
+			}));
+			await route.fulfill({ json: { papers, total: 100, pageSize: 20 } });
+		}
+	);
+	const secondPage = page.waitForRequest((request) => request.url().includes('page=2'));
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'old 1-0' })).toBeVisible();
+	await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+	await secondPage;
+
+	await page.getByLabel('Search').fill('new');
+	await page.getByLabel('Search').press('Enter');
+	await expect(page.getByRole('heading', { name: 'new 1-0' })).toBeVisible();
+	release();
+	await page.waitForTimeout(200);
+	await expect(page.getByRole('heading', { name: /^old/ })).toHaveCount(0);
 });

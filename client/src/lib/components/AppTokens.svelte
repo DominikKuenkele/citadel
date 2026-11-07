@@ -29,7 +29,7 @@
 					type="button"
 					aria-label="Revoke {token.name}"
 					onclick={() => revoke(token.tokenId)}
-					class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+					class="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
 					>Revoke</button
 				>
 			</li>

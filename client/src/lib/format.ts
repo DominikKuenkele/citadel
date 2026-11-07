@@ -69,9 +69,7 @@ export const factorColour: Record<Factor, string> = {
 	venueTier: '#10b981'
 };
 
-const tiers: Tier[] = ['tier1', 'tier2', 'workshop', 'preprint'];
-
-export function rawLabel(c: ScoreComponent, score: Score): string {
+export function rawLabel(c: ScoreComponent, score: Score, tier: Tier): string {
 	switch (c.factor) {
 		case 'topicFit':
 			return `cosine ${c.raw.toFixed(3)}`;
@@ -89,9 +87,7 @@ export function rawLabel(c: ScoreComponent, score: Score): string {
 						: '';
 			return `h-index ${c.raw.toFixed(1)}${positions}`;
 		}
-		case 'venueTier': {
-			const tier = tiers[Math.round(c.raw)];
-			return tier ? tierLabel[tier] : '';
-		}
+		case 'venueTier':
+			return tierLabel[tier];
 	}
 }

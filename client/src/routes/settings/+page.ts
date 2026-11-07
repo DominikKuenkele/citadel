@@ -1,10 +1,10 @@
-import { error } from '@sveltejs/kit';
 import {
 	getApiSettingsTiers,
 	getApiSettingsVenues,
 	getApiSettingsWeights,
 	getApiTokens
 } from '#lib/api/generated/client.ts';
+import { loaded } from '#lib/api/ok.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async () => {
@@ -14,6 +14,10 @@ export const load: PageLoad = async () => {
 		getApiSettingsVenues(),
 		getApiTokens()
 	]);
-	if (tiers.status !== 200) error(tiers.status, 'The venue tiers could not be loaded.');
-	return { weights: weights.data, tiers: tiers.data, venues: venues.data, tokens: tokens.data };
+	return {
+		weights: loaded(weights),
+		tiers: loaded(tiers),
+		venues: loaded(venues),
+		tokens: loaded(tokens)
+	};
 };

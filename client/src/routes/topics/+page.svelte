@@ -41,7 +41,7 @@
 
 	async function removeSeed(topicId: number, paperId: number) {
 		ok(await deleteApiTopicsTopicIdPapersPaperIdSeed(topicId, paperId));
-		topics = (await getApiTopics()).data;
+		topics = ok(await getApiTopics());
 	}
 </script>
 
@@ -90,7 +90,7 @@
 							href={seed.link}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="min-w-0 flex-1 text-blue-600 hover:underline dark:text-blue-400"
+							class="min-w-0 flex-1 text-blue-600 dark:text-blue-400 hover:underline"
 							>{seed.title}</a
 						>
 						<span class="text-xs text-slate-500 dark:text-slate-400">
@@ -99,7 +99,7 @@
 						<button
 							type="button"
 							onclick={() => removeSeed(topic.topicId, seed.paperId)}
-							class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+							class="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
 							>Remove</button
 						>
 					</li>

@@ -22,7 +22,13 @@ export const readingCopy = (name: string, title: string) =>
 
 export async function readJson<T>(name: string): Promise<T | undefined> {
 	const content = await readBytes(name);
-	return content && JSON.parse(new TextDecoder().decode(content));
+	if (!content) return undefined;
+	try {
+		return JSON.parse(new TextDecoder().decode(content));
+	} catch {
+		// As good as gone: a library comes anew with the next pull.
+		return undefined;
+	}
 }
 
 let writes: Promise<unknown> = Promise.resolve();

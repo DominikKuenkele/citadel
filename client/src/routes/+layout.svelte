@@ -1,14 +1,14 @@
 <script lang="ts">
 	import '../app.css';
-	import { beforeNavigate, goto, preloadData } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { getApiMe } from '#lib/api/generated/client.ts';
 	import { isApp, signedIn } from '#lib/app.ts';
 	import Navigation from '#lib/components/Navigation.svelte';
-	import SyncNotice from '#lib/components/SyncNotice.svelte';
+	import Toast from '#lib/components/Toast.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
-	import { recalled } from '#lib/filterMemory.ts';
+	import { recalled, remember } from '#lib/filterMemory.svelte.ts';
 	import { swipeable } from '#lib/ui/swipe.ts';
 	import { isActive, tabs } from '#lib/tabs.ts';
 	import { toggleTheme } from '#lib/theme.ts';
@@ -22,6 +22,10 @@
 			: getApiMe()
 					.then((response) => response.data)
 					.catch(() => undefined);
+	afterNavigate(({ to }) => {
+		if (to) remember(to.url.pathname, to.url.search);
+	});
+
 	const showsTabs = $derived(!page.url.pathname.startsWith(resolve('/connect')));
 
 	// A touch keyboard stays up until told otherwise, also after Enter did what it does.
@@ -74,7 +78,7 @@
 <svelte:document onkeydown={closeKeyboard} />
 
 <header
-	class="border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3 dark:border-slate-800 dark:bg-slate-900"
+	class="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 sm:px-6 sm:py-3"
 >
 	<div class="mx-auto flex max-w-6xl items-center gap-x-2 px-6">
 		<a href={resolve('/')}>
@@ -93,7 +97,7 @@
 			<Navigation />
 		</nav>
 		<span
-			class="ml-auto hidden truncate text-sm text-slate-500 md:ml-0 md:block dark:text-slate-400"
+			class="ml-auto hidden truncate text-sm text-slate-500 dark:text-slate-400 md:ml-0 md:block"
 		>
 			{#await me then user}{user?.name}{/await}
 		</span>
@@ -101,7 +105,7 @@
 			type="button"
 			onclick={toggleTheme}
 			aria-label="Switch between light and dark"
-			class="ml-auto flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 md:ml-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+			class="ml-auto flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 md:ml-0"
 		>
 			<svg viewBox="0 0 20 20" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8"
 				><path d="M16.5 11.5A7 7 0 1 1 8.5 3.5a5.5 5.5 0 0 0 8 8z" /></svg
@@ -117,11 +121,17 @@
 		{@attach swipeable((direction) => neighbour(direction) !== undefined, preview, swipe)}
 		class={['mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6', showsTabs && 'max-md:pb-20']}
 	>
-		{#if isApp}<SyncNotice />{/if}
+		{#if isApp}
+			{#await import('#lib/components/SyncNotice.svelte') then { default: SyncNotice }}
+				<SyncNotice />
+			{/await}
+		{/if}
 		{@render children()}
 	</main>
 </div>
 
 {#if showsTabs}<TabBar />{/if}
+
+<Toast />
 
 {#if navigating.to}<div class="progress fixed inset-x-0 top-0 z-50 h-0.5 bg-blue-500"></div>{/if}

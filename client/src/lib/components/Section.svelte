@@ -5,10 +5,10 @@
 </script>
 
 <section
-	class="rounded-lg border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900"
+	class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4"
 >
 	{#if label}
-		<h2 class="mb-1 text-xs font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+		<h2 class="mb-1 text-xs font-bold tracking-wider text-slate-500 dark:text-slate-400 uppercase">
 			{label}
 		</h2>
 	{/if}

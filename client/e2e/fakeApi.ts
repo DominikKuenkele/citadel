@@ -44,6 +44,7 @@ const topics: TopicItem[] = [{ topicId: 5, name: 'Syntax', seeds: [] }];
 
 const tiers: TierTable = {
 	mergeTargets: [],
+	tierScores: [{ tier: 'tier1', value: 1 }],
 	tiers: [
 		{
 			venue: 'acl',
@@ -110,7 +111,7 @@ export async function fakeApi(page: Page) {
 			}
 			if (path.endsWith('/star')) {
 				const { starred } = request.postDataJSON();
-				return answer(route, { entry: { starred, groups: [], hasPdf: false } });
+				return answer(route, { outcome: 'changed', entry: { starred, groups: [], hasPdf: false } });
 			}
 			if (method === 'POST' && path === '/api/groups') {
 				groups = [...groups, group(2, request.postDataJSON().name)];

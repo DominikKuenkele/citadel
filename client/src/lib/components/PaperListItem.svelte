@@ -9,16 +9,15 @@
 		paper,
 		compact,
 		grabbable = false,
-		topicId,
-		topics,
+		seeding,
 		groups,
 		ongroupschange
 	}: {
 		paper: PaperItem;
 		compact: boolean;
 		grabbable?: boolean;
-		topicId: number | undefined;
-		topics: TopicItem[];
+		// Where a paper can be made a seed, of the topic open or of any of these.
+		seeding?: { topicId: number | undefined; topics: TopicItem[] };
 		groups: GroupItem[];
 		// The paper joined or left a group.
 		ongroupschange?: () => void;
@@ -39,7 +38,9 @@
 			onchange={ongroupschange}
 			bind:entry
 		/>{/snippet}
-	<div class="mt-2.5 flex flex-wrap items-start gap-2">
-		<SeedControls paperId={paper.paperId} {topicId} {topics} bind:seed />
-	</div>
+	{#if seeding}
+		<div class="mt-2.5 flex flex-wrap items-start gap-2">
+			<SeedControls paperId={paper.paperId} {...seeding} bind:seed />
+		</div>
+	{/if}
 </PaperCard>

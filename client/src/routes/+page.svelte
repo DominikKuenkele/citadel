@@ -5,10 +5,10 @@
 	import PaperFeed from '#lib/components/PaperFeed.svelte';
 	import PaperListItem from '#lib/components/PaperListItem.svelte';
 	import TopicChips from '#lib/components/TopicChips.svelte';
-	import { getApiPapers } from '#lib/api/generated/client.ts';
-	import { ok } from '#lib/api/ok.ts';
+	import { getApiPapers, getApiVenues } from '#lib/api/generated/client.ts';
+	import { loaded, ok } from '#lib/api/ok.ts';
 	import { apiParams, filtersToQuery, type Filters } from '#lib/papers.ts';
-	import { reloading, shownFilters } from '#lib/pending.svelte.ts';
+	import { reloading, shownFilters } from '#lib/pending.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -36,6 +36,8 @@
 	<FilterBar
 		{filters}
 		withPeriod={true}
+		sortable={['total', 'topic', 'text', 'recency', 'citations', 'authors', 'venue']}
+		suggestVenues={async (q) => loaded(await getApiVenues({ q }))}
 		onchange={(next, options) =>
 			goto(href(next), { reset: false, replace: options?.replace ?? false })}
 	/>
@@ -49,13 +51,12 @@
 				<PaperListItem
 					{paper}
 					compact={filters.view === 'compact'}
-					topicId={filters.topic}
-					topics={data.topics}
+					seeding={{ topicId: filters.topic, topics: data.topics }}
 					groups={data.groups}
 				/>
 			{/snippet}
 			{#snippet empty()}
-				<div class="p-8 text-center text-slate-500 sm:p-16 dark:text-slate-400">
+				<div class="p-8 text-center text-slate-500 dark:text-slate-400 sm:p-16">
 					No papers match these filters.
 				</div>
 			{/snippet}
