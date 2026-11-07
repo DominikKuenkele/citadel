@@ -4,8 +4,8 @@
 		putApiTopicsTopicIdPapersPaperIdSeed
 	} from '#lib/api/generated/client.ts';
 	import type { Polarity, TopicItem } from '#lib/api/generated/model/index.ts';
-
 	import { ok } from '#lib/api/ok.ts';
+	import Select from '#lib/components/Select.svelte';
 
 	let {
 		paperId,
@@ -75,16 +75,16 @@
 {:else if seededAs}
 	<span class="inline-block rounded border px-2.5 py-1 text-xs {on}">✓ Seed of {seededAs}</span>
 {:else if topics.length > 0}
-	<select
-		aria-label="Make this a seed of a topic"
-		onchange={(e) => {
-			const topic = topics.find((t) => String(t.topicId) === e.currentTarget.value);
+	<Select
+		value=""
+		placeholder="Seed of topic…"
+		label="Make this a seed of a topic"
+		align="left"
+		boxed
+		options={topics.map((topic): [string, string] => [String(topic.topicId), topic.name])}
+		onchange={(topicId) => {
+			const topic = topics.find((t) => String(t.topicId) === topicId);
 			if (topic) seedOf(topic);
 		}}
-		class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
-	>
-		<option value="" selected disabled>Seed of topic…</option>
-		{#each topics as topic (topic.topicId)}<option value={topic.topicId}>{topic.name}</option
-			>{/each}
-	</select>
+	/>
 {/if}

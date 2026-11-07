@@ -60,6 +60,12 @@ async function sha256Hex(text: string): Promise<string> {
 
 const isAndroid = () => navigator.userAgent.includes('Android');
 
+// Signing in again under a name replaces that device, so names should tell devices apart.
+async function deviceName(): Promise<string> {
+	if (!isAndroid()) return (await import('@tauri-apps/api/core')).invoke('device_name');
+	return navigator.userAgent.match(/Android [\d.]+; ([^;)]+?) Build/)?.[1] ?? 'Android';
+}
+
 let stopWaiting: (() => void) | undefined;
 
 // Where the browser brings the login's code back to, and the code once it has.
@@ -92,7 +98,7 @@ export async function signInThroughBrowser(): Promise<string | undefined> {
 	const verifier = randomHex();
 	const { returnTo, code } = await codeReturn();
 	const query = new URLSearchParams({
-		device: isAndroid() ? 'Android' : 'Desktop',
+		device: await deviceName(),
 		challenge: await sha256Hex(verifier),
 		returnTo
 	});

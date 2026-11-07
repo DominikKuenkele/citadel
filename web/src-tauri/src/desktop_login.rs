@@ -1,3 +1,4 @@
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
@@ -5,6 +6,15 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 const LOGIN_WAIT: Duration = Duration::from_secs(300);
+
+#[tauri::command]
+pub fn device_name() -> String {
+    fs::read_to_string("/etc/hostname")
+        .map(|name| name.trim().to_owned())
+        .ok()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Desktop".to_owned())
+}
 
 // The browser ends the login by coming to this address with a code. It listens for one login,
 // so an abandoned one leaves nothing running.

@@ -6,17 +6,25 @@
 		value,
 		options,
 		label,
-		onchange
+		onchange,
+		placeholder = '',
+		boxed = false,
+		align = 'right'
 	}: {
 		value: Value;
 		options: [Value, string][];
 		label: string;
 		onchange: (value: Value) => void;
+		// Shown while the value is none of the options.
+		placeholder?: string;
+		// On its own, not inside a filter bar's box.
+		boxed?: boolean;
+		align?: 'left' | 'right';
 	} = $props();
 
 	let open = $state(false);
 	let active = $state(0);
-	const shown = $derived(options.find(([key]) => key === value)?.[1] ?? '');
+	const shown = $derived(options.find(([key]) => key === value)?.[1] ?? placeholder);
 
 	function toggle() {
 		active = Math.max(
@@ -55,7 +63,11 @@
 		aria-controls="{label}-options"
 		onclick={toggle}
 		onkeydown={keydown}
-		class="inline-flex items-center gap-1 text-xs font-medium text-slate-900 focus:outline-none dark:text-slate-100"
+		class={[
+			'inline-flex items-center gap-1 text-xs font-medium text-slate-900 focus:outline-none dark:text-slate-100',
+			boxed &&
+				'rounded-md border border-slate-300 bg-white px-2 py-1 max-md:px-3 max-md:py-2.5 max-md:text-sm dark:border-slate-700 dark:bg-slate-950'
+		]}
 	>
 		{shown}
 		<svg
@@ -70,7 +82,9 @@
 	{#if open}
 		<Popover
 			title={label}
-			place="md:right-0 md:mt-2.5 md:min-w-44 md:p-1"
+			place="{align === 'right' ? 'md:right-0' : 'md:left-0'} {boxed
+				? 'md:mt-1'
+				: 'md:mt-2.5'} md:min-w-44 md:p-1"
 			onclose={() => (open = false)}
 		>
 			<ul id="{label}-options" role="listbox" aria-label={label}>

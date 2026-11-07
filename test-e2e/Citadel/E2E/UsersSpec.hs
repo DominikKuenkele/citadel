@@ -48,11 +48,19 @@ spec = around withCitadel $ describe "users" $ do
 
     get c (Just "alice") "/api/tokens" >>= (`shouldSatisfy` has "\"name\":\"Phone\"")
     queryText c ("select count(*)::text from app_tokens where hash like '%' || " <> lit token <> " || '%'") `shouldReturn` "0"
+
+    -- Signing the same device in again leaves one entry, and only the newest token works.
+    again <- login "citadel://login" (hashed "secret")
+    token2 <- field "token" <$> exchange (codeIn again) "secret"
+    queryText c "select count(*)::text from app_tokens" `shouldReturn` "1"
+    (.status) <$> withToken c Nothing token "/api/me" `shouldReturn` 401
+    (.status) <$> withToken c Nothing token2 "/api/me" `shouldReturn` 200
+
     tokenId <- queryText c "select id::text from app_tokens"
     _ <- sendJson c (Just "bob") "DELETE" ("/api/tokens/" <> tokenId) ""
-    (.status) <$> withToken c Nothing token "/api/me" `shouldReturn` 200
+    (.status) <$> withToken c Nothing token2 "/api/me" `shouldReturn` 200
     _ <- sendJson c (Just "alice") "DELETE" ("/api/tokens/" <> tokenId) ""
-    (.status) <$> withToken c Nothing token "/api/me" `shouldReturn` 401
+    (.status) <$> withToken c Nothing token2 "/api/me" `shouldReturn` 401
 
   it "serves the client app, which routes any of its paths itself" $ \c -> do
     get c (Just "alice") "/" >>= (`shouldSatisfy` has "<title>Citadel client</title>")

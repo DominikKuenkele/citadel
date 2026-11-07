@@ -15,6 +15,7 @@
 	import { ok } from '#lib/api/ok.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import Section from '#lib/components/Section.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import { tierLabel } from '#lib/format.ts';
 	import { buttonClass, inputClass, smallInputClass } from '#lib/ui.ts';
 
@@ -72,7 +73,8 @@
 		{#each table.mergeTargets as target (target)}<option value={target}></option>{/each}
 	</datalist>
 	<Notice message={table.notice} />
-	<div class="overflow-x-auto" data-no-swipe>
+	<!-- Sideways only on phones: scrolling would clip the tier menus, which are sheets there. -->
+	<div class="max-md:overflow-x-auto" data-no-swipe>
 		<table class="w-full text-sm">
 			<thead>
 				<tr class="text-left text-xs text-slate-500 dark:text-slate-400">
@@ -136,17 +138,16 @@
 								{#if savedVenue === row.venue}
 									<span class="text-xs text-emerald-600 dark:text-emerald-400">Saved</span>
 								{/if}
-								<select
+								<Select
 									value={row.tier ?? ''}
-									aria-label="Tier of {row.venue}"
-									class={smallInputClass}
-									onchange={(e) => setTier(row, e.currentTarget.value)}
-								>
-									<option value="">Default ({tierLabel[row.defaultTier]})</option>
-									{#each tiers as tier (tier)}
-										<option value={tier}>{tierLabel[tier]}</option>
-									{/each}
-								</select>
+									label="Tier of {row.venue}"
+									boxed
+									options={[
+										['', `Default (${tierLabel[row.defaultTier]})`],
+										...tiers.map((tier): [string, string] => [tier, tierLabel[tier]])
+									]}
+									onchange={(value) => setTier(row, value)}
+								/>
 							</span>
 						</td>
 					</tr>

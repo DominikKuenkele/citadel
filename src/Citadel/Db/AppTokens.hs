@@ -23,11 +23,15 @@ data Login = Login
     challenge :: Text
   }
 
+-- Under a device's name, so that signing it in again leaves one entry, not an old one beside it.
 insert :: UserId -> Text -> Text -> Session ()
 insert (UserId userId) name hash =
   Session.statement
     (userId, name, hash)
-    [resultlessStatement| insert into app_tokens (user_id, name, hash) values ($1 :: int8, $2 :: text, $3 :: text) |]
+    [resultlessStatement|
+      with replaced as (delete from app_tokens where user_id = $1 :: int8 and name = $2 :: text)
+      insert into app_tokens (user_id, name, hash) values ($1 :: int8, $2 :: text, $3 :: text)
+    |]
 
 list :: UserId -> Session [AppToken]
 list (UserId userId) =
