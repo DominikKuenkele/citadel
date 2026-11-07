@@ -26,6 +26,7 @@ Citadel.Domain.*    pure types and rules, no IO
 Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO
 services/embedder   SPECTER2 sidecar (Python): title and abstract in, vector out
 web/                the client: SvelteKit single-page app, TypeScript strict, Tailwind
+web/src/lib/local   the apps' offline library: last pull + queue of changes, as files on the device
 web/src-tauri       the desktop and Android apps: Tauri 2 around that same client
 ```
 
@@ -42,7 +43,9 @@ Dependencies only point downwards; `Domain` imports nothing from the project.
   generated from it (`task api`), never written by hand. Every type the API sends is checked
   against its schema in the unit tests.
 - Client: Svelte 5 runes, TypeScript strict, Prettier; few dependencies, each one earning its
-  place. Business rules stay in Haskell, the client only shows and edits.
+  place. Business rules stay in Haskell, the client only shows and edits. The one exception is
+  `web/src/lib/local/model.ts`, which mirrors the library's rules to work offline; the server has
+  the last word at the next sync. Vitest covers it.
 
 ## Telemetry
 

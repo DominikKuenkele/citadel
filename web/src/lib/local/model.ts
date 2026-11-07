@@ -1,0 +1,241 @@
+// The apps' library is the last pull from the server with the changes made since replayed on top.
+// These rules mirror the server's closely enough to show a change at once; when they differ, the
+// server has the last word on the next sync.
+import type {
+	Change,
+	GroupItem,
+	LibraryEntry,
+	PaperItem,
+	PaperPage,
+	SyncChanges,
+	SyncedPaper
+} from '#lib/api/generated/model/index.ts';
+import type { Filters } from '#lib/papers.ts';
+
+export type Snapshot = { revision: number; papers: SyncedPaper[]; groups: GroupItem[] };
+
+// PDFs travel on their own, as files, so these two are no Changes of the sync API.
+export type Queued =
+	Change | { change: 'linkPdf'; paperId: number } | { change: 'removePdf'; paperId: number };
+
+// The entry is what the paper has afterwards, if it is still in the library.
+export type Applied = { snapshot: Snapshot; entry?: LibraryEntry; refused?: string };
+
+export const emptySnapshot: Snapshot = { revision: 0, papers: [], groups: [] };
+const pageSize = 20;
+
+const holdsAnything = (entry: LibraryEntry) =>
+	entry.status !== undefined || entry.starred || entry.groups.length > 0 || entry.hasPdf;
+
+const subgroups = (groups: GroupItem[], root: number): Set<number> => {
+	const found = new Set([root]);
+	for (const group of groups) {
+		// The tree's order has parents before their children.
+		if (group.parentId !== undefined && found.has(group.parentId)) found.add(group.groupId);
+	}
+	return found;
+};
+
+// Depth, path and counts follow from the parents; siblings keep their order.
+function rebuilt(groups: GroupItem[], papers: SyncedPaper[]): GroupItem[] {
+	const tree: GroupItem[] = [];
+	const visit = (parentId: number | undefined, depth: number, path: string[]) => {
+		for (const group of groups.filter((g) => g.parentId === parentId)) {
+			tree.push({ ...group, depth, path: [...path, group.name] });
+			visit(group.groupId, depth + 1, [...path, group.name]);
+		}
+	};
+	visit(undefined, 0, []);
+	return tree.map((group) => {
+		const inIt = subgroups(tree, group.groupId);
+		const count = papers.filter((p) => p.paper.entry?.groups.some((g) => inIt.has(g))).length;
+		return { ...group, papers: count };
+	});
+}
+
+function withEntry(
+	snapshot: Snapshot,
+	paperId: number,
+	change: (entry: LibraryEntry) => LibraryEntry
+): Applied {
+	const held = snapshot.papers.find((p) => p.paper.paperId === paperId)?.paper.entry;
+	const entry = change(held ?? { starred: false, groups: [], hasPdf: false });
+	const stays = holdsAnything(entry);
+	const papers = snapshot.papers.flatMap((synced) => {
+		if (synced.paper.paperId !== paperId) return [synced];
+		return stays ? [{ ...synced, paper: { ...synced.paper, entry } }] : [];
+	});
+	const next = { ...snapshot, papers, groups: rebuilt(snapshot.groups, papers) };
+	return stays ? { snapshot: next, entry } : { snapshot: next };
+}
+
+const taken = (groups: GroupItem[], parent: number | undefined, name: string, except?: number) =>
+	groups.some((g) => g.parentId === parent && g.name === name && g.groupId !== except);
+
+const nameRefusal = (name: string) => `There already is a group ${name} there.`;
+
+export function applyChange(snapshot: Snapshot, change: Queued): Applied {
+	const { groups } = snapshot;
+	const known = (id: number) => groups.some((g) => g.groupId === id);
+	switch (change.change) {
+		case 'setStar':
+			return withEntry(snapshot, change.paperId, (e) => ({ ...e, starred: change.starred }));
+		case 'setStatus':
+			return withEntry(snapshot, change.paperId, ({ status: _old, ...rest }) =>
+				change.status ? { ...rest, status: change.status } : rest
+			);
+		case 'joinGroup':
+			if (!known(change.groupId)) return { snapshot, refused: 'That group no longer exists.' };
+			return withEntry(snapshot, change.paperId, (e) => ({
+				...e,
+				groups: [...new Set([...e.groups, change.groupId])]
+			}));
+		case 'leaveGroup':
+			return withEntry(snapshot, change.paperId, (e) => ({
+				...e,
+				groups: e.groups.filter((g) => g !== change.groupId)
+			}));
+		case 'createGroup': {
+			const name = change.name.trim();
+			if (taken(groups, change.parent, name)) return { snapshot, refused: nameRefusal(name) };
+			const group: GroupItem = {
+				groupId: change.groupId,
+				name,
+				depth: 0,
+				path: [],
+				papers: 0,
+				...(change.parent === undefined ? {} : { parentId: change.parent })
+			};
+			return { snapshot: { ...snapshot, groups: rebuilt([...groups, group], snapshot.papers) } };
+		}
+		case 'renameGroup': {
+			const name = change.name.trim();
+			const group = groups.find((g) => g.groupId === change.groupId);
+			if (!group) return { snapshot, refused: 'There is no such group.' };
+			if (taken(groups, group.parentId, name, group.groupId))
+				return { snapshot, refused: nameRefusal(name) };
+			const renamed = groups.map((g) => (g === group ? { ...g, name } : g));
+			return { snapshot: { ...snapshot, groups: rebuilt(renamed, snapshot.papers) } };
+		}
+		case 'moveGroup': {
+			const group = groups.find((g) => g.groupId === change.groupId);
+			if (!group) return { snapshot, refused: 'There is no such group.' };
+			if (change.parent !== undefined && subgroups(groups, group.groupId).has(change.parent))
+				return { snapshot, refused: "A group can't move below itself." };
+			const { parentId: _old, ...rest } = group;
+			const moved = change.parent === undefined ? rest : { ...rest, parentId: change.parent };
+			const others = groups.filter((g) => g !== group);
+			const siblings = others.filter((g) => g.parentId === change.parent);
+			const before = siblings[change.position];
+			const at = before ? others.indexOf(before) : others.length;
+			const reordered = [...others.slice(0, at), moved, ...others.slice(at)];
+			return { snapshot: { ...snapshot, groups: rebuilt(reordered, snapshot.papers) } };
+		}
+		case 'deleteGroup': {
+			const gone = subgroups(groups, change.groupId);
+			const papers = snapshot.papers.flatMap((synced) => {
+				const entry = synced.paper.entry;
+				if (!entry?.groups.some((g) => gone.has(g))) return [synced];
+				const left = { ...entry, groups: entry.groups.filter((g) => !gone.has(g)) };
+				return holdsAnything(left) ? [{ ...synced, paper: { ...synced.paper, entry: left } }] : [];
+			});
+			const kept = groups.filter((g) => !gone.has(g.groupId));
+			return { snapshot: { ...snapshot, papers, groups: rebuilt(kept, papers) } };
+		}
+		case 'importPdf':
+		case 'linkPdf':
+			return withEntry(snapshot, change.paperId, (e) => ({ ...e, hasPdf: true }));
+		case 'removePdf':
+			return withEntry(snapshot, change.paperId, (e) => ({ ...e, hasPdf: false }));
+	}
+}
+
+export function replay(snapshot: Snapshot, changes: Queued[]): Snapshot {
+	return changes.reduce((state, change) => applyChange(state, change).snapshot, snapshot);
+}
+
+const factorValue = (paper: PaperItem, factor: string) =>
+	paper.score.components.find((c) => c.factor === factor)?.value ?? 0;
+
+function matchesSearch(paper: PaperItem, words: string[]): boolean {
+	const text = [paper.title, paper.abstract, ...paper.authors].join(' ').toLowerCase();
+	const prefixes = text.split(/[^\p{L}\p{N}]+/u);
+	return words.every((word) => prefixes.some((w) => w.startsWith(word)));
+}
+
+function daysAgo(days: number): string {
+	const date = new Date();
+	date.setUTCDate(date.getUTCDate() - days);
+	return date.toISOString().slice(0, 10);
+}
+
+function filtered(snapshot: Snapshot, filters: Filters): PaperItem[] {
+	const words = filters.q?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+	const inGroups =
+		filters.group === undefined ? undefined : subgroups(snapshot.groups, filters.group);
+	const venue = filters.venue?.toLowerCase();
+	const since = filters.days === undefined ? undefined : daysAgo(filters.days);
+	return snapshot.papers
+		.map((synced) => synced.paper)
+		.filter(
+			(paper) =>
+				(filters.shelf !== 'reading-list' || paper.entry?.status === 'toRead') &&
+				(filters.shelf !== 'read' || paper.entry?.status === 'haveRead') &&
+				(!filters.starred || paper.entry?.starred) &&
+				(!inGroups || paper.entry?.groups.some((g) => inGroups.has(g))) &&
+				(!since || paper.publishedOn >= since) &&
+				(!filters.from || paper.publishedOn >= filters.from) &&
+				(!filters.to || paper.publishedOn <= filters.to) &&
+				(!venue || paper.venue?.toLowerCase().includes(venue)) &&
+				matchesSearch(paper, words)
+		);
+}
+
+const sortKeys: Record<NonNullable<Filters['sort']>, (paper: PaperItem) => number | string> = {
+	total: (p) => p.score.total,
+	text: (p) => p.score.total,
+	topic: (p) => factorValue(p, 'topicFit'),
+	recency: (p) => p.publishedOn,
+	citations: (p) => factorValue(p, 'citations'),
+	authors: (p) => factorValue(p, 'authorReputation'),
+	venue: (p) => factorValue(p, 'venueTier')
+};
+
+export function listPage(snapshot: Snapshot, filters: Filters, page = 1): PaperPage {
+	const key = sortKeys[filters.sort ?? 'total'];
+	const direction = filters.dir === 'asc' ? 1 : -1;
+	const papers = filtered(snapshot, filters).sort((a, b) => {
+		const [x, y] = [key(a), key(b)];
+		return x < y ? -direction : x > y ? direction : 0;
+	});
+	return {
+		total: papers.length,
+		pageSize,
+		papers: papers.slice((page - 1) * pageSize, page * pageSize)
+	};
+}
+
+// What a pull says goes on top of the last one, or replaces it if it is the whole library.
+export function pulled(snapshot: Snapshot, answer: SyncChanges, whole: boolean): Snapshot {
+	const replaced = new Set([...answer.removed, ...answer.papers.map((p) => p.paper.paperId)]);
+	const kept = whole ? [] : snapshot.papers.filter((p) => !replaced.has(p.paper.paperId));
+	return {
+		revision: answer.revision,
+		papers: [...kept, ...answer.papers],
+		groups: answer.groups
+	};
+}
+
+export const temporaryGroupId = ({ groups }: Snapshot): number =>
+	Math.min(0, ...groups.map((g) => g.groupId)) - 1;
+
+// The temporary ids of new groups in the changes still to send, once they have real ones.
+export function withRealIds(changes: Queued[], ids: Map<number, number>): Queued[] {
+	const real = (id: number) => ids.get(id) ?? id;
+	return changes.map((change) => {
+		const parent =
+			'parent' in change && change.parent !== undefined ? { parent: real(change.parent) } : {};
+		const group = 'groupId' in change ? { groupId: real(change.groupId) } : {};
+		return { ...change, ...group, ...parent } as Queued;
+	});
+}

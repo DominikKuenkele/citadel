@@ -1,13 +1,9 @@
 <script lang="ts">
-	import {
-		deleteApiPapersPaperIdGroupsGroupId,
-		putApiPapersPaperIdGroupsGroupId
-	} from '#lib/api/generated/client.ts';
 	import type { GroupItem, LibraryEntry } from '#lib/api/generated/model/index.ts';
-	import { ok } from '#lib/api/ok.ts';
 	import Popover from '#lib/components/Popover.svelte';
 	import { dismissible } from '#lib/dismissible.ts';
 	import { afterChange, optimistically } from '#lib/entries.ts';
+	import * as library from '#lib/library.ts';
 
 	let {
 		paperId,
@@ -31,7 +27,7 @@
 		const before = entry;
 		const groups = [...(before?.groups ?? []), groupId];
 		await optimistically(before, { groups }, show, async () => {
-			return afterChange(ok(await putApiPapersPaperIdGroupsGroupId(paperId, groupId)), before);
+			return afterChange(await library.joinGroup(paperId, groupId), before);
 		});
 		onchange?.();
 	}
@@ -40,7 +36,7 @@
 		const before = entry;
 		const groups = (before?.groups ?? []).filter((id) => id !== groupId);
 		await optimistically(before, { groups }, show, async () => {
-			return afterChange(ok(await deleteApiPapersPaperIdGroupsGroupId(paperId, groupId)), before);
+			return afterChange(await library.leaveGroup(paperId, groupId), before);
 		});
 		onchange?.();
 	}

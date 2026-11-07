@@ -1,12 +1,7 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import {
-		getApiBibtex,
-		getApiGroups,
-		getApiPapers,
-		postApiImport
-	} from '#lib/api/generated/client.ts';
+	import { getApiBibtex, postApiImport } from '#lib/api/generated/client.ts';
 	import { ok } from '#lib/api/ok.ts';
 	import FilterBar from '#lib/components/FilterBar.svelte';
 	import GroupTree from '#lib/components/GroupTree.svelte';
@@ -14,6 +9,7 @@
 	import PaperListItem from '#lib/components/PaperListItem.svelte';
 	import Popover from '#lib/components/Popover.svelte';
 	import { dismissible } from '#lib/dismissible.ts';
+	import * as library from '#lib/library.ts';
 	import { apiParams, filtersToQuery, type Filters } from '#lib/papers.ts';
 	import { reloading, shownFilters } from '#lib/pending.svelte.ts';
 	import type { PageProps } from './$types';
@@ -33,8 +29,7 @@
 	const compact = $derived(filters.view !== 'cards');
 	const activeGroup = $derived(groups.find((g) => g.groupId === filters.group));
 	const activeName = $derived(activeGroup?.path.join(' / ') ?? 'All papers');
-	const loadPage = async (page: number) =>
-		ok(await getApiPapers({ ...apiParams(data.filters, 'library'), page }));
+	const loadPage = (page: number) => library.libraryPage(data.filters, page);
 	const emptyText = $derived(
 		filters.group !== undefined
 			? 'No papers in this group.'
@@ -58,7 +53,7 @@
 	}
 
 	const refreshGroups = async () => {
-		groups = (await getApiGroups()).data;
+		groups = await library.groups();
 	};
 
 	async function importBibtex(bibtex: string) {

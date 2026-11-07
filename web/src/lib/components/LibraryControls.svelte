@@ -1,15 +1,7 @@
 <script lang="ts">
-	import {
-		deleteApiPapersPaperIdPdf,
-		getApiPapersPaperIdBibtex,
-		getGetApiPapersPaperIdPdfUrl,
-		postApiPapersPaperIdPdfImport,
-		putApiPapersPaperIdPdf,
-		putApiPapersPaperIdStar,
-		putApiPapersPaperIdStatus
-	} from '#lib/api/generated/client.ts';
+	import { getApiPapersPaperIdBibtex } from '#lib/api/generated/client.ts';
 	import type { LibraryEntry, ReadStatus } from '#lib/api/generated/model/index.ts';
-	import { ok } from '#lib/api/ok.ts';
+	import * as library from '#lib/library.ts';
 	import Popover from '#lib/components/Popover.svelte';
 	import { dismissible } from '#lib/dismissible.ts';
 	import { afterChange, optimistically } from '#lib/entries.ts';
@@ -22,38 +14,36 @@
 
 	let menuOpen = $state(false);
 	let copied = $state(false);
-	const pdfUrl = $derived(getGetApiPapersPaperIdPdfUrl(paperId));
 
 	const show = (next: LibraryEntry | undefined) => (entry = next);
 
 	async function setStar() {
 		const starred = !entry?.starred;
 		await optimistically(entry, { starred }, show, async () => {
-			return ok(await putApiPapersPaperIdStar(paperId, { starred })).entry;
+			return library.setStar(paperId, starred);
 		});
 	}
 
 	async function setStatus(status: ReadStatus) {
 		const next = entry?.status === status ? undefined : status;
 		await optimistically(entry, { status: next }, show, async () => {
-			return ok(await putApiPapersPaperIdStatus(paperId, { status: next })).entry;
+			return library.setStatus(paperId, next);
 		});
 	}
 
 	async function importPdf() {
 		menuOpen = false;
-		entry = afterChange(ok(await postApiPapersPaperIdPdfImport(paperId)), entry);
+		entry = afterChange(await library.importPdf(paperId), entry);
 	}
 
 	async function uploadPdf(file: File | undefined) {
 		menuOpen = false;
-		if (file) entry = afterChange(ok(await putApiPapersPaperIdPdf(paperId, file)), entry);
+		if (file) entry = afterChange(await library.linkPdf(paperId, file), entry);
 	}
 
 	async function removePdf() {
 		menuOpen = false;
-		if (confirm('Remove the stored PDF?'))
-			entry = ok(await deleteApiPapersPaperIdPdf(paperId)).entry;
+		if (confirm('Remove the stored PDF?')) entry = await library.removePdf(paperId);
 	}
 
 	async function copyBibtex() {
@@ -104,8 +94,7 @@
 		<!-- With a PDF, a click opens it and the menu is a right-click (a long press) away. -->
 		<button
 			type="button"
-			onclick={() =>
-				entry?.hasPdf ? window.open(pdfUrl, '_blank', 'noopener') : (menuOpen = !menuOpen)}
+			onclick={() => (entry?.hasPdf ? library.openPdf(paperId) : (menuOpen = !menuOpen))}
 			oncontextmenu={(e) => {
 				e.preventDefault();
 				menuOpen = !menuOpen;
@@ -126,8 +115,16 @@
 				place="md:right-0 md:mt-1 md:w-56 md:p-1 md:text-xs"
 				onclose={() => (menuOpen = false)}
 			>
-				{#if entry?.hasPdf}<a href={pdfUrl} target="_blank" rel="noopener" class={item}>Open</a
-					>{/if}
+				{#if entry?.hasPdf}
+					<button
+						type="button"
+						onclick={() => {
+							menuOpen = false;
+							library.openPdf(paperId);
+						}}
+						class={item}>Open</button
+					>
+				{/if}
 				{#if sourcePdf}
 					<a
 						href={sourcePdf}

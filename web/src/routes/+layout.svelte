@@ -6,6 +6,7 @@
 	import { getApiMe } from '#lib/api/generated/client.ts';
 	import { isApp, signedIn } from '#lib/app.ts';
 	import Navigation from '#lib/components/Navigation.svelte';
+	import SyncNotice from '#lib/components/SyncNotice.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import { recalled } from '#lib/filterMemory.ts';
 	import { swipeable } from '#lib/swipe.ts';
@@ -15,7 +16,12 @@
 
 	let { children }: LayoutProps = $props();
 
-	const me = isApp && !signedIn() ? undefined : getApiMe().then((response) => response.data);
+	const me =
+		isApp && !signedIn()
+			? undefined
+			: getApiMe()
+					.then((response) => response.data)
+					.catch(() => undefined);
 	const showsTabs = $derived(!page.url.pathname.startsWith(resolve('/connect')));
 
 	// A touch keyboard stays up until told otherwise, also after Enter did what it does.
@@ -102,6 +108,7 @@
 		{@attach swipeable((direction) => neighbour(direction) !== undefined, preview, swipe)}
 		class={['mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6', showsTabs && 'max-md:pb-20']}
 	>
+		{#if isApp}<SyncNotice />{/if}
 		{@render children()}
 	</main>
 </div>

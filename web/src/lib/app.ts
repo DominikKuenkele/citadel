@@ -33,6 +33,11 @@ export async function setUpApp(): Promise<void> {
 		return response;
 	};
 
+	// Whatever only the server can do, tried without one.
+	addEventListener('unhandledrejection', () => {
+		if (!navigator.onLine) alert('That needs a connection.');
+	});
+
 	// A webview doesn't open new windows; links out belong in the browser.
 	document.addEventListener('click', (event) => {
 		const link = (event.target as Element).closest?.('a[target="_blank"]');

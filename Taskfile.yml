@@ -167,6 +167,12 @@ tasks:
     cmds:
       - npm run check
 
+  web:test:
+    desc: Run the client's unit tests
+    dir: web
+    cmds:
+      - npm test
+
   web:fmt:
     desc: Format the client's sources with Prettier
     dir: web

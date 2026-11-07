@@ -1,15 +1,8 @@
 <script lang="ts">
 	import { flushSync } from 'svelte';
-	import {
-		deleteApiGroupsGroupId,
-		postApiGroups,
-		putApiGroupsGroupIdName,
-		putApiGroupsGroupIdPlace,
-		putApiPapersPaperIdGroupsGroupId
-	} from '#lib/api/generated/client.ts';
 	import type { GroupItem, GroupsOutcome } from '#lib/api/generated/model/index.ts';
-	import { ok } from '#lib/api/ok.ts';
 	import { groupDrag, paperDrag } from '#lib/drag.ts';
+	import * as library from '#lib/library.ts';
 
 	let {
 		groups,
@@ -54,8 +47,8 @@
 		if (!what || !name.trim()) return;
 		applied(
 			what.kind === 'add'
-				? ok(await postApiGroups({ name, parent: what.parent ?? undefined }))
-				: ok(await putApiGroupsGroupIdName(what.group, { name }))
+				? await library.createGroup(name, what.parent ?? undefined)
+				: await library.renameGroup(what.group, name)
 		);
 	}
 
@@ -65,7 +58,7 @@
 				`Delete ${group.name} and the groups below it? Its papers stay in your library if anything else keeps them there.`
 			)
 		)
-			applied(ok(await deleteApiGroupsGroupId(group.groupId)));
+			applied(await library.deleteGroup(group.groupId));
 	}
 
 	// The upper or lower third of a row places the dragged group before or after it, the middle
@@ -82,7 +75,7 @@
 		target = null;
 		const paper = event.dataTransfer?.getData(paperDrag);
 		if (paper) {
-			const r = ok(await putApiPapersPaperIdGroupsGroupId(Number(paper), onto.groupId));
+			const r = await library.joinGroup(Number(paper), onto.groupId);
 			flashed = { group: onto.groupId, ok: r.outcome !== 'refused' };
 			setTimeout(() => (flashed = null), 900);
 			if (r.outcome === 'refused') alert(r.reason);
@@ -95,7 +88,7 @@
 		const siblings = groups.filter((g) => (g.parentId ?? null) === parent && g.groupId !== dragged);
 		const index = siblings.findIndex((g) => g.groupId === onto.groupId);
 		const position = place === 'inside' ? siblings.length : place === 'before' ? index : index + 1;
-		applied(ok(await putApiGroupsGroupIdPlace(dragged, { parent: parent ?? undefined, position })));
+		applied(await library.moveGroup(dragged, parent ?? undefined, position));
 	}
 
 	function over(event: DragEvent, group: GroupItem) {

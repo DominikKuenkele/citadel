@@ -32,6 +32,7 @@ task web:install # once, and after dependency changes
 task web:dev     # client with live reload on http://localhost:5173, API from `task up`
 task web:build   # into web/build, which the server serves
 task web:check   # types and formatting
+task web:test    # the client's unit tests
 task api         # after changing the JSON API: web/openapi.yaml and the client generated from it
 ```
 
