@@ -70,9 +70,9 @@
 			onclick={toggle}
 			onkeydown={keydown}
 			class={[
-				'inline-flex items-center gap-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none',
+				'inline-flex items-center gap-1 text-xs font-medium text-ink focus:outline-none',
 				boxed &&
-					'rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 max-md:px-3 max-md:py-2.5 max-md:text-sm'
+					'rounded-md border border-control bg-field px-2 py-1 max-md:px-3 max-md:py-2.5 max-md:text-sm'
 			]}
 		>
 			{shown}
@@ -96,10 +96,8 @@
 					onpointerenter={() => (active = index)}
 					class={[
 						'flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-xs max-md:py-3 max-md:text-sm',
-						index === active && 'bg-slate-100 dark:bg-slate-800',
-						key === value
-							? 'font-medium text-blue-600 dark:text-blue-400'
-							: 'text-slate-700 dark:text-slate-300'
+						index === active && 'bg-sunken',
+						key === value ? 'font-medium text-link' : 'text-body'
 					]}
 				>
 					{text}

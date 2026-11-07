@@ -113,7 +113,7 @@
 						>
 					{/if}
 				{/if}
-				<p class="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+				<p class="shrink-0 text-xs text-muted">
 					{data.papers.total}
 					{data.papers.total === 1 ? 'paper' : 'papers'}
 				</p>
@@ -130,7 +130,7 @@
 					/>
 				{/snippet}
 				{#snippet empty()}
-					<div class="p-8 text-center text-slate-500 dark:text-slate-400 sm:p-16">{emptyText}</div>
+					<div class="p-8 text-center text-muted sm:p-16">{emptyText}</div>
 				{/snippet}
 			</PaperFeed>
 		</div>

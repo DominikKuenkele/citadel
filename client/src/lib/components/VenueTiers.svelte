@@ -80,26 +80,22 @@
 	<div class="max-md:overflow-x-auto" data-no-swipe>
 		<table class="w-full text-sm">
 			<thead>
-				<tr class="text-left text-xs text-slate-500 dark:text-slate-400">
+				<tr class="text-left text-xs text-muted">
 					<th class="py-1 font-medium">Venue</th>
 					<th class="py-1 text-right font-medium">Papers</th>
 					<th class="py-1 text-right font-medium">Tier</th>
 				</tr>
 			</thead>
-			<tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+			<tbody class="divide-y divide-hair">
 				{#each table.tiers as row (row.venue)}
 					<tr>
 						<td class="py-1.5 pr-2">
 							<span class="font-medium">{row.venue}</span>
 							{#if row.example && row.example !== row.venue}
-								<span class="ml-2 text-xs text-slate-500 dark:text-slate-400"
-									>{row.example.slice(0, 80)}</span
-								>
+								<span class="ml-2 text-xs text-muted">{row.example.slice(0, 80)}</span>
 							{/if}
 							{#if row.aliases.length}
-								<div
-									class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500 dark:text-slate-400"
-								>
+								<div class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
 									{#each row.aliases as alias (alias.source + alias.sourceId)}
 										<span class="inline-flex items-center gap-1">
 											{sourceLabel[alias.source]}: {alias.name.slice(0, 60)}
@@ -118,9 +114,7 @@
 							{/if}
 							{#if row.mergeable}
 								<details class="mt-0.5 text-xs">
-									<summary class="cursor-pointer text-slate-500 dark:text-slate-400"
-										>Same as…</summary
-									>
+									<summary class="cursor-pointer text-muted">Same as…</summary>
 									<form onsubmit={(e) => merge(e, row.venue)} class="mt-1 flex gap-2">
 										<input
 											name="target"

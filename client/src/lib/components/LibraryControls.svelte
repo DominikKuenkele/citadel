@@ -51,8 +51,7 @@
 		setTimeout(() => (copied = false), 1200);
 	}
 
-	const off =
-		'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800';
+	const off = 'border-control bg-surface text-muted hover:bg-raised';
 </script>
 
 {#snippet toggle(

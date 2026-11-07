@@ -110,7 +110,7 @@
 		}}>Import from a file…</button
 	>
 	<button type="button" class={menuItemClass} onclick={copy}>Copy this list</button>
-	<p class="px-2 py-1.5 text-xs text-slate-500 dark:text-slate-400 max-md:hidden">
+	<p class="px-2 py-1.5 text-xs text-muted max-md:hidden">
 		Or paste BibTeX anywhere{group ? ` to add it to ${group.name}` : ''}.
 	</p>
 </Menu>

@@ -77,7 +77,7 @@
 				/>
 				<button type="submit" class={buttonClass}>Add seed paper</button>
 			</form>
-			<ul class="divide-y divide-slate-100 dark:divide-slate-800">
+			<ul class="divide-y divide-hair">
 				{#each topic.seeds as seed (seed.paperId)}
 					<li class="flex flex-wrap items-center gap-2 py-2 text-sm">
 						<span
@@ -90,21 +90,20 @@
 							href={seed.link}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="min-w-0 flex-1 text-blue-600 dark:text-blue-400 hover:underline"
-							>{seed.title}</a
+							class="min-w-0 flex-1 text-link hover:underline">{seed.title}</a
 						>
-						<span class="text-xs text-slate-500 dark:text-slate-400">
+						<span class="text-xs text-muted">
 							{seed.hasEmbedding ? 'embedded' : 'no embedding yet'}
 						</span>
 						<button
 							type="button"
 							onclick={() => removeSeed(topic.topicId, seed.paperId)}
-							class="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+							class="rounded border border-control px-2.5 py-1 text-xs text-muted hover:bg-raised"
 							>Remove</button
 						>
 					</li>
 				{:else}
-					<li class="text-sm text-slate-500 dark:text-slate-400">No seed papers yet.</li>
+					<li class="text-sm text-muted">No seed papers yet.</li>
 				{/each}
 			</ul>
 		</Section>

@@ -105,9 +105,9 @@
 
 	const row = 'truncate rounded px-2 py-1 transition-colors max-md:py-2.5 max-md:text-base';
 	const iconButton =
-		'h-6 w-6 shrink-0 rounded text-slate-400 max-md:h-11 max-md:w-11 max-md:text-lg opacity-0 group-hover/row:opacity-100 hover:bg-slate-200 hover:text-slate-700 dark:hover:text-slate-200 focus:opacity-100 [@media(hover:none)]:opacity-100 dark:hover:bg-slate-700';
+		'h-6 w-6 shrink-0 rounded text-slate-400 max-md:h-11 max-md:w-11 max-md:text-lg opacity-0 group-hover/row:opacity-100 hover:bg-slate-200 hover:text-strong focus:opacity-100 [@media(hover:none)]:opacity-100 dark:hover:bg-slate-700';
 	const input =
-		'w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 text-sm max-md:px-3 max-md:py-2.5 max-md:text-base text-slate-900 dark:text-slate-100';
+		'w-full rounded-md border border-control bg-field px-2 py-1 text-sm max-md:px-3 max-md:py-2.5 max-md:text-base text-ink';
 </script>
 
 {#snippet nameInput(value: string)}
@@ -124,23 +124,15 @@
 	/>
 {/snippet}
 
-<div
-	class={[
-		'text-sm',
-		hideHref &&
-			'rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm'
-	]}
->
+<div class={['text-sm', hideHref && 'rounded-xl border border-line bg-surface p-4 shadow-sm']}>
 	{#if hideHref}
 		<div class="mb-1 flex items-center justify-between">
-			<h2 class="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase">
-				Groups
-			</h2>
+			<h2 class="text-xs font-semibold tracking-wide text-muted uppercase">Groups</h2>
 			<a
 				href={hideHref}
 				title="Hide groups"
 				aria-label="Hide groups"
-				class="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+				class="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-sunken hover:text-strong"
 				>«</a
 			>
 		</div>
@@ -151,9 +143,7 @@
 		class={[
 			row,
 			'block',
-			active === undefined
-				? 'font-medium text-blue-600 dark:text-blue-400'
-				: 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+			active === undefined ? 'font-medium text-link' : 'text-body hover:bg-sunken'
 		]}>All papers</a
 	>
 	<ul>
@@ -193,9 +183,7 @@
 							class={[
 								row,
 								'min-w-0 flex-1 cursor-grab',
-								active === g.groupId
-									? 'font-medium text-blue-600 dark:text-blue-400'
-									: 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+								active === g.groupId ? 'font-medium text-link' : 'text-body hover:bg-sunken'
 							]}
 						>
 							<span class="flex items-center justify-between gap-2">
@@ -238,11 +226,11 @@
 	<button
 		type="button"
 		onclick={() => edit({ kind: 'add', parent: null })}
-		class="sticky bottom-0 mt-1 w-full rounded bg-white dark:bg-slate-900 px-2 py-1 text-left text-xs font-medium text-blue-600 dark:text-blue-400 max-md:-bottom-5 max-md:-mb-5 max-md:py-4 max-md:text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+		class="sticky bottom-0 mt-1 w-full rounded bg-surface px-2 py-1 text-left text-xs font-medium text-link max-md:-bottom-5 max-md:-mb-5 max-md:py-4 max-md:text-sm hover:bg-sunken"
 		>+ New group</button
 	>
 	{#if hideHref}
-		<p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
+		<p class="mt-2 text-xs text-muted">
 			Drag groups to order or nest them, and papers onto a group to add them.
 		</p>
 	{/if}

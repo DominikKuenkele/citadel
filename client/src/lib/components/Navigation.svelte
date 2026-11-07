@@ -10,9 +10,7 @@
 		aria-current={isActive(href, shownPath()) ? 'page' : undefined}
 		class={[
 			'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-			isActive(href, shownPath())
-				? activeClass
-				: 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+			isActive(href, shownPath()) ? activeClass : 'text-body hover:bg-sunken'
 		]}>{label}</a
 	>
 {/snippet}

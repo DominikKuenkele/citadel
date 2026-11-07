@@ -7,7 +7,7 @@
 </script>
 
 {#if syncState.trouble}
-	<p class="mb-2 text-center text-xs text-slate-500 dark:text-slate-400">
+	<p class="mb-2 text-center text-xs text-muted">
 		{syncState.trouble === 'offline' ? 'Offline' : "Can't sync right now"}{syncState.waiting > 0
 			? ` · ${waiting}`
 			: ''}

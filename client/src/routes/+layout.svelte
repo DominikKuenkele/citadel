@@ -64,8 +64,7 @@
 		if (known) return known.cloneNode(true) as HTMLElement;
 		const placeholder = document.createElement('div');
 		placeholder.className = 'space-y-3';
-		placeholder.innerHTML =
-			'<div class="h-24 rounded-lg bg-slate-200 dark:bg-slate-800"></div>'.repeat(4);
+		placeholder.innerHTML = '<div class="h-24 rounded-lg bg-track"></div>'.repeat(4);
 		return placeholder;
 	}
 
@@ -77,9 +76,7 @@
 
 <svelte:document onkeydown={closeKeyboard} />
 
-<header
-	class="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 sm:px-6 sm:py-3"
->
+<header class="border-b border-line bg-surface px-3 py-2 sm:px-6 sm:py-3">
 	<div class="mx-auto flex max-w-6xl items-center gap-x-2 px-6">
 		<a href={resolve('/')}>
 			<!-- At its shown sizes, as WebKit scales images down coarsely. -->
@@ -96,16 +93,14 @@
 		<nav class="hidden md:flex md:flex-1 md:items-center md:justify-center md:gap-1">
 			<Navigation />
 		</nav>
-		<span
-			class="ml-auto hidden truncate text-sm text-slate-500 dark:text-slate-400 md:ml-0 md:block"
-		>
+		<span class="ml-auto hidden truncate text-sm text-muted md:ml-0 md:block">
 			{#await me then user}{user?.name}{/await}
 		</span>
 		<button
 			type="button"
 			onclick={toggleTheme}
 			aria-label="Switch between light and dark"
-			class="ml-auto flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 md:ml-0"
+			class="ml-auto flex h-9 w-9 items-center justify-center rounded-md border border-control bg-surface text-strong md:ml-0"
 		>
 			<svg viewBox="0 0 20 20" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8"
 				><path d="M16.5 11.5A7 7 0 1 1 8.5 3.5a5.5 5.5 0 0 0 8 8z" /></svg

@@ -28,11 +28,11 @@
 	{@attach draggableDown(onclose)}
 	data-no-swipe
 	data-popover
-	class="sheet z-50 rounded-lg border border-slate-200 bg-white dark:bg-slate-900 shadow-lg max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:flex max-md:max-h-[75dvh] max-md:flex-col max-md:overflow-hidden max-md:rounded-t-2xl max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 md:absolute dark:border-slate-700 {place}"
+	class="sheet z-50 rounded-lg border border-slate-200 bg-surface shadow-lg max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:flex max-md:max-h-[75dvh] max-md:flex-col max-md:overflow-hidden max-md:rounded-t-2xl max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 md:absolute dark:border-slate-700 {place}"
 >
 	<div data-sheet-handle class="shrink-0 touch-none px-4 pt-2 pb-2 md:hidden">
 		<div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700"></div>
-		<h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+		<h2 class="text-sm font-semibold text-ink">{title}</h2>
 	</div>
 	<!-- Scrolls on its own, so that nothing passes the handle. -->
 	<div

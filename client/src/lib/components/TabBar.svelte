@@ -6,7 +6,7 @@
 
 <nav
 	aria-label="Pages"
-	class="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 md:hidden"
+	class="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface md:hidden"
 >
 	{#each tabs as { href, label, icon } (href)}
 		{@const active = isActive(href, shownPath())}
@@ -15,7 +15,7 @@
 			aria-current={active ? 'page' : undefined}
 			class={[
 				'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium',
-				active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
+				active ? 'text-link' : 'text-muted'
 			]}
 		>
 			<svg

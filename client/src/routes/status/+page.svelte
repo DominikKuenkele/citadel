@@ -28,7 +28,7 @@
 {#snippet row(label: string, value: string)}
 	<tr>
 		<td class="py-1.5 pr-3 align-top font-medium">{label}</td>
-		<td class="py-1.5 [overflow-wrap:anywhere] text-slate-500 dark:text-slate-400">{value}</td>
+		<td class="py-1.5 [overflow-wrap:anywhere] text-muted">{value}</td>
 	</tr>
 {/snippet}
 
@@ -40,7 +40,7 @@
 		hint="Each kind of work runs on its own, so one that fails doesn't hold up the others."
 	>
 		<table class="w-full text-sm">
-			<tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+			<tbody class="divide-y divide-hair">
 				{#each status.workers as worker (worker.stage)}
 					{@render row(worker.label, `${runState(worker)} · ${worker.rhythm}`)}
 				{/each}
@@ -55,7 +55,7 @@
 			</p>
 		{/if}
 		<table class="w-full text-sm">
-			<tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+			<tbody class="divide-y divide-hair">
 				{@render row('arXiv cs.CL', countLabel(status.fromArxiv) + latest(status.latestArxiv))}
 				{@render row(
 					'ACL Anthology',
@@ -88,7 +88,7 @@
 					[status.readiness.neither, 'neither yet', none]
 				]}
 			/>
-			<hr class="border-slate-200 dark:border-slate-800" />
+			<hr class="border-line" />
 			<ProgressBar
 				title={status.model
 					? `Embedding with ${status.model}`
@@ -132,7 +132,7 @@
 
 	<Section label="Included venues">
 		<table class="w-full text-sm">
-			<tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+			<tbody class="divide-y divide-hair">
 				{#each status.venues as venue (venue.name)}
 					{@render row(
 						venue.name,
@@ -140,9 +140,7 @@
 					)}
 				{:else}
 					<tr>
-						<td class="text-sm text-slate-500 dark:text-slate-400">
-							No venues included; add them in Settings.
-						</td>
+						<td class="text-sm text-muted"> No venues included; add them in Settings. </td>
 					</tr>
 				{/each}
 			</tbody>

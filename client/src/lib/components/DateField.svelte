@@ -71,7 +71,7 @@
 	}
 
 	const arrow =
-		'flex h-7 w-7 items-center justify-center rounded-md text-lg max-md:h-11 max-md:w-11 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800';
+		'flex h-7 w-7 items-center justify-center rounded-md text-lg max-md:h-11 max-md:w-11 text-muted hover:bg-sunken';
 </script>
 
 <Menu title={label} place="md:top-full md:left-0 md:mt-2.5 md:w-64 md:p-2.5" class="" bind:open>
@@ -81,10 +81,8 @@
 			aria-label={label}
 			aria-expanded={open}
 			onclick={() => (open = !open)}
-			class={[
-				'text-xs tabular-nums focus:outline-none',
-				value ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400'
-			]}>{value ? publishedLabel(value, 'day') : placeholder}</button
+			class={['text-xs tabular-nums focus:outline-none', value ? 'text-ink' : 'text-slate-400']}
+			>{value ? publishedLabel(value, 'day') : placeholder}</button
 		>
 	{/snippet}
 	<div role="dialog" aria-label={label}>
@@ -92,15 +90,13 @@
 			<button type="button" class={arrow} aria-label="Previous month" onclick={() => shift(-1)}
 				>‹</button
 			>
-			<span class="flex-1 text-center text-xs font-medium text-slate-900 dark:text-slate-100"
-				>{monthNames[month]}</span
-			>
+			<span class="flex-1 text-center text-xs font-medium text-ink">{monthNames[month]}</span>
 			<input
 				type="number"
 				aria-label="Year"
 				bind:value={year}
 				onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
-				class="w-16 rounded-md border-0 bg-slate-100 dark:bg-slate-800 px-1.5 py-1 text-center text-xs text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+				class="w-16 rounded-md border-0 bg-sunken px-1.5 py-1 text-center text-xs text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
 			/>
 			<button type="button" class={arrow} aria-label="Next month" onclick={() => shift(1)}>›</button
 			>
@@ -120,13 +116,8 @@
 					onclick={() => choose(day)}
 					class={[
 						'rounded-md py-1 tabular-nums max-md:py-2.5 max-md:text-sm disabled:text-slate-300 disabled:hover:bg-transparent dark:disabled:text-slate-600',
-						day === value
-							? 'bg-blue-600 font-medium text-white'
-							: 'hover:bg-slate-100 dark:hover:bg-slate-800',
-						day !== value &&
-							(day === today
-								? 'font-semibold text-blue-600 dark:text-blue-400'
-								: 'text-slate-700 dark:text-slate-300')
+						day === value ? 'bg-blue-600 font-medium text-white' : 'hover:bg-sunken',
+						day !== value && (day === today ? 'font-semibold text-link' : 'text-body')
 					]}>{index + 1}</button
 				>
 			{/each}
@@ -136,7 +127,7 @@
 				<button
 					type="button"
 					onclick={() => (open = false)}
-					class="text-xs text-blue-600 dark:text-blue-400 hover:underline max-md:px-2 max-md:py-2 max-md:text-sm"
+					class="text-xs text-link hover:underline max-md:px-2 max-md:py-2 max-md:text-sm"
 					>{skip}</button
 				>
 			</div>
@@ -146,7 +137,7 @@
 				<button
 					type="button"
 					onclick={() => choose(undefined)}
-					class="text-xs text-blue-600 dark:text-blue-400 hover:underline max-md:px-2 max-md:py-2 max-md:text-sm"
+					class="text-xs text-link hover:underline max-md:px-2 max-md:py-2 max-md:text-sm"
 					>Clear</button
 				>
 			</div>

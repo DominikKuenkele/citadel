@@ -124,20 +124,16 @@
 	}
 
 	const pill =
-		'inline-flex items-center gap-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 text-xs max-md:px-3 max-md:py-2.5';
+		'inline-flex items-center gap-1.5 rounded-lg bg-sunken px-2.5 py-1.5 text-xs max-md:px-3 max-md:py-2.5';
 	const bare =
-		'border-0 bg-transparent p-0 text-xs text-slate-900 dark:text-slate-100 focus:outline-none dark:[color-scheme:dark]';
+		'border-0 bg-transparent p-0 text-xs text-ink focus:outline-none dark:[color-scheme:dark]';
 	const view = $derived(filters.view ?? defaultView);
 	const showView = (next: View) =>
 		onchange({ ...filters, view: next === defaultView ? undefined : next });
 </script>
 
 {#snippet segments(label: string, options: [string, string, boolean, () => void][])}
-	<div
-		class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5"
-		role="radiogroup"
-		aria-label={label}
-	>
+	<div class="inline-flex rounded-lg bg-sunken p-0.5" role="radiogroup" aria-label={label}>
 		{#each options as [key, text, checked, choose] (key)}
 			<button
 				type="button"
@@ -146,9 +142,7 @@
 				onclick={choose}
 				class={[
 					'rounded-md px-2.5 py-1 text-xs font-medium transition-colors max-md:px-3 max-md:py-2',
-					checked
-						? 'bg-white text-slate-900 dark:text-slate-100 shadow-sm dark:bg-slate-700'
-						: 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+					checked ? 'bg-white text-ink shadow-sm dark:bg-slate-700' : 'text-muted hover:text-strong'
 				]}>{text}</button
 			>
 		{/each}
@@ -161,7 +155,7 @@
 		clearTimeout(searchTimer);
 		set({ q: search.trim() || undefined });
 	}}
-	class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm"
+	class="rounded-xl border border-line bg-surface shadow-sm"
 >
 	<div class="flex items-center gap-2 pr-2">
 		<label class="flex min-w-0 flex-1 items-center gap-2.5 pl-3.5">
@@ -179,13 +173,11 @@
 				oninput={typed}
 				placeholder="Search title, abstract, authors…"
 				aria-label="Search"
-				class="w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none dark:placeholder:text-slate-500"
+				class="w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-ink placeholder:text-slate-400 focus:outline-none dark:placeholder:text-slate-500"
 			/>
 		</label>
 	</div>
-	<div
-		class="flex flex-wrap items-center gap-2 border-t border-slate-100 dark:border-slate-800 px-2.5 py-2"
-	>
+	<div class="flex flex-wrap items-center gap-2 border-t border-hair px-2.5 py-2">
 		{#if withPeriod}
 			{@render segments(
 				'Period',
@@ -218,7 +210,7 @@
 		</div>
 		{#if withStatus}
 			<div class={pill}>
-				<span class="text-slate-500 dark:text-slate-400">Status</span>
+				<span class="text-muted">Status</span>
 				<Select
 					value={filters.shelf ?? 'library'}
 					options={statuses}
@@ -250,7 +242,7 @@
 			</button>
 		{/if}
 		<label class={pill}>
-			<span class="text-slate-500 dark:text-slate-400">Venue</span>
+			<span class="text-muted">Venue</span>
 			<input
 				type="search"
 				bind:value={venue}
@@ -269,7 +261,7 @@
 		</label>
 		{#if filters.topic !== undefined}
 			<label class={pill}>
-				<span class="text-slate-500 dark:text-slate-400">Min. fit</span>
+				<span class="text-muted">Min. fit</span>
 				<input
 					type="number"
 					step="0.01"
@@ -285,7 +277,7 @@
 		{/if}
 		<div class="flex flex-wrap items-center gap-2 sm:ml-auto">
 			<div class={pill}>
-				<span class="text-slate-500 dark:text-slate-400">Sort</span>
+				<span class="text-muted">Sort</span>
 				<Select
 					value={filters.sort ?? 'total'}
 					options={sorts}
@@ -304,17 +296,17 @@
 		</div>
 	</div>
 	{#if suggestions.length > 0}
-		<ul class="max-h-72 overflow-y-auto border-t border-slate-100 dark:border-slate-800 py-1">
+		<ul class="max-h-72 overflow-y-auto border-t border-hair py-1">
 			{#each suggestions as s (s.venue)}
 				<li>
 					<button
 						type="button"
 						onclick={() => pickVenue(s.venue)}
-						class="flex w-full items-baseline gap-2 px-3.5 py-1.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800"
+						class="flex w-full items-baseline gap-2 px-3.5 py-1.5 text-left text-xs hover:bg-raised"
 					>
-						<span class="font-medium text-slate-900 dark:text-slate-100">{s.venue}</span>
-						{#if s.example && s.example !== s.venue}<span
-								class="min-w-0 text-slate-500 dark:text-slate-400">{s.example}</span
+						<span class="font-medium text-ink">{s.venue}</span>
+						{#if s.example && s.example !== s.venue}<span class="min-w-0 text-muted"
+								>{s.example}</span
 							>{/if}
 						<span class="ml-auto shrink-0 text-slate-400 tabular-nums">{s.papers}</span>
 					</button>

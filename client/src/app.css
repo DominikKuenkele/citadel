@@ -2,6 +2,55 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* What colours are for, set once for each theme. Accents keep their own dark: variants. */
+:root {
+	--ink: var(--color-slate-900);
+	--strong: var(--color-slate-700);
+	--body: var(--color-slate-700);
+	--muted: var(--color-slate-500);
+	--link: var(--color-blue-600);
+	--surface: var(--color-white);
+	--field: var(--color-white);
+	--raised: var(--color-slate-50);
+	--sunken: var(--color-slate-100);
+	--track: var(--color-slate-200);
+	--control: var(--color-slate-300);
+	--line: var(--color-slate-200);
+	--hair: var(--color-slate-100);
+}
+
+:root.dark {
+	--ink: var(--color-slate-100);
+	--strong: var(--color-slate-200);
+	--body: var(--color-slate-300);
+	--muted: var(--color-slate-400);
+	--link: var(--color-blue-400);
+	--surface: var(--color-slate-900);
+	--field: var(--color-slate-950);
+	--raised: var(--color-slate-800);
+	--sunken: var(--color-slate-800);
+	--track: var(--color-slate-800);
+	--control: var(--color-slate-700);
+	--line: var(--color-slate-800);
+	--hair: var(--color-slate-800);
+}
+
+@theme inline {
+	--color-ink: var(--ink);
+	--color-strong: var(--strong);
+	--color-body: var(--body);
+	--color-muted: var(--muted);
+	--color-link: var(--link);
+	--color-surface: var(--surface);
+	--color-field: var(--field);
+	--color-raised: var(--raised);
+	--color-sunken: var(--sunken);
+	--color-track: var(--track);
+	--color-control: var(--control);
+	--color-line: var(--line);
+	--color-hair: var(--hair);
+}
+
 html {
 	color-scheme: light;
 	touch-action: pan-y pinch-zoom;

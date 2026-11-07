@@ -11,14 +11,14 @@
 			? 'text-emerald-600 dark:text-emerald-400'
 			: score.total >= 0.35
 				? 'text-amber-600 dark:text-amber-400'
-				: 'text-slate-500 dark:text-slate-400'
+				: 'text-muted'
 	);
 </script>
 
 {#snippet row(label: string, value: number, colour: string, detail: string)}
 	<div class="grid grid-cols-[76px_1fr_40px] items-center gap-2 sm:grid-cols-[88px_1fr_44px_150px]">
-		<span class="text-slate-500 dark:text-slate-400">{label}</span>
-		<div class="h-1.5 overflow-hidden rounded bg-slate-200 dark:bg-slate-800">
+		<span class="text-muted">{label}</span>
+		<div class="h-1.5 overflow-hidden rounded bg-track">
 			<div class="h-full" style:width={percent(value)} style:background={colour}></div>
 		</div>
 		<span class="text-right text-slate-600 dark:text-slate-300">{percent(value)}</span>
@@ -27,7 +27,7 @@
 {/snippet}
 
 <div class="mt-2 flex items-center gap-2">
-	<div class="flex h-2.5 flex-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-800">
+	<div class="flex h-2.5 flex-1 overflow-hidden rounded bg-track">
 		{#each score.components as c (c.factor)}
 			<div
 				style:width={percent(share(c.weight) * c.value)}

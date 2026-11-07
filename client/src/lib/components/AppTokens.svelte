@@ -18,23 +18,21 @@
 	label="Apps"
 	hint="The desktop and Android apps you signed in. Revoking one signs that device out."
 >
-	<ul class="divide-y divide-slate-100 dark:divide-slate-800">
+	<ul class="divide-y divide-hair">
 		{#each tokens as token (token.tokenId)}
 			<li class="flex items-center gap-2 py-2 text-sm">
 				<span class="min-w-0 flex-1">{token.name}</span>
-				<span class="text-xs text-slate-500 dark:text-slate-400"
-					>created {dateTimeLabel(token.createdAt)}</span
-				>
+				<span class="text-xs text-muted">created {dateTimeLabel(token.createdAt)}</span>
 				<button
 					type="button"
 					aria-label="Revoke {token.name}"
 					onclick={() => revoke(token.tokenId)}
-					class="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+					class="rounded border border-control px-2.5 py-1 text-xs text-muted hover:bg-raised"
 					>Revoke</button
 				>
 			</li>
 		{:else}
-			<li class="text-sm text-slate-500 dark:text-slate-400">No apps signed in.</li>
+			<li class="text-sm text-muted">No apps signed in.</li>
 		{/each}
 	</ul>
 </Section>

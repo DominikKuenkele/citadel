@@ -42,7 +42,7 @@
 			goto(href(next), { reset: false, replace: options?.replace ?? false })}
 	/>
 	<div>
-		<p class="mb-3 text-xs text-slate-500 dark:text-slate-400">
+		<p class="mb-3 text-xs text-muted">
 			{data.papers.total}
 			{data.papers.total === 1 ? 'paper' : 'papers'}
 		</p>
@@ -56,9 +56,7 @@
 				/>
 			{/snippet}
 			{#snippet empty()}
-				<div class="p-8 text-center text-slate-500 dark:text-slate-400 sm:p-16">
-					No papers match these filters.
-				</div>
+				<div class="p-8 text-center text-muted sm:p-16">No papers match these filters.</div>
 			{/snippet}
 		</PaperFeed>
 	</div>

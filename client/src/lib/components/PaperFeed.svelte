@@ -68,11 +68,11 @@
 	{/each}
 </div>
 {#if more && failedFor === first}
-	<p class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+	<p class="py-6 text-center text-sm text-muted">
 		The next papers could not be loaded.
 		<button
 			type="button"
-			class="text-blue-600 dark:text-blue-400 hover:underline"
+			class="text-link hover:underline"
 			onclick={() => {
 				failedFor = undefined;
 				loadMore();
@@ -80,7 +80,5 @@
 		>
 	</p>
 {:else if more}
-	<p {@attach nearEnd} class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-		Loading…
-	</p>
+	<p {@attach nearEnd} class="py-6 text-center text-sm text-muted">Loading…</p>
 {/if}

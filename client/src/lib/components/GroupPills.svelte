@@ -43,7 +43,7 @@
 	>
 		{#each groups.filter((g) => member.has(g.groupId)) as g (g.groupId)}
 			<span
-				class="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 py-0.5 pl-2 text-slate-700 dark:text-slate-200 max-md:pl-3"
+				class="inline-flex items-center rounded-full bg-sunken py-0.5 pl-2 text-strong max-md:pl-3"
 			>
 				{g.path.join(' / ')}
 				<button
@@ -68,7 +68,7 @@
 					title="Add to a group"
 					aria-label="Add to a group"
 					aria-expanded={open}
-					class="rounded-full border border-dashed border-slate-300 dark:border-slate-700 px-2 py-0.5 text-slate-500 dark:text-slate-400 max-md:px-3.5 max-md:py-1.5 max-md:text-base hover:border-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+					class="rounded-full border border-dashed border-control px-2 py-0.5 text-muted max-md:px-3.5 max-md:py-1.5 max-md:text-base hover:border-slate-400 hover:text-strong"
 					>+</button
 				>
 			{/snippet}
@@ -77,7 +77,7 @@
 					type="button"
 					onclick={() => join(g.groupId)}
 					style:padding-left="{0.5 + g.depth * 0.9}rem"
-					class="block w-full rounded py-1 pr-2 text-left text-slate-700 dark:text-slate-200 max-md:py-2.5 max-md:text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+					class="block w-full rounded py-1 pr-2 text-left text-strong max-md:py-2.5 max-md:text-sm hover:bg-sunken"
 					>{g.name}</button
 				>
 			{/each}

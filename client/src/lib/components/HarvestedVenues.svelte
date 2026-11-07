@@ -45,24 +45,22 @@
 	</form>
 	<table class="w-full text-sm">
 		<thead>
-			<tr class="text-left text-xs text-slate-500 dark:text-slate-400">
+			<tr class="text-left text-xs text-muted">
 				<th class="py-1 font-medium">Venue</th>
 				<th class="py-1 text-right font-medium">Your papers</th>
 				<th class="py-1 font-medium"></th>
 			</tr>
 		</thead>
-		<tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+		<tbody class="divide-y divide-hair">
 			{#each current.venues as venue (venue.name)}
 				<tr>
 					<td class="py-1.5 pr-2">
 						{venue.name}
 						{#if venue.mostlyViaAnthology}
-							<span class="ml-2 text-xs text-slate-500 dark:text-slate-400"
-								>mostly via the Anthology</span
-							>
+							<span class="ml-2 text-xs text-muted">mostly via the Anthology</span>
 						{/if}
 						{#if venue.harvestedAt}
-							<span class="ml-2 text-xs text-slate-500 dark:text-slate-400"
+							<span class="ml-2 text-xs text-muted"
 								>harvested {dateTimeLabel(venue.harvestedAt)}</span
 							>
 						{:else if venue.included}
@@ -80,7 +78,7 @@
 								'rounded border px-2.5 py-1 text-xs',
 								venue.included
 									? 'border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300'
-									: 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+									: 'border-control bg-surface text-muted hover:bg-raised'
 							]}>{venue.included ? '✓ Included' : 'Include'}</button
 						>
 					</td>
