@@ -9,7 +9,7 @@ tasks:
     cmds:
       - task: up:deps
       - task: web:build
-      - cabal run citadel
+      - cd server && cabal run citadel
     env:
       DEV_USER: dev
       IMPORT_LIMIT: "1000"
@@ -33,7 +33,7 @@ tasks:
     desc: >
       Run the client with live reload on http://localhost:5173, its API calls going to the
       server of `task up`
-    dir: web
+    dir: client
     cmds:
       - npm run dev
 
@@ -44,22 +44,22 @@ tasks:
 
   install:
     desc: Install the client's dependencies, exactly as locked, and the browser its tests run in
-    dir: web
+    dir: client
     cmds:
       - npm ci
       - npx playwright install chromium
 
   web:build:
     internal: true
-    dir: web
+    dir: client
     cmds:
       - npm run build
 
   test:
     desc: Run the unit tests of the server and the client
     cmds:
-      - cabal test citadel-test
-      - npm --prefix web test
+      - cd server && cabal test citadel-test
+      - npm --prefix client test
 
   test:e2e:
     desc: >
@@ -69,34 +69,34 @@ tasks:
       - docker compose up -d --wait db
       - docker compose exec -T db psql -q -U citadel -d citadel -c "drop database if exists citadel_test" -c "create database citadel_test"
       - docker compose run --rm -e DATABASE_URL=postgres://citadel:citadel@db:5432/citadel_test?sslmode=disable migrate
-      - cabal test citadel-e2e
-      - npm --prefix web run test:client
+      - cd server && cabal test citadel-e2e
+      - npm --prefix client run test:client
 
   check:
     desc: Fail on unformatted code, the client's type errors, or an out-of-date API description
     cmds:
-      - ormolu --mode check $(find app src test test-e2e -name '*.hs')
-      - npm --prefix web run check
+      - cd server && ormolu --mode check $(find app src test test-e2e -name '*.hs')
+      - npm --prefix client run check
       - task: api
-      - git diff --exit-code -- web/openapi.yaml web/src/lib/api/generated
+      - git diff --exit-code -- client/openapi.yaml client/src/lib/api/generated
 
   fmt:
     desc: Format the sources of the server and the client
     cmds:
-      - ormolu --mode inplace $(find app src test test-e2e -name '*.hs')
-      - npm --prefix web run format
+      - cd server && ormolu --mode inplace $(find app src test test-e2e -name '*.hs')
+      - npm --prefix client run format
 
   api:
     desc: >
-      Write the JSON API's description (web/openapi.yaml) from the server's types, and generate
+      Write the JSON API's description (client/openapi.yaml) from the server's types, and generate
       the client's typed calls and Zod checks from it; run after changing the API
     cmds:
-      - cabal run -v0 citadel -- openapi > web/openapi.yaml
-      - npm --prefix web run api
+      - cd server && cabal run -v0 citadel -- openapi > ../client/openapi.yaml
+      - npm --prefix client run api
 
   icons:
-    desc: Make every app icon, the launch screen, the favicon and the logos from web/brand
-    dir: web
+    desc: Make every app icon, the launch screen, the favicon and the logos from client/brand
+    dir: client
     cmds:
       - sh brand/icons.sh
 
@@ -106,7 +106,7 @@ tasks:
       records changed since a date (task backfill -- 2026-10-01); the running server enriches
       them
     cmds:
-      - cabal run citadel -- backfill {{.CLI_ARGS}}
+      - cd server && cabal run citadel -- backfill {{.CLI_ARGS}}
     env:
       IMPORT_LIMIT: "1000"
 
@@ -127,7 +127,7 @@ tasks:
 
   app:desktop:
     desc: Run the development app, Citadel Dev, with live reload, built for the server of `task up`
-    dir: web
+    dir: client
     env:
       VITE_SERVER_URL: http://localhost:8080
     cmds:
@@ -138,7 +138,7 @@ tasks:
       Build the Android development app, Citadel Dev, for the server of `task up` and install it
       on the connected phone, which reaches that server through adb; needs ANDROID_HOME, NDK_HOME
       and JAVA_HOME
-    dir: web
+    dir: client
     env:
       VITE_SERVER_URL: http://localhost:8080
       VITE_LOGIN_SCHEME: citadel-dev
@@ -153,9 +153,9 @@ tasks:
 
   release:desktop:
     desc: >
-      Build the desktop app into web/src-tauri/target/release/bundle, for the server named by
+      Build the desktop app into client/src-tauri/target/release/bundle, for the server named by
       VITE_SERVER_URL, e.g. in .env
-    dir: web
+    dir: client
     preconditions:
       - sh: test -n "$VITE_SERVER_URL"
         msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
@@ -164,9 +164,9 @@ tasks:
 
   release:android:
     desc: >
-      Build the Android app into web/src-tauri/gen/android/app/build/outputs, for the server named
+      Build the Android app into client/src-tauri/gen/android/app/build/outputs, for the server named
       by VITE_SERVER_URL, e.g. in .env
-    dir: web
+    dir: client
     preconditions:
       - sh: test -n "$VITE_SERVER_URL"
         msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.

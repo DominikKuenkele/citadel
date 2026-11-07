@@ -9,7 +9,7 @@ keep: reading list, starred papers, nested groups, PDFs and BibTeX in and out.
 - GHC 9.14.1 and cabal (via [ghcup](https://www.haskell.org/ghcup/)), ormolu
 - libpq (`postgresql-libs` on Arch)
 - Docker, [Task](https://taskfile.dev)
-- Node 26 (`web/.nvmrc`) for the client
+- Node 26 (`client/.nvmrc`) for the client
 - Rust and `webkit2gtk-4.1` for the desktop app
 - Android Studio (SDK, NDK, its JBR) and the Rust target `aarch64-linux-android` for the Android app,
   with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set
@@ -25,22 +25,22 @@ task fmt
 task --list      # the rest: up:deps, up:auth, down, db:new, db:reset, backfill
 ```
 
-The UI is the client app in `web/` (SvelteKit single-page app, Svelte 5, TypeScript strict,
+The UI is the client app in `client/` (SvelteKit single-page app, Svelte 5, TypeScript strict,
 Tailwind v4), which the server serves from `WEB_DIR` for every path outside `/api`.
 
 ```sh
 task install     # once, and after dependency changes
 task up:web      # client with live reload on http://localhost:5173, API from `task up`
-task api         # after changing the JSON API: web/openapi.yaml and the client generated from it
-task icons       # all icons, the launch screen and logos from web/brand (needs ImageMagick)
+task api         # after changing the JSON API: client/openapi.yaml and the client generated from it
+task icons       # all icons, the launch screen and logos from client/brand (needs ImageMagick)
 ```
 
-The desktop app (`web/src-tauri`, Tauri 2) is the same client, bundled:
+The desktop app (`client/src-tauri`, Tauri 2) is the same client, bundled:
 
 ```sh
 task app:desktop     # the development app with live reload
 task app:android     # the development app on the phone connected through adb
-task release:desktop # AppImage and deb in web/src-tauri/target/release/bundle
+task release:desktop # AppImage and deb in client/src-tauri/target/release/bundle
 task release:android # the Android app's APK
 ```
 
@@ -114,7 +114,7 @@ OpenAlex keys.
 | `IMPORT_LIMIT`                | unset, i.e. no limit (`task up` sets `1000`)        |
 | `EMBEDDER_URL`                | `http://localhost:8000` (prod: `http://embedder:8000`) |
 | `PDF_DIR`                     | `data/pdfs`                                         |
-| `WEB_DIR`                     | `web/build`                                         |
+| `WEB_DIR`                     | `../client/build`                                   |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` (prod: `http://alloy:4318`) |
 | `OTEL_SERVICE_NAME`           | `citadel`                                           |
 
@@ -122,8 +122,8 @@ Telemetry follows the standard `OTEL_*` variables, e.g. `OTEL_TRACES_SAMPLER` or
 `OTEL_SDK_DISABLED=true`.
 
 `task up:auth` runs the same locally: Authentik on http://localhost:9001 (`akadmin`/`akadmin`),
-set up by `authentik/blueprints/citadel.yaml`, and Traefik on http://localhost:8081 in front of
-`task up`, with the routes production needs in `proxy/routes.yaml`.
+set up by `dev/authentik/blueprints/citadel.yaml`, and Traefik on http://localhost:8081 in front of
+`task up`, with the routes production needs in `dev/proxy/routes.yaml`.
 
 Sign-in is left to Authentik forward auth in front of the app, which passes the user in
 `X-authentik-uid` and `X-authentik-username`; API calls without them get a 401

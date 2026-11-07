@@ -22,7 +22,7 @@ services:
     environment:
       DATABASE_URL: postgres://citadel:citadel@db:5432/citadel?sslmode=disable
     volumes:
-      - ./db:/db
+      - ./server/db:/db
     depends_on:
       db:
         condition: service_healthy
@@ -78,7 +78,7 @@ services:
       authentik-db:
         condition: service_healthy
     volumes:
-      - ./authentik/blueprints:/blueprints/custom
+      - ./dev/authentik/blueprints:/blueprints/custom
 
   authentik-worker:
     profiles: ["auth"]
@@ -89,7 +89,7 @@ services:
       authentik-db:
         condition: service_healthy
     volumes:
-      - ./authentik/blueprints:/blueprints/custom
+      - ./dev/authentik/blueprints:/blueprints/custom
 
   # Host network: Citadel runs on the host.
   proxy:
@@ -101,7 +101,7 @@ services:
       - --providers.file.filename=/etc/traefik/routes.yaml
       - --providers.file.watch=true
     volumes:
-      - ./proxy/routes.yaml:/etc/traefik/routes.yaml:ro
+      - ./dev/proxy/routes.yaml:/etc/traefik/routes.yaml:ro
 
 volumes:
   pgdata:
