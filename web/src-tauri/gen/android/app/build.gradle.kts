@@ -19,6 +19,7 @@ android {
     namespace = "de.dominikkuenkele.citadel"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
+        manifestPlaceholders["loginScheme"] = "citadel"
         applicationId = "de.dominikkuenkele.citadel"
         minSdk = 24
         targetSdk = 37
@@ -27,6 +28,8 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["loginScheme"] = "citadel-dev"
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true

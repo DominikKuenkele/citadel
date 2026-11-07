@@ -8,6 +8,7 @@ spec = describe "where a login's code may go" $ do
   it "goes to the desktop app's listener and the Android app's link" $ do
     loginRedirect "http://127.0.0.1:43210/callback" "abc" `shouldBe` Just "http://127.0.0.1:43210/callback?code=abc"
     loginRedirect "citadel://login" "abc" `shouldBe` Just "citadel://login?code=abc"
+    loginRedirect "citadel-dev://login" "abc" `shouldBe` Just "citadel-dev://login?code=abc"
 
   it "goes nowhere else" $
     mapM_

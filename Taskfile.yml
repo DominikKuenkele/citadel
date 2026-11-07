@@ -114,12 +114,12 @@ tasks:
       - npm run build
 
   app:dev:
-    desc: Run the desktop app with live reload, built for the server of `task up`
+    desc: Run the development app, Citadel Dev, with live reload, built for the server of `task up`
     dir: web
     env:
       VITE_SERVER_URL: http://localhost:8080
     cmds:
-      - npx tauri dev
+      - npx tauri dev --config src-tauri/tauri.dev.conf.json
 
   app:build:
     desc: >
@@ -134,14 +134,21 @@ tasks:
 
   app:android:
     desc: >
-      Build the Android app for the server of `task up` and run it on the connected phone, which
-      reaches that server through adb; needs ANDROID_HOME, NDK_HOME and JAVA_HOME
+      Build the Android development app, Citadel Dev, for the server of `task up` and install it
+      on the connected phone, which reaches that server through adb; needs ANDROID_HOME, NDK_HOME
+      and JAVA_HOME
     dir: web
     env:
       VITE_SERVER_URL: http://localhost:8080
+      VITE_LOGIN_SCHEME: citadel-dev
+      # A phone on wireless debugging can be listed twice, which adb won't choose between.
+      ANDROID_SERIAL:
+        sh: echo "${ANDROID_SERIAL:-$(adb devices | awk -F'\t' '$2 == "device" { print $1; exit }')}"
     cmds:
+      - npx tauri android build --debug --target aarch64 --apk
+      - adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
       - adb reverse tcp:8080 tcp:8080
-      - npx tauri android dev
+      - adb shell monkey -p de.dominikkuenkele.citadel.dev -c android.intent.category.LAUNCHER 1
 
   app:android:build:
     desc: >

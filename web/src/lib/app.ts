@@ -61,14 +61,12 @@ let stopWaiting: (() => void) | undefined;
 async function codeReturn(): Promise<{ returnTo: string; code: Promise<string> }> {
 	stopWaiting?.();
 	if (isAndroid()) {
-		const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
 		const code = new Promise<string>((resolve) => {
-			onOpenUrl(([url]) => {
-				const code = url && new URL(url).searchParams.get('code');
-				if (code) resolve(code);
-			}).then((stop) => (stopWaiting = stop));
+			const received = (event: Event) => resolve((event as CustomEvent<string>).detail);
+			addEventListener('login-code', received, { once: true });
+			stopWaiting = () => removeEventListener('login-code', received);
 		});
-		return { returnTo: 'citadel://login', code };
+		return { returnTo: `${import.meta.env.VITE_LOGIN_SCHEME ?? 'citadel'}://login`, code };
 	}
 	const { invoke } = await import('@tauri-apps/api/core');
 	const { listen } = await import('@tauri-apps/api/event');

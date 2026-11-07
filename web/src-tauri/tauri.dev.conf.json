@@ -1,0 +1,14 @@
+{
+	"productName": "Citadel Dev",
+	"identifier": "de.dominikkuenkele.citadel.dev",
+	"app": {
+		"windows": [
+			{
+				"title": "Citadel Dev",
+				"width": 1200,
+				"height": 850,
+				"dragDropEnabled": false
+			}
+		]
+	}
+}

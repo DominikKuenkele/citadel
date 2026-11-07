@@ -40,11 +40,13 @@ The desktop app (`web/src-tauri`, Tauri 2) is the same client, bundled:
 ```sh
 task app:dev     # with live reload
 task app:build   # AppImage and deb in web/src-tauri/target/release/bundle
-task app:android # on the phone connected through adb
+task app:android # the development app on the phone connected through adb
 task app:android:build  # the Android app's APK
 ```
 
-It is built for one server, named by `VITE_SERVER_URL` (`task app:dev` uses your local one, and
+`task app:dev` and `task app:android` give the development app, Citadel Dev, which installs beside
+the released one with its own id, sign-in and `citadel-dev://` link. An app is built for one
+server, named by `VITE_SERVER_URL` (`task app:dev` uses your local one, and
 `task app:build` needs it set, e.g. in `.env`). On first start it opens your browser, where you
 sign in as usual and confirm. The server then gives the device a token of its own: the browser returns a
 one-time code to the app, which trades it for the token with a secret only the app holds. Settings
