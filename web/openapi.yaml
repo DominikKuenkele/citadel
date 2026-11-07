@@ -16,6 +16,181 @@ components:
       - name
       - createdAt
       type: object
+    Change:
+      oneOf:
+      - properties:
+          change:
+            enum:
+            - setStatus
+            type: string
+          paperId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          status:
+            $ref: '#/components/schemas/ReadStatus'
+        required:
+        - paperId
+        - change
+        title: SetStatus
+        type: object
+      - properties:
+          change:
+            enum:
+            - setStar
+            type: string
+          paperId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          starred:
+            type: boolean
+        required:
+        - paperId
+        - starred
+        - change
+        title: SetStar
+        type: object
+      - properties:
+          change:
+            enum:
+            - joinGroup
+            type: string
+          groupId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          paperId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+        required:
+        - paperId
+        - groupId
+        - change
+        title: JoinGroup
+        type: object
+      - properties:
+          change:
+            enum:
+            - leaveGroup
+            type: string
+          groupId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          paperId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+        required:
+        - paperId
+        - groupId
+        - change
+        title: LeaveGroup
+        type: object
+      - properties:
+          change:
+            enum:
+            - createGroup
+            type: string
+          groupId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          name:
+            type: string
+          parent:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+        required:
+        - groupId
+        - name
+        - change
+        title: CreateGroup
+        type: object
+      - properties:
+          change:
+            enum:
+            - renameGroup
+            type: string
+          groupId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          name:
+            type: string
+        required:
+        - groupId
+        - name
+        - change
+        title: RenameGroup
+        type: object
+      - properties:
+          change:
+            enum:
+            - moveGroup
+            type: string
+          groupId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          parent:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          position:
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+        required:
+        - groupId
+        - position
+        - change
+        title: MoveGroup
+        type: object
+      - properties:
+          change:
+            enum:
+            - deleteGroup
+            type: string
+          groupId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+        required:
+        - groupId
+        - change
+        title: DeleteGroup
+        type: object
+      - properties:
+          change:
+            enum:
+            - importPdf
+            type: string
+          paperId:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+        required:
+        - paperId
+        - change
+        title: ImportPdf
+        type: object
     DatePrecision:
       enum:
       - day
@@ -298,6 +473,22 @@ components:
           type: integer
       required:
       - name
+      type: object
+    NewGroupId:
+      properties:
+        groupId:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+        temporary:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - temporary
+      - groupId
       type: object
     NewSeed:
       properties:
@@ -662,6 +853,89 @@ components:
       - citations
       - runs
       - venues
+      type: object
+    SyncAnswer:
+      properties:
+        newGroups:
+          items:
+            $ref: '#/components/schemas/NewGroupId'
+          type: array
+        results:
+          items:
+            $ref: '#/components/schemas/SyncResult'
+          type: array
+      required:
+      - results
+      - newGroups
+      type: object
+    SyncChanges:
+      properties:
+        groups:
+          items:
+            $ref: '#/components/schemas/GroupItem'
+          type: array
+        papers:
+          items:
+            $ref: '#/components/schemas/SyncedPaper'
+          type: array
+        removed:
+          items:
+            format: int64
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            type: integer
+          type: array
+        revision:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      required:
+      - revision
+      - papers
+      - removed
+      - groups
+      type: object
+    SyncRequest:
+      properties:
+        changes:
+          items:
+            $ref: '#/components/schemas/Change'
+          type: array
+      required:
+      - changes
+      type: object
+    SyncResult:
+      oneOf:
+      - properties:
+          outcome:
+            enum:
+            - applied
+            type: string
+        required:
+        - outcome
+        title: SyncApplied
+        type: object
+      - properties:
+          outcome:
+            enum:
+            - refused
+            type: string
+          reason:
+            type: string
+        required:
+        - reason
+        - outcome
+        title: SyncRefused
+        type: object
+    SyncedPaper:
+      properties:
+        paper:
+          $ref: '#/components/schemas/PaperItem'
+        pdf:
+          type: string
+      required:
+      - paper
       type: object
     Tier:
       enum:
@@ -1646,6 +1920,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/StatusReport'
           description: ''
+  /api/sync:
+    get:
+      parameters:
+      - in: query
+        name: since
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/SyncChanges'
+          description: ''
+        '400':
+          description: Invalid `since`
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/SyncRequest'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/SyncAnswer'
+          description: ''
+        '400':
+          description: Invalid `body`
   /api/tokens:
     get:
       responses:

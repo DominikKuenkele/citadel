@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.Library (change, assignKeys, lookUpKeys, adoptKey, listGroups, groupMembers, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
+module Citadel.Db.Library (change, assignKeys, lookUpKeys, adoptKey, listGroups, groupMembers, currentRevision, changedSince, pdfHashes, createGroup, renameGroup, moveGroup, deleteGroup, papersInGroups) where
 
 import Citadel.Domain.Library (Entry (..), Group (..), holdsAnything, noEntry, parseStatus, statusText)
 import Citadel.Domain.User (UserId (..))
@@ -65,6 +65,27 @@ change (UserId userId) paperId f = Transaction.transaction Transaction.Serializa
         (userId, paperId)
         [resultlessStatement| delete from library_entries where user_id = $1 :: int8 and paper_id = $2 :: int8 |]
   pure entry
+
+currentRevision :: UserId -> Session Int64
+currentRevision (UserId userId) =
+  Session.statement
+    userId
+    [singletonStatement| select coalesce(max(revision), 0) :: int8 from library_changes where user_id = $1 :: int8 |]
+
+changedSince :: UserId -> Int64 -> Session [Int64]
+changedSince (UserId userId) revision =
+  toList
+    <$> Session.statement
+      (userId, revision)
+      [vectorStatement| select paper_id :: int8 from library_changes where user_id = $1 :: int8 and revision > $2 :: int8 |]
+
+-- The content of the papers' stored PDFs, for telling whether a device has it.
+pdfHashes :: UserId -> [Int64] -> Session (Map.Map Int64 Text)
+pdfHashes (UserId userId) papers =
+  Map.fromList . toList
+    <$> Session.statement
+      (userId, Vector.fromList papers)
+      [vectorStatement| select paper_id :: int8, sha256 :: text from paper_files where user_id = $1 :: int8 and paper_id = any ($2 :: int8[]) and kind = 'pdf' and not deleted |]
 
 -- Pairs of group and paper.
 groupMembers :: UserId -> Session [(Int64, Int64)]

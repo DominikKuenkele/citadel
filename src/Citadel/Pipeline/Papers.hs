@@ -1,19 +1,21 @@
-module Citadel.Pipeline.Papers (listPapers, selectedPapers) where
+module Citadel.Pipeline.Papers (listPapers, selectedPapers, libraryPapers) where
 
 import Citadel.App (App)
 import Citadel.Db (runDb)
 import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Weights qualified as Weights
-import Citadel.Domain.Library (Shelf)
+import Citadel.Domain.Library (Shelf (..))
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Signals (..), pageSize, score, selectionFor, selects, sortScored)
+import Citadel.Domain.Scoring (Direction (..), ListQuery (..), Scored (..), Signals (..), SortBy (..), pageSize, score, selectionFor, selects, sortScored)
 import Citadel.Domain.User (UserId)
 import Citadel.Telemetry (traced)
 import Control.Monad.Reader (liftIO)
 import Data.Int (Int64)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Time (getCurrentTime, utctDay)
 
 -- Every paper is scored, since topic fit, citations and reputation are scaled relative
@@ -30,6 +32,30 @@ listPapers user shelf q = traced "list_papers" $ do
 -- All papers a list shows, in its order, without paging.
 selectedPapers :: UserId -> Maybe Shelf -> ListQuery -> App [Int64]
 selectedPapers user shelf q = traced "selected_papers" $ map (.signals.paperId) . sortScored q.sortBy q.direction <$> selection user shelf q
+
+-- The user's library or those of the given papers still in it, scored as they would be listed.
+libraryPapers :: UserId -> Maybe (Set Int64) -> App [(Scored, StoredPaper)]
+libraryPapers user wanted = traced "library_papers" $ do
+  scored <- selection user (Just Shelf {wanted = Nothing, starredOnly = False}) everything
+  let chosen = [s | s <- scored, maybe True (Set.member s.signals.paperId) wanted]
+  details <- runDb (Papers.papersByIds (map (.signals.paperId) chosen))
+  let byId = Map.fromList [(p.paperId, p) | p <- details]
+  pure [(s, p) | s <- chosen, Just p <- [Map.lookup s.signals.paperId byId]]
+  where
+    everything =
+      ListQuery
+        { search = Nothing,
+          days = Nothing,
+          from = Nothing,
+          to = Nothing,
+          topicId = Nothing,
+          minRelevance = Nothing,
+          venue = Nothing,
+          group = Nothing,
+          sortBy = ByTotal,
+          direction = Descending,
+          page = 1
+        }
 
 selection :: UserId -> Maybe Shelf -> ListQuery -> App [Scored]
 selection user shelf q = do

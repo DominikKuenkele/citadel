@@ -50,6 +50,12 @@ module Citadel.Web.Json
     Readiness (..),
     Progress (..),
     RunItem (..),
+    SyncChanges (..),
+    SyncedPaper (..),
+    SyncRequest (..),
+    SyncAnswer (..),
+    SyncResult (..),
+    NewGroupId (..),
     AppToken (..),
     LoginRequest (..),
     LoginOutcome (..),
@@ -62,6 +68,7 @@ where
 import Citadel.Domain.Library (ReadStatus (..))
 import Citadel.Domain.Paper (DatePrecision (..))
 import Citadel.Domain.Scoring (Direction (..), Factor (..), SortBy (..))
+import Citadel.Domain.Sync (Change (..))
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.Venue (Tier (..))
 import Data.Aeson (FromJSON (..), Options (..), SumEncoding (..), ToJSON (..), defaultOptions, genericParseJSON, genericToEncoding, genericToJSON)
@@ -120,6 +127,9 @@ data JsonRoutes mode = JsonRoutes
     includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
     excludeVenue :: mode :- "settings" :> "venues" :> "exclude" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
     status :: mode :- "status" :> Get '[JSON] StatusReport,
+    -- What changed since the revision a device has; 0 for everything.
+    syncChanges :: mode :- "sync" :> QueryParam' '[Required, Strict] "since" Int64 :> Get '[JSON] SyncChanges,
+    pushChanges :: mode :- "sync" :> ReqBody '[JSON] SyncRequest :> Post '[JSON] SyncAnswer,
     tokens :: mode :- "tokens" :> Get '[JSON] [AppToken],
     grantLogin :: mode :- "logins" :> ReqBody '[JSON] LoginRequest :> Post '[JSON] LoginOutcome,
     -- Needs no sign-in: the app has none yet, and proves itself with its secret.
@@ -347,6 +357,39 @@ data Progress = Progress {done :: Int64, retryLater :: Int64, due :: Int64, notA
   deriving anyclass (ToSchema)
 
 data RunItem = RunItem {stage :: Text, finishedAt :: UTCTime, failure :: Maybe Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data SyncChanges = SyncChanges
+  { revision :: Int64,
+    papers :: [SyncedPaper],
+    -- No longer in the library.
+    removed :: [Int64],
+    -- The whole tree, which is small.
+    groups :: [GroupItem]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+-- `pdf` is the SHA-256 of the stored PDF, for telling whether a device has it.
+data SyncedPaper = SyncedPaper {paper :: PaperItem, pdf :: Maybe Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+newtype SyncRequest = SyncRequest {changes :: [Change]}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+-- A result per change, in the same order.
+data SyncAnswer = SyncAnswer {results :: [SyncResult], newGroups :: [NewGroupId]}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data SyncResult = SyncApplied | SyncRefused {reason :: Text}
+  deriving stock (Eq, Show, Generic)
+
+-- The real id of a group a device created under a temporary one.
+data NewGroupId = NewGroupId {temporary :: Int64, groupId :: Int64}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
@@ -647,6 +690,30 @@ instance ToJSON TokenOutcome where
   toJSON = genericToJSON outcomeOptions
   toEncoding = genericToEncoding outcomeOptions
 
+-- {"change": "setStar", ...fields}, which a device sends as it is.
+changeOptions :: Options
+changeOptions =
+  recordOptions
+    { sumEncoding = TaggedObject {tagFieldName = "change", contentsFieldName = "contents"},
+      constructorTagModifier = \case
+        c : rest -> toLower c : rest
+        [] -> []
+    }
+
+instance ToJSON Change where
+  toJSON = genericToJSON changeOptions
+  toEncoding = genericToEncoding changeOptions
+
+instance FromJSON Change where parseJSON = genericParseJSON changeOptions
+
+instance ToSchema Change where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions changeOptions)
+
+instance ToJSON SyncResult where
+  toJSON = genericToJSON outcomeOptions
+  toEncoding = genericToEncoding outcomeOptions
+
+instance ToSchema SyncResult where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
+
 instance ToSchema TokenOutcome where declareNamedSchema = genericDeclareNamedSchema (fromAesonOptions outcomeOptions)
 
 instance ToJSON LoginOutcome where
@@ -766,5 +833,25 @@ instance ToJSON LoginRequest where
   toEncoding = genericToEncoding recordOptions
 
 instance ToJSON LoginExchange where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON SyncChanges where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON SyncedPaper where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON SyncRequest where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON SyncAnswer where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON NewGroupId where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions

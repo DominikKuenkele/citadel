@@ -22,6 +22,8 @@ import {
   SeedOutcome,
   SeedState,
   StatusReport,
+  SyncAnswer,
+  SyncChanges,
   TierTable,
   TokenOutcome,
   TopicItem,
@@ -36,6 +38,7 @@ import type {
   GetApiBibtexParams,
   GetApiPapersParams,
   GetApiSettingsTiersParams,
+  GetApiSyncParams,
   GetApiVenuesParams,
   GroupItemOutput,
   GroupName,
@@ -61,6 +64,9 @@ import type {
   StarChange,
   StatusChange,
   StatusReportOutput,
+  SyncAnswerOutput,
+  SyncChangesOutput,
+  SyncRequest,
   TierChange,
   TierTableOutput,
   TokenOutcomeOutput,
@@ -1821,6 +1827,123 @@ export const getApiStatus = async ( options?: RequestInit): Promise<getApiStatus
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? StatusReport.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiStatusResponse
+}
+
+
+
+export type getApiSyncResponse200 = {
+  data: SyncChangesOutput
+  status: 200
+}
+
+export type getApiSyncResponse400 = {
+  data: void
+  status: 400
+}
+
+export type getApiSyncResponseSuccess = (getApiSyncResponse200) & {
+  headers: Headers;
+};
+export type getApiSyncResponseError = (getApiSyncResponse400) & {
+  headers: Headers;
+};
+
+export type getApiSyncResponse = (getApiSyncResponseSuccess | getApiSyncResponseError)
+
+export const getGetApiSyncUrl = (params: GetApiSyncParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sync?${stringifiedParams}` : `/api/sync`
+}
+
+export const getApiSync = async (params: GetApiSyncParams, options?: RequestInit): Promise<getApiSyncResponse> => {
+
+  const res = await fetch(getGetApiSyncUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SyncChanges.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiSyncResponse
+}
+
+
+
+export type postApiSyncResponse200 = {
+  data: SyncAnswerOutput
+  status: 200
+}
+
+export type postApiSyncResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiSyncResponseSuccess = (postApiSyncResponse200) & {
+  headers: Headers;
+};
+export type postApiSyncResponseError = (postApiSyncResponse400) & {
+  headers: Headers;
+};
+
+export type postApiSyncResponse = (postApiSyncResponseSuccess | postApiSyncResponseError)
+
+export const getPostApiSyncUrl = () => {
+
+
+
+
+  return `/api/sync`
+}
+
+export const postApiSync = async (syncRequest?: SyncRequest, options?: RequestInit): Promise<postApiSyncResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiSyncUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(syncRequest)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SyncAnswer.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiSyncResponse
 }
 
 

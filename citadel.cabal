@@ -54,6 +54,7 @@ library
     Citadel.Domain.Pdf
     Citadel.Domain.Scoring
     Citadel.Domain.Topic
+    Citadel.Domain.Sync
     Citadel.Domain.User
     Citadel.Domain.Venue
     Citadel.Files
@@ -64,6 +65,7 @@ library
     Citadel.Pipeline.Library
     Citadel.Pipeline.Papers
     Citadel.Pipeline.Pdfs
+    Citadel.Pipeline.Sync
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues
     Citadel.Sources.Anthology
@@ -176,6 +178,7 @@ test-suite citadel-e2e
     Citadel.E2E.PapersSpec
     Citadel.E2E.SettingsSpec
     Citadel.E2E.StatusSpec
+    Citadel.E2E.SyncSpec
     Citadel.E2E.TopicsSpec
     Citadel.E2E.Upstream
     Citadel.E2E.UsersSpec
@@ -195,6 +198,7 @@ test-suite citadel-e2e
     , temporary
     , http-client
     , http-types
+    , scientific
     , text
     , time
     , wai

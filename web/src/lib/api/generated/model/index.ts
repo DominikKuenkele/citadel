@@ -6,6 +6,7 @@
  */
 
 export * from './appToken.zod.ts';
+export * from './change.zod.ts';
 export * from './datePrecision.zod.ts';
 export * from './day.zod.ts';
 export * from './entryOutcome.zod.ts';
@@ -14,6 +15,7 @@ export * from './factor.zod.ts';
 export * from './getApiBibtexParams.zod.ts';
 export * from './getApiPapersParams.zod.ts';
 export * from './getApiSettingsTiersParams.zod.ts';
+export * from './getApiSyncParams.zod.ts';
 export * from './getApiVenuesParams.zod.ts';
 export * from './groupItem.zod.ts';
 export * from './groupName.zod.ts';
@@ -27,6 +29,7 @@ export * from './loginOutcome.zod.ts';
 export * from './loginRequest.zod.ts';
 export * from './me.zod.ts';
 export * from './newGroup.zod.ts';
+export * from './newGroupId.zod.ts';
 export * from './newSeed.zod.ts';
 export * from './newTopic.zod.ts';
 export * from './paperItem.zod.ts';
@@ -49,6 +52,11 @@ export * from './seedState.zod.ts';
 export * from './starChange.zod.ts';
 export * from './statusChange.zod.ts';
 export * from './statusReport.zod.ts';
+export * from './syncAnswer.zod.ts';
+export * from './syncChanges.zod.ts';
+export * from './syncRequest.zod.ts';
+export * from './syncResult.zod.ts';
+export * from './syncedPaper.zod.ts';
 export * from './tier.zod.ts';
 export * from './tierChange.zod.ts';
 export * from './tierItem.zod.ts';

@@ -7,6 +7,7 @@ module Citadel.Web.JsonSpec (spec) where
 import Citadel.Domain.Library (ReadStatus)
 import Citadel.Domain.Paper (DatePrecision)
 import Citadel.Domain.Scoring (Factor)
+import Citadel.Domain.Sync (Change)
 import Citadel.Domain.Topic (Polarity)
 import Citadel.Domain.Venue (Tier)
 import Citadel.Web.Json
@@ -32,6 +33,7 @@ spec = describe "the JSON API" $ do
     it "for settings and status" $ property (\t r i v s -> noNulls @TopicsState t && noNulls @RankingWeights r && noNulls @TierTable i && noNulls @VenuesState v && noNulls @StatusReport s)
     it "for app tokens" $ property (\t o -> noNulls @[AppToken] t && noNulls @TokenOutcome o)
     it "for app logins" $ property (noNulls @LoginOutcome)
+    it "for sync" $ property (\c a -> noNulls @SyncChanges c && noNulls @SyncAnswer a)
 
 noNulls :: forall a. (ToJSON a) => a -> Bool
 noNulls = go . toJSON
@@ -143,3 +145,17 @@ deriving via GenericArbitrary LoginOutcome instance Arbitrary LoginOutcome
 deriving via GenericArbitrary LoginExchange instance Arbitrary LoginExchange
 
 deriving via GenericArbitrary TokenOutcome instance Arbitrary TokenOutcome
+
+deriving via GenericArbitrary SyncChanges instance Arbitrary SyncChanges
+
+deriving via GenericArbitrary SyncedPaper instance Arbitrary SyncedPaper
+
+deriving via GenericArbitrary SyncRequest instance Arbitrary SyncRequest
+
+deriving via GenericArbitrary SyncAnswer instance Arbitrary SyncAnswer
+
+deriving via GenericArbitrary SyncResult instance Arbitrary SyncResult
+
+deriving via GenericArbitrary NewGroupId instance Arbitrary NewGroupId
+
+deriving via GenericArbitrary Change instance Arbitrary Change

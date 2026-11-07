@@ -29,6 +29,7 @@ import Citadel.Pipeline.Import qualified as Pipeline.Import
 import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (listPapers, selectedPapers)
 import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
+import Citadel.Pipeline.Sync qualified as Pipeline.Sync
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
@@ -254,6 +255,27 @@ server webDir subject username authorization =
                     citations = progress stats.citations,
                     runs = [Json.RunItem {stage = r.stage, finishedAt = r.finishedAt, failure = r.failure} | r <- runs],
                     venues = map venueItem [v | v <- venues, v.included]
+                  },
+            syncChanges = \since -> do
+              setHttpRoute "/api/sync"
+              User user _ <- signedIn
+              changes <- Pipeline.Sync.pull user since
+              groups <- groupItems user
+              pure
+                Json.SyncChanges
+                  { revision = changes.revision,
+                    papers = [Json.SyncedPaper {paper = paperItem scored paper, pdf} | (scored, paper, pdf) <- changes.papers],
+                    removed = changes.removed,
+                    groups
+                  },
+            pushChanges = \request -> do
+              setHttpRoute "/api/sync"
+              User user _ <- signedIn
+              (results, created) <- Pipeline.Sync.apply user request.changes
+              pure
+                Json.SyncAnswer
+                  { results = map (maybe Json.SyncApplied Json.SyncRefused) results,
+                    newGroups = [Json.NewGroupId {temporary, groupId} | (temporary, groupId) <- Map.toList created]
                   },
             tokens = do
               setHttpRoute "/api/tokens"
