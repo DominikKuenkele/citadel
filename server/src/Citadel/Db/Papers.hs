@@ -662,57 +662,81 @@ saveCitations batch =
 
 -- Signals are loaded for every paper: scores are scaled against the whole collection,
 -- and filtering, sorting and paging happen in Haskell; details are fetched for the
--- visible page only. The topic's seeds are materialized once and compared per paper,
--- because joining them per row looked each seed up again for every paper. A paper is
--- never compared with itself, so making it a seed doesn't inflate its own score, and only
--- with seeds embedded by the same model, since vectors of different models don't compare.
--- Papers only someone's import knows are shown to those who have them in their library.
+-- visible page only. They come as one row of arrays, since libpq is read through a
+-- foreign call per cell, which for over a hundred thousand rows cost seconds. The
+-- topic's seeds are materialized once and compared per paper, because joining them per
+-- row looked each seed up again for every paper. A paper is never compared with itself,
+-- so making it a seed doesn't inflate its own score, and only with seeds embedded by the
+-- same model, since vectors of different models don't compare. Papers only someone's
+-- import knows are shown to those who have them in their library.
 signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
 signals (UserId userId) topicId search = do
-  rows <-
+  (ids, published, cited, reputations, positives, negatives, tiers, inAnthology, venueKeys, textRanks) <-
     Session.statement
       (userId, topicId, search)
-      [vectorStatement|
+      [singletonStatement|
         with seeds as materialized (
           select seed.id, s.polarity, seed.embedding, seed.embedding_model
           from topic_seeds s
           join topics t on t.id = s.topic_id
           join papers seed on seed.id = s.paper_id
           where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8 and seed.embedding is not null
+        ),
+        listed as (
+          select p.id, p.published_on, p.citation_count, p.author_reputation, sims.positive, sims.negative,
+                 vt.tier, p.acl_id is not null as in_anthology, p.venue_key,
+                 case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end as text_rank
+          from papers p
+          left join venue_tiers vt on vt.venue = p.venue_key
+          left join lateral (
+            select max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
+                   max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
+            from seeds where seeds.id <> p.id and seeds.embedding_model is not distinct from p.embedding_model
+          ) sims on true
+          where not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id)
         )
-        select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
-               sims.positive :: float8?, sims.negative :: float8?,
-               (select s.polarity from topic_seeds s join topics t on t.id = s.topic_id where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8 and s.paper_id = p.id) :: text?,
-               (le.paper_id is not null) :: bool, le.status :: text?, coalesce(le.starred, false) :: bool,
-               (case when le.paper_id is not null then coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = $1 :: int8 and eg.paper_id = p.id), '{}') else '{}' end) :: int8[],
-               (le.paper_id is not null and exists (select from paper_files pf where pf.user_id = $1 :: int8 and pf.paper_id = p.id and pf.kind = 'pdf' and not pf.deleted)) :: bool,
-               vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?,
-               (case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end) :: float4?
-        from papers p
-        left join venue_tiers vt on vt.venue = p.venue_key
-        left join library_entries le on le.user_id = $1 :: int8 and le.paper_id = p.id
-        left join lateral (
-          select max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
-                 max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
-          from seeds where seeds.id <> p.id and seeds.embedding_model is not distinct from p.embedding_model
-        ) sims on true
-        where not p.imported or le.paper_id is not null
+        select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
+               coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
+               coalesce(array_agg(positive), '{}') :: float8?[], coalesce(array_agg(negative), '{}') :: float8?[],
+               coalesce(array_agg(tier), '{}') :: text?[], coalesce(array_agg(in_anthology), '{}') :: bool[],
+               coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(text_rank), '{}') :: float4?[]
+        from listed
       |]
+  entries <-
+    Session.statement
+      userId
+      [vectorStatement|
+        select le.paper_id :: int8, le.status :: text?, le.starred :: bool,
+               coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = le.user_id and eg.paper_id = le.paper_id), '{}') :: int8[],
+               exists (select from paper_files pf where pf.user_id = le.user_id and pf.paper_id = le.paper_id and pf.kind = 'pdf' and not pf.deleted) :: bool
+        from library_entries le where le.user_id = $1 :: int8
+      |]
+  verdicts <-
+    Session.statement
+      (userId, topicId)
+      [vectorStatement|
+        select s.paper_id :: int8, s.polarity :: text
+        from topic_seeds s join topics t on t.id = s.topic_id
+        where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8
+      |]
+  let entryOf = Map.fromList [(paperId, Entry {status = status >>= parseStatus, starred, groups = Set.fromList (Vector.toList groups), hasPdf}) | (paperId, status, starred, groups, hasPdf) <- toList entries]
+      verdictOf = Map.fromList [(paperId, polarity) | (paperId, raw) <- toList verdicts, Just polarity <- [parsePolarity raw]]
+      at = (Vector.!)
   pure
     [ Signals
         { paperId,
-          publishedOn,
-          citationCount,
-          authorReputation,
-          similarity = (\pos -> Similarity {positive = pos, negative}) <$> positive,
-          verdict = verdict >>= parsePolarity,
-          entry = if inLibrary then Just Entry {status = status >>= parseStatus, starred, groups = Set.fromList (Vector.toList groups), hasPdf} else Nothing,
-          tier = tier >>= parseTier,
-          inAnthology,
-          venueKey,
-          textRank = realToFrac <$> textRank
+          publishedOn = published `at` i,
+          citationCount = cited `at` i,
+          authorReputation = reputations `at` i,
+          similarity = (\pos -> Similarity {positive = pos, negative = negatives `at` i}) <$> positives `at` i,
+          verdict = Map.lookup paperId verdictOf,
+          entry = Map.lookup paperId entryOf,
+          tier = tiers `at` i >>= parseTier,
+          inAnthology = inAnthology `at` i,
+          venueKey = venueKeys `at` i,
+          textRank = realToFrac <$> textRanks `at` i
         }
-    | (paperId, publishedOn, citationCount, authorReputation, positive, negative, verdict, inLibrary, status, starred, groups, hasPdf, tier, inAnthology, venueKey, textRank) <- toList rows
+    | (i, paperId) <- zip [0 ..] (Vector.toList ids)
     ]
 
 papersByIds :: [Int64] -> Session [StoredPaper]
