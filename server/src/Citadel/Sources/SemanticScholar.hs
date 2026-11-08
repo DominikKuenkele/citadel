@@ -15,7 +15,7 @@ where
 
 import Citadel.Domain.AclId (aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
-import Citadel.Domain.Paper (Citations (..), DatePrecision (..), Enrichment (..), VenuePaper (..))
+import Citadel.Domain.Paper (Citations (..), DatePrecision (..), Enrichment (..), VenuePaper (..), parseDoi)
 import Citadel.Sources.Http (HttpStatusError (..), send)
 import Citadel.Telemetry (traced)
 import Control.Applicative ((<|>))
@@ -105,7 +105,7 @@ venuePaper = withObject "paper" $ \paper -> do
   corpusId <- ids .: "CorpusId"
   arxivId <- (>>= parseArxivId) <$> ids .:? "ArXiv"
   aclId <- (>>= parseAclId) <$> ids .:? "ACL"
-  doi <- fmap Text.toLower <$> ids .:? "DOI"
+  doi <- (>>= parseDoi) <$> ids .:? "DOI"
   title <- paper .: "title"
   abstract <- paper .:? "abstract"
   authors <- paper .:? "authors" .!= [] >>= traverse (withObject "author" (.: "name"))
@@ -186,13 +186,12 @@ answeredRefs = withObject "paper" $ \paper -> do
   corpusId <- ids .: "CorpusId"
   arxivId <- (>>= parseArxivId) <$> ids .:? "ArXiv"
   aclId <- (>>= parseAclId) <$> ids .:? "ACL"
-  doi <- ids .:? "DOI"
+  doi <- (>>= parseDoi) <$> ids .:? "DOI"
   pure $
     ("CorpusId:" <> Text.pack (show (corpusId :: Int64)))
       : ["ARXIV:" <> arxivIdText a | Just a <- [arxivId]]
         <> ["ACL:" <> aclIdText a | Just a <- [aclId]]
-        -- DOIs are case-insensitive, and S2 writes arXiv's as 10.48550/arXiv.….
-        <> ["DOI:" <> Text.toLower d | Just d <- [doi]]
+        <> ["DOI:" <> d | Just d <- [doi]]
 
 enrichment :: Value -> Parser Enrichment
 enrichment = withObject "paper" $ \paper -> do

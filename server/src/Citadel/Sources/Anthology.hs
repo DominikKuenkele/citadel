@@ -3,7 +3,7 @@ module Citadel.Sources.Anthology (Snapshot (..), fetchIfChanged, parseBibTeX) wh
 import Citadel.Domain.AclId (parseAclId)
 import Citadel.Domain.BibFile (BibEntry (..), authorNames, entryParser, fieldValue, monthNumber, withoutFields)
 import Citadel.Domain.Latex (fromLatex)
-import Citadel.Domain.Paper (AnthologyPaper (..), DatePrecision (..))
+import Citadel.Domain.Paper (AnthologyPaper (..), DatePrecision (..), parseDoi)
 import Citadel.Sources.Http (Endpoint (..), sendConditional)
 import Citadel.Telemetry (traced)
 import Codec.Compression.GZip qualified as GZip
@@ -54,8 +54,7 @@ paper parsed = do
   pure
     AnthologyPaper
       { aclId,
-        -- DOIs are case-insensitive, and OpenAlex reports them in lower case.
-        doi = Text.toLower <$> get "doi",
+        doi = parseDoi =<< get "doi",
         title,
         abstract = fromLatex <$> get "abstract",
         authors = maybe [] authorNames (get "author"),

@@ -7,6 +7,7 @@ module Citadel.Domain.Paper
     semanticScholarRef,
     PaperRef (..),
     parsePaperRef,
+    parseDoi,
     Enrichment (..),
     Citations (..),
     StoredPaper (..),
@@ -21,8 +22,9 @@ import Citadel.Domain.AclId (AclId, aclIdText, parseAclId)
 import Citadel.Domain.ArxivId (ArxivId, arxivIdText, parseArxivId)
 import Citadel.Domain.Venue qualified as Venue
 import Control.Applicative ((<|>))
+import Control.Monad (mfilter)
 import Data.Int (Int32, Int64)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
@@ -199,3 +201,11 @@ weightedHIndex hIndexes =
       | i == 0 = 1.0
       | i == count - 1 = 0.8
       | otherwise = 0.4
+
+-- DOIs are case-insensitive, and sources write them as a link or with "doi:" in front, which
+-- OpenAlex would take for a filter of its own. Only what starts with "10." is one.
+parseDoi :: Text -> Maybe Text
+parseDoi raw = mfilter ("10." `Text.isPrefixOf`) (Just (fromMaybe lower (listToMaybe (mapMaybe (`Text.stripPrefix` lower) prefixes))))
+  where
+    lower = Text.toLower (Text.strip raw)
+    prefixes = ["https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:"]

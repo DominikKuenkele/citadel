@@ -12,7 +12,7 @@ import Citadel.Domain.ArxivId (ArxivId, parseArxivId)
 import Citadel.Domain.BibFile (BibEntry (..), authorNames, fieldValue, monthNumber, withoutFields)
 import Citadel.Domain.Latex (fromLatex)
 import Citadel.Domain.Library (ReadStatus (..))
-import Citadel.Domain.Paper (DatePrecision (..))
+import Citadel.Domain.Paper (DatePrecision (..), parseDoi)
 import Control.Applicative ((<|>))
 import Data.Char (isDigit)
 import Data.Int (Int64)
@@ -48,8 +48,7 @@ importedPaper e = do
   title <- clean <$> get "title"
   year <- (get "year" <|> (Text.take 4 <$> get "date")) >>= readMaybe . Text.unpack . Text.filter isDigit
   let month = (get "month" >>= monthNumber) <|> (get "date" >>= dateMonth)
-      writtenDoi = get "doi" <|> (get "url" >>= Text.stripPrefix "https://doi.org/" . Text.strip)
-      doi = normalDoi =<< writtenDoi
+      doi = (parseDoi =<< get "doi") <|> (parseDoi =<< get "url")
   pure
     ImportedPaper
       { key = e.key,
@@ -62,7 +61,7 @@ importedPaper e = do
         publishedOn = fromGregorian year (maybe 1 id month) 1,
         precision = if isJust month then MonthPrecision else YearPrecision,
         -- Old Anthology ids are upper case (P19-1001), so they are read from the DOI as written.
-        aclId = listToMaybe (mapMaybe (>>= anthologyId) [get "url", writtenDoi]),
+        aclId = listToMaybe (mapMaybe (>>= anthologyId) [get "url", get "doi"]),
         arxivId = listToMaybe (mapMaybe (>>= arxivFrom) [eprint, get "url", doi, get "journal", get "note", get "howpublished"]),
         doi,
         status = get "readstatus" >>= \s -> if Text.toLower s `elem` ["read", "skimmed"] then Just HaveRead else Nothing,
@@ -87,9 +86,6 @@ mergeInto papers = case ([p | (p, True, _) <- papers], papers) of
   (kept : _, _) -> Just (kept, [p | (p, False, _) <- papers])
   ([], (first, _, _) : _) -> Just (first, [])
   ([], []) -> Nothing
-
-normalDoi :: Text -> Maybe Text
-normalDoi raw = let doi = Text.toLower (Text.strip raw) in if "10." `Text.isPrefixOf` doi then Just doi else Nothing
 
 -- From an Anthology link, or an ACL DOI, 10.18653/v1/<id>.
 anthologyId :: Text -> Maybe AclId

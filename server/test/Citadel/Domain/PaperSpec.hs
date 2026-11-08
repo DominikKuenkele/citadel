@@ -2,7 +2,7 @@ module Citadel.Domain.PaperSpec (spec) where
 
 import Citadel.Domain.AclId (parseAclId)
 import Citadel.Domain.ArxivId (parseArxivId)
-import Citadel.Domain.Paper (Derived (..), PaperIds (..), PaperRef (..), Reported (..), derive, parsePaperRef, semanticScholarRef, weightedHIndex)
+import Citadel.Domain.Paper (Derived (..), PaperIds (..), PaperRef (..), Reported (..), derive, parseDoi, parsePaperRef, semanticScholarRef, weightedHIndex)
 import Test.Hspec
 
 spec :: Spec
@@ -20,6 +20,13 @@ spec = do
 
     it "rejects anything else" $
       map parsePaperRef ["", "attention is all you need", "https://example.org/paper/1"] `shouldBe` [Nothing, Nothing, Nothing]
+
+  describe "parseDoi" $
+    it "takes DOIs in lower case, also from links and after doi:, and nothing else" $ do
+      parseDoi " 10.1162/COLI_a_00239 " `shouldBe` Just "10.1162/coli_a_00239"
+      parseDoi "doi:10.1162/coli_a_00239" `shouldBe` Just "10.1162/coli_a_00239"
+      parseDoi "https://doi.org/10.18653/v1/K15-1001" `shouldBe` Just "10.18653/v1/k15-1001"
+      parseDoi "https://aclanthology.org/K15-1001" `shouldBe` Nothing
 
   describe "semanticScholarRef"
     $ it "prefers the corpus id once known, then the arXiv id, then the Anthology id"
