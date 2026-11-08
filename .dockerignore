@@ -1,0 +1,15 @@
+**
+!server/citadel.cabal
+!server/cabal.project
+!server/cabal.project.freeze
+!server/app/
+!server/src/
+!server/db/migrations/
+!client/
+client/node_modules/
+client/build/
+client/.svelte-kit/
+client/src-tauri/
+client/test-results/
+client/brand/
+client/e2e/

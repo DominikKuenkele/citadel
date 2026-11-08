@@ -57,7 +57,7 @@ import UnliftIO (MonadUnliftIO, tryAny)
 withTelemetry :: IO a -> IO a
 withTelemetry action = do
   lookupEnv "OTEL_SERVICE_NAME" >>= maybe (setEnv "OTEL_SERVICE_NAME" "citadel") (const (pure ()))
-  build <- maybe (showVersion version) id <$> lookupEnv "CITADEL_VERSION"
+  build <- maybe (showVersion version) id . (>>= \v -> if null v then Nothing else Just v) <$> lookupEnv "CITADEL_VERSION"
   resource <- maybe "" id <$> lookupEnv "OTEL_RESOURCE_ATTRIBUTES"
   if "service.version=" `isInfixOf` resource
     then pure ()

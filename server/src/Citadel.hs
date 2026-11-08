@@ -18,12 +18,14 @@ import Data.Text qualified as Text
 import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Data.Yaml qualified as Yaml
 import Hasql.Pool qualified as Pool
+import Network.HTTP.Client (defaultManagerSettings, httpNoBody, newManager, parseRequest, responseStatus)
 import Network.HTTP.Client.TLS (newTlsManager)
+import Network.HTTP.Types (statusCode)
 import Network.Wai qualified as Wai
 import Network.Wai.Handler.Warp qualified as Warp
 import OpenTelemetry.Instrumentation.Wai (newOpenTelemetryWaiMiddleware)
-import System.Environment (getArgs)
-import System.Exit (die)
+import System.Environment (getArgs, lookupEnv)
+import System.Exit (die, exitSuccess)
 import System.IO (BufferMode (..), hSetBuffering, stdout)
 import UnliftIO.Async (withAsync)
 
@@ -36,7 +38,17 @@ run = do
     ["backfill", day] | Just since <- iso8601ParseM day -> withEnv $ \_ env -> runApp env (backfill (Just since))
     -- The API's OpenAPI description, which the client's types are generated from.
     ["openapi"] -> BS.putStr (Yaml.encode openApi)
-    _ -> die "usage: citadel [backfill [YYYY-MM-DD] | openapi]"
+    -- For the container's health check, whose image has no HTTP client of its own.
+    ["healthcheck"] -> healthcheck
+    _ -> die "usage: citadel [backfill [YYYY-MM-DD] | openapi | healthcheck]"
+
+healthcheck :: IO ()
+healthcheck = do
+  port <- maybe "8080" id <$> lookupEnv "PORT"
+  manager <- newManager defaultManagerSettings
+  request <- parseRequest ("http://localhost:" <> port <> "/api/health")
+  status <- statusCode . responseStatus <$> httpNoBody request manager
+  if status == 200 then exitSuccess else die ("health: " <> show status)
 
 serve :: IO ()
 serve = withEnv $ \config env -> do

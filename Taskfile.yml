@@ -153,22 +153,51 @@ tasks:
 
   release:desktop:
     desc: >
-      Build the desktop app into client/src-tauri/target/release/bundle, for the server named by
-      VITE_SERVER_URL, e.g. in .env
+      Build the desktop app into client/src-tauri/target/release/bundle, for the production server
+      or the one in VITE_SERVER_URL
     dir: client
-    preconditions:
-      - sh: test -n "$VITE_SERVER_URL"
-        msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
+    env:
+      VITE_SERVER_URL: '{{.VITE_SERVER_URL | default "https://citadel.dominik-kuenkele.de"}}'
     cmds:
       - npx tauri build
 
   release:android:
     desc: >
-      Build the Android app into client/src-tauri/gen/android/app/build/outputs, for the server named
-      by VITE_SERVER_URL, e.g. in .env
+      Build the Android app into client/src-tauri/gen/android/app/build/outputs, for the production
+      server or the one in VITE_SERVER_URL; unsigned unless a key is set up (see Deployment)
     dir: client
-    preconditions:
-      - sh: test -n "$VITE_SERVER_URL"
-        msg: Set VITE_SERVER_URL to the server this app is for, e.g. in .env.
+    env:
+      VITE_SERVER_URL: '{{.VITE_SERVER_URL | default "https://citadel.dominik-kuenkele.de"}}'
     cmds:
       - npx tauri android build --target aarch64 --apk
+
+  install:desktop:
+    desc: >
+      Build the desktop app for the production server (or VITE_SERVER_URL) and install it for this
+      user, with a launcher entry; run again to update, `task uninstall:desktop` to remove
+    dir: client
+    env:
+      VITE_SERVER_URL: '{{.VITE_SERVER_URL | default "https://citadel.dominik-kuenkele.de"}}'
+    vars:
+      DATA: '{{.XDG_DATA_HOME | default (printf "%s/.local/share" .HOME)}}'
+    cmds:
+      - npx tauri build --no-bundle
+      - install -Dm755 src-tauri/target/release/citadel ~/.local/bin/citadel
+      - install -Dm644 src-tauri/icons/128x128@2x.png {{.DATA}}/icons/hicolor/256x256/apps/citadel.png
+      - |
+        install -Dm644 /dev/stdin {{.DATA}}/applications/citadel.desktop <<EOF
+        [Desktop Entry]
+        Type=Application
+        Name=Citadel
+        Comment=Keep up with computational linguistics research
+        Exec=$HOME/.local/bin/citadel
+        Icon=citadel
+        Categories=Office;Education;
+        EOF
+
+  uninstall:desktop:
+    desc: Remove the desktop app that `task install:desktop` installed; its library stays
+    vars:
+      DATA: '{{.XDG_DATA_HOME | default (printf "%s/.local/share" .HOME)}}'
+    cmds:
+      - rm -f ~/.local/bin/citadel {{.DATA}}/applications/citadel.desktop {{.DATA}}/icons/hicolor/256x256/apps/citadel.png

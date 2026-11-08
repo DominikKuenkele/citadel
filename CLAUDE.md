@@ -1,66 +1,54 @@
 # Citadel
 
-Keeps up with computational linguistics research: papers from arXiv cs.CL, the whole ACL
-Anthology and selected venues, enriched via Semantic Scholar, in one ranked, filterable list with
-a transparent score, plus a per-user library and topics defined by seed papers. Haskell,
-PostgreSQL + pgvector; the UI is a Svelte client (`client/`) that is to work offline and become
-desktop and Android apps (Tauri). Commands: `README.md`.
+Tracks computational linguistics papers (arXiv cs.CL, the ACL Anthology, chosen venues), ranks
+them with a transparent score, and keeps a per-user library and topics defined by seed papers.
+Haskell server with PostgreSQL + pgvector; a Svelte client that is also the desktop and Android
+apps (Tauri), which keep the library offline.
 
 ## Principles
 
-- Lean: build only what the main path needs. No fallbacks, extra sources or heavier tech until a
+- Lean: build only what the main path needs; no fallbacks, extra sources or heavier tech until a
   real need shows up.
-- Comments only where necessary, explaining a non-obvious why.
-- Unit tests for real logic (parsing, ranking, rules); one end-to-end test per feature on its
-  main path (`server/test-e2e/`, through the JSON API, against fakes of the upstream sources). Don't
-  test trivial code or libraries.
+- Comments only for a non-obvious why.
+- Unit tests for real logic; one end-to-end test per feature on its main path
+  (`server/test-e2e/`, through the JSON API, against fakes of the sources). No tests of trivial
+  code or libraries.
 
-## Architecture
+## Layout
 
 ```
-server/             the Haskell server, in these layers:
-  Citadel.Web.*       routes, handlers, the JSON API (Web.Json) — no business logic
-  Citadel.Pipeline.*  use cases orchestrating sources, domain and db
-  Citadel.Sources.*   external API clients (arXiv, ACL Anthology, Semantic Scholar, OpenAlex)
-  Citadel.Db.*        hasql-th statements, one module per table/aggregate
-  Citadel.Domain.*    pure types and rules, no IO
-  Citadel.App         Env (db pool, source clients) and App = ReaderT Env IO
-services/embedder   SPECTER2 sidecar (Python): title and abstract in, vector out
-client/             the client: SvelteKit single-page app, TypeScript strict, Tailwind
-client/src/lib/library  one interface, two implementations: api.ts (web) and local/ (the apps'
-                    offline library: last pull + queue of changes, as files on the device)
-client/src-tauri    the desktop and Android apps: Tauri 2 around that same client
-dev/                the local sign-in setup: Authentik blueprint and proxy routes
+server/                 Haskell; dependencies only point downwards
+  Citadel.Web.*           routes and handlers, the JSON API (Web.Json); no business logic
+  Citadel.Pipeline.*      use cases orchestrating sources, domain and db
+  Citadel.Sources.*       clients of arXiv, the Anthology, Semantic Scholar, OpenAlex, the embedder
+  Citadel.Db.*            hasql-th statements, one module per table
+  Citadel.Domain.*        pure types and rules; imports nothing from the project
+server/db/migrations    dbmate
+services/embedder       SPECTER2 (Python): title and abstract in, vector out
+client/                 SvelteKit single-page app, TypeScript strict, Tailwind
+client/src/lib/library  one interface: api.ts (web) and local/ (the apps' offline library)
+client/src-tauri        the apps; gen/android is tracked and hand-edited, never regenerate it
 ```
-
-Dependencies only point downwards; `Domain` imports nothing from the project.
 
 ## Conventions
 
-- Format with ormolu. Builds must be warning-free.
-- Explicit export lists; abstract types hide their constructor behind a smart constructor.
-- Parse at the boundaries into domain types. Expected failures are `Maybe`/`Either`,
-  infrastructure failures are exceptions.
-- `client/src-tauri/gen/android` is tracked despite its name and has hand edits (`MainActivity`,
-  the manifest); don't regenerate it.
-- Schema changes are new dbmate migrations; never edit an applied one.
-- The JSON API is defined only by its Servant types; the client's types and Zod checks are
-  generated from it (`task api`), never written by hand. Every type the API sends is checked
-  against its schema in the unit tests.
-- Client: Svelte 5 runes, TypeScript strict, Prettier; few dependencies, each one earning its
-  place. Business rules stay in Haskell, the client only shows and edits. The one exception is
-  `client/src/lib/library/local/model.ts`, which mirrors the library's rules to work offline; the server has
-  the last word at the next sync. Vitest covers it.
+- ormolu and Prettier; warning-free builds; explicit export lists; smart constructors for
+  abstract types.
+- Parse at the boundaries. Expected failures are `Maybe`/`Either`, infrastructure failures
+  exceptions.
+- Schema changes are new migrations; never edit an applied one.
+- The API is defined by its Servant types alone. After changing it, `task api` regenerates the
+  client's types and Zod checks, which are committed and never edited by hand. Every type the API
+  sends gets an Arbitrary instance in `JsonSpec`.
+- Business rules stay in Haskell. The one exception is `client/src/lib/library/local/model.ts`,
+  which mirrors the library's rules offline; the server has the last word at the next sync.
+- Svelte 5 runes; few client dependencies, each earning its place.
+- Before finishing: `task check`, `task test`, then `task test:e2e` once at the end.
 
 ## Telemetry
 
-OpenTelemetry over OTLP (prod: the server repo's Alloy stack). HTTP request spans come from the WAI
-middleware and SQL spans from the hasql adapter. In `Citadel.Telemetry`:
-
-- every handler calls `setHttpRoute` with its route pattern, which also labels the request metric,
-- every pipeline/domain operation and external API call is wrapped in `traced`,
-- log through `logInfo`/`logError` so records carry the trace context,
-- metrics through `count`, `recordSeconds` and `gauge`, named `citadel.*`, with few label values.
-
-Dashboards are JSON in `server/observability/grafana/dashboards/`, provisioned into the local
-Grafana; a change to a metric changes the panels that use it.
+In `Citadel.Telemetry`: handlers call `setHttpRoute` with their route pattern; pipeline steps and
+source calls go through `traced`; logs through `logInfo`/`logError`; metrics through `count`,
+`recordSeconds` and `gauge`, named `citadel.*`, with few label values. Dashboards in
+`server/observability/grafana/dashboards/` use these names, so changing a metric means changing
+its panels.

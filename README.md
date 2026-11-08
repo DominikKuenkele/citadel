@@ -42,6 +42,7 @@ task app:desktop     # the development app with live reload
 task app:android     # the development app on the phone connected through adb
 task release:desktop # AppImage and deb in client/src-tauri/target/release/bundle
 task release:android # the Android app's APK
+task install:desktop # the desktop app for the production server, installed for you
 ```
 
 `task app:desktop` and `task app:android` give the development app, Citadel Dev, which installs beside
@@ -136,3 +137,24 @@ apps send and which go by their token alone, and `DEV_USER`, which stands in for
 (`trustForwardHeader`). Papers and
 venues are shared; topics, the library and score weights belong to each user. The first user to sign in takes over the data from
 before there were users.
+
+## Deployment
+
+Every merge to `main` is checked, built and released (`.gitlab-ci.yml`): the images `server` (with
+the client; it applies the migrations when it starts) and `embedder` as `:<version>` and `:latest`,
+the Android app for `https://citadel.dominik-kuenkele.de`, and a release `deploy-<version>` with
+what changed and the APK. Merge requests are checked only. The desktop app is installed from a
+clone: `task install:desktop`.
+
+The version is `<date>-<pipeline>`, the app's `<year>.<month>.<pipeline>`, so every build installs
+over the last.
+
+CI variables:
+
+| Variable                       | Environment       | What                                         |
+|--------------------------------|-------------------|----------------------------------------------|
+| `ANDROID_KEYSTORE`             | `android-release` | the release keystore, base64 (File)          |
+| `ANDROID_KEY_PROPERTIES`       | `android-release` | `storeFile=release.jks`, `storePassword`, `keyAlias`, `keyPassword` (File) |
+| `GRAFANA_URL`, `GRAFANA_TOKEN` | `grafana`         | where the dashboards are published           |
+
+Keep the keystore for good: Android only installs updates signed with the installed app's key.

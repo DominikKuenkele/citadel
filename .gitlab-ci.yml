@@ -1,0 +1,165 @@
+stages:
+  - prepare
+  - check
+  - build
+  - publish
+
+variables:
+  CHECK_IMAGE: $CI_REGISTRY_IMAGE/ci/check:ghc-9.14.1-node-26.13.0
+  ANDROID_IMAGE: $CI_REGISTRY_IMAGE/ci/android:rust-1.98.1-node-26.13.0
+  # What the Android app is built for.
+  SERVER_URL: https://citadel.dominik-kuenkele.de
+
+.main:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# The server, the embedder and the Android app are delivered on every merge to main; the desktop
+# app is installed from a clone (task install:desktop).
+.delivery:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    # From the pipeline's creation time, so all its jobs agree even across midnight. The apps take
+    # it as year.month.pipeline, as their version must be three numbers and only ever grow.
+    - day="${CI_PIPELINE_CREATED_AT%%T*}"
+    - export VERSION="$(echo "$day" | tr - .)-$CI_PIPELINE_IID"
+    - export APP_VERSION="${day%%-*}.$(echo "$day" | cut -d- -f2 | sed 's/^0//').$CI_PIPELINE_IID"
+
+# The runner mounts the socket of its own rootless daemon, which only runs CI.
+.docker:
+  image: docker:29.8.1-cli
+
+# Quick unless their Dockerfiles changed: unchanged layers come from the daemon's build cache.
+build_check_image:
+  extends: [.main, .docker]
+  stage: prepare
+  script:
+    - ci/build-image.sh ci/check ci/check "$CHECK_IMAGE"
+
+build_android_image:
+  extends: [.main, .docker]
+  stage: prepare
+  script:
+    - ci/build-image.sh ci/android ci/android "$ANDROID_IMAGE"
+
+# On merge requests with the images of the last main pipeline: an MR that changes them finds the
+# old ones until it is merged.
+check:
+  stage: check
+  rules:
+    - !reference [.main, rules]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  image: $CHECK_IMAGE
+  services:
+    - name: pgvector/pgvector:pg18
+      alias: postgres
+  variables:
+    POSTGRES_USER: citadel
+    POSTGRES_PASSWORD: citadel
+    POSTGRES_DB: citadel_test
+    npm_config_cache: $CI_PROJECT_DIR/.npm
+  # The Haskell dependencies take long to build and change only with the freeze file.
+  cache:
+    - key:
+        files: [server/cabal.project.freeze]
+      paths: [.cabal/store, .cabal/packages]
+    - key:
+        files: [client/package-lock.json]
+      paths: [.npm]
+  script:
+    - ci/check.sh
+
+build_server:
+  extends: [.delivery, .docker]
+  stage: build
+  script:
+    - ci/build-image.sh . server "$CI_REGISTRY_IMAGE/server:$VERSION,$CI_REGISTRY_IMAGE/server:latest" VERSION="$VERSION"
+
+build_embedder:
+  extends: [.delivery, .docker]
+  stage: build
+  script:
+    - ci/build-image.sh services/embedder services/embedder "$CI_REGISTRY_IMAGE/embedder:$VERSION,$CI_REGISTRY_IMAGE/embedder:latest"
+
+# Only this job gets the signing key: its variables are scoped to this environment. ANDROID_KEYSTORE
+# is the keystore in base64 and ANDROID_KEY_PROPERTIES its key.properties, both File variables.
+build_android:
+  extends: .delivery
+  stage: build
+  environment:
+    name: android-release
+    action: prepare
+  image: $ANDROID_IMAGE
+  variables:
+    VITE_SERVER_URL: $SERVER_URL
+    npm_config_cache: $CI_PROJECT_DIR/.npm
+  cache:
+    - key:
+        files: [client/package-lock.json]
+      paths: [.npm]
+    - key:
+        files: [client/src-tauri/Cargo.lock]
+      paths: [.cargo-registry]
+  script:
+    - mkdir -p .cargo-registry && ln -sfn "$CI_PROJECT_DIR/.cargo-registry" "$CARGO_HOME/registry"
+    - base64 -d "$ANDROID_KEYSTORE" > client/src-tauri/gen/android/release.jks
+    - cp "$ANDROID_KEY_PROPERTIES" client/src-tauri/gen/android/key.properties
+    - cd client
+    - npm ci
+    - npx tauri android build --target aarch64 --apk
+      --config "{\"version\":\"$APP_VERSION\",\"bundle\":{\"android\":{\"versionCode\":$CI_PIPELINE_IID}}}"
+    - mkdir -p "$CI_PROJECT_DIR/dist"
+    - cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$CI_PROJECT_DIR/dist/citadel-$VERSION.apk"
+  artifacts:
+    paths: [dist/]
+    expire_in: 1 week
+
+publish_dashboards:
+  extends: .delivery
+  stage: publish
+  environment: grafana
+  image: alpine:3.24
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GRAFANA_URL
+  script:
+    - apk add --no-cache curl jq
+    - |
+      status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GRAFANA_URL/api/folders" \
+        -H "Authorization: Bearer $GRAFANA_TOKEN" -H 'Content-Type: application/json' \
+        -d '{"uid": "citadel", "title": "Citadel"}')
+      case "$status" in 200|409|412) ;; *) echo "Creating the Grafana folder failed: $status" >&2; exit 1 ;; esac
+    - |
+      for dashboard in server/observability/grafana/dashboards/*.json; do
+        jq --arg tag "$VERSION" '{dashboard: (.id = null), folderUid: "citadel", overwrite: true, message: $tag}' "$dashboard" \
+          | curl -sf -X POST "$GRAFANA_URL/api/dashboards/db" \
+              -H "Authorization: Bearer $GRAFANA_TOKEN" -H 'Content-Type: application/json' -d @- \
+          || { echo "Pushing $dashboard failed" >&2; exit 1; }
+      done
+
+# The release of this delivery, with what it brought and the Android app built for it.
+deliver:
+  extends: .delivery
+  stage: publish
+  image: alpine:3.24
+  needs: [build_server, build_embedder, build_android]
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - apk add --no-cache git curl jq
+    # Branch pipelines fetch no tags
+    - git fetch --quiet --tags origin
+    - notes=$(sh ci/release-notes.sh 'deploy-*')
+    - |
+      links='[]'
+      for file in dist/*; do
+        name=$(basename "$file")
+        url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/citadel/$VERSION/$name"
+        curl -sf -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$file" "$url" > /dev/null
+        links=$(echo "$links" | jq --arg name "$name" --arg url "$url" '. + [{name: $name, url: $url, link_type: "package"}]')
+      done
+      jq -n --arg tag "deploy-$VERSION" --arg ref "$CI_COMMIT_SHA" --arg notes "$notes" --argjson links "$links" \
+        '{tag_name: $tag, ref: $ref, name: $tag, description: $notes, assets: {links: $links}}' \
+        | curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" -H 'Content-Type: application/json' \
+            "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" -d @- > /dev/null
+    - echo "Released deploy-$VERSION"
