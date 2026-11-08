@@ -24,6 +24,8 @@ common shared
 library
   import:          shared
   hs-source-dirs:  src
+  autogen-modules: Paths_citadel
+  other-modules:   Paths_citadel
   exposed-modules:
     Citadel
     Citadel.App

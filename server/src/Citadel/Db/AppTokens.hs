@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.AppTokens (AppToken (..), Login (..), insert, list, remove, ownerOf, saveLogin, takeLogin) where
+module Citadel.Db.AppTokens (AppToken (..), Login (..), insert, list, remove, ownerOf, seen, lastSeen, saveLogin, takeLogin) where
 
 import Citadel.Domain.User (User (..), UserId (..))
 import Data.Foldable (toList)
@@ -14,7 +14,8 @@ import Hasql.TH (maybeStatement, resultlessStatement, vectorStatement)
 data AppToken = AppToken
   { tokenId :: Int64,
     name :: Text,
-    createdAt :: UTCTime
+    createdAt :: UTCTime,
+    lastSeenAt :: Maybe UTCTime
   }
 
 data Login = Login
@@ -35,10 +36,10 @@ insert (UserId userId) name hash =
 
 list :: UserId -> Session [AppToken]
 list (UserId userId) =
-  map (\(tokenId, name, createdAt) -> AppToken {tokenId, name, createdAt}) . toList
+  map (\(tokenId, name, createdAt, lastSeenAt) -> AppToken {tokenId, name, createdAt, lastSeenAt}) . toList
     <$> Session.statement
       userId
-      [vectorStatement| select id :: int8, name :: text, created_at :: timestamptz from app_tokens where user_id = $1 :: int8 order by created_at, id |]
+      [vectorStatement| select id :: int8, name :: text, created_at :: timestamptz, last_seen_at :: timestamptz? from app_tokens where user_id = $1 :: int8 order by created_at, id |]
 
 remove :: UserId -> Int64 -> Session ()
 remove (UserId userId) tokenId =
@@ -67,3 +68,24 @@ ownerOf hash =
     <$> Session.statement
       hash
       [maybeStatement| select u.id :: int8, u.name :: text from app_tokens t join users u on u.id = t.user_id where t.hash = $1 :: text |]
+
+-- At most every few minutes, as every request of an app comes with its token.
+seen :: Text -> Session ()
+seen hash =
+  Session.statement
+    hash
+    [resultlessStatement|
+      update app_tokens set last_seen_at = now()
+      where hash = $1 :: text and (last_seen_at is null or last_seen_at < now() - interval '5 minutes')
+    |]
+
+-- Seconds since each device was last seen, by its name.
+lastSeen :: Session [(Text, Double)]
+lastSeen =
+  toList
+    <$> Session.statement
+      ()
+      [vectorStatement|
+        select name :: text, extract(epoch from now() - last_seen_at) :: float8
+        from app_tokens where last_seen_at is not null
+      |]

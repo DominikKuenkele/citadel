@@ -3,21 +3,23 @@ module Citadel (run) where
 import Citadel.App (Env (..), runApp)
 import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
-import Citadel.Pipeline.Ingest (backfill, runWorkers)
+import Citadel.Pipeline.Ingest (backfill, runWorkers, watchWork)
 import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
-import Citadel.Telemetry (logInfo, withTelemetry)
+import Citadel.Telemetry (httpMetrics, logError, logInfo, withTelemetry)
 import Citadel.Web.Headers (securityHeaders)
 import Citadel.Web.Json (openApi)
 import Citadel.Web.Server (application)
-import Control.Exception (bracket)
+import Control.Exception (SomeException, bracket, displayException)
+import Control.Monad (when)
 import Data.ByteString qualified as BS
 import Data.Text qualified as Text
 import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Data.Yaml qualified as Yaml
 import Hasql.Pool qualified as Pool
 import Network.HTTP.Client.TLS (newTlsManager)
+import Network.Wai qualified as Wai
 import Network.Wai.Handler.Warp qualified as Warp
 import OpenTelemetry.Instrumentation.Wai (newOpenTelemetryWaiMiddleware)
 import System.Environment (getArgs)
@@ -41,7 +43,13 @@ serve = withEnv $ \config env -> do
   tracing <- newOpenTelemetryWaiMiddleware
   withAsync (runApp env runWorkers) $ \_ -> do
     logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
-    Warp.run config.httpPort (tracing (securityHeaders config.webDir (application env)))
+    watchWork env
+    let settings = Warp.setPort config.httpPort (Warp.setOnException failed Warp.defaultSettings)
+    Warp.runSettings settings (tracing (httpMetrics (securityHeaders config.webDir (application env))))
+
+-- What a handler didn't expect, a bug or an outage, which Warp alone would only print.
+failed :: Maybe Wai.Request -> SomeException -> IO ()
+failed _ problem = when (Warp.defaultShouldDisplayException problem) (logError ("Request failed: " <> Text.pack (displayException problem)))
 
 withEnv :: (Config -> Env -> IO a) -> IO a
 withEnv action = do

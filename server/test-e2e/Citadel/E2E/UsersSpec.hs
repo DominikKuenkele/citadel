@@ -55,6 +55,8 @@ spec = around withCitadel $ describe "users" $ do
     queryText c "select count(*)::text from app_tokens" `shouldReturn` "1"
     (.status) <$> withToken c Nothing token "/api/me" `shouldReturn` 401
     (.status) <$> withToken c Nothing token2 "/api/me" `shouldReturn` 200
+    -- Using it shows when the device was last seen.
+    get c (Just "alice") "/api/tokens" >>= (`shouldSatisfy` has "\"lastSeenAt\"")
 
     tokenId <- queryText c "select id::text from app_tokens"
     _ <- sendJson c (Just "bob") "DELETE" ("/api/tokens/" <> tokenId) ""

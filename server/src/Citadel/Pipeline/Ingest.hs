@@ -1,8 +1,9 @@
-module Citadel.Pipeline.Ingest (Step (..), steps, runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates) where
+module Citadel.Pipeline.Ingest (Step (..), steps, watchWork, runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates) where
 
-import Citadel.App (App, Env (..))
+import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (runDb)
-import Citadel.Db.Papers (OpenAlexRow (..))
+import Citadel.Db.AppTokens qualified as AppTokens
+import Citadel.Db.Papers (OpenAlexRow (..), Progress (..), Stats (..))
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
@@ -18,7 +19,7 @@ import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Sources.OpenAlex (Work (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
-import Citadel.Telemetry (logError, logInfo, traced)
+import Citadel.Telemetry (Pace (..), count, gauge, logError, logInfo, recordSeconds, traced)
 import Control.Concurrent (threadDelay)
 import Control.Monad (forever, unless, when)
 import Control.Monad.Reader (asks, liftIO)
@@ -33,7 +34,9 @@ import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Data.Time (Day, addDays, getCurrentTime, utctDay)
 import Data.Time.Format.ISO8601 (iso8601Show)
-import GHC.Clock (getMonotonicTime)
+import GHC.Clock
+  ( getMonotonicTime,
+  )
 import Hasql.Session (Session)
 import UnliftIO.Async (mapConcurrently_)
 import UnliftIO.Exception (displayException, tryAny)
@@ -71,11 +74,38 @@ steps =
     hour = 60 * minute
     day = 24 * hour
 
+-- What is waiting for each worker and what the papers are, read when metrics are exported; and
+-- how long ago each device was last seen.
+watchWork :: Env -> IO ()
+watchWork env = do
+  gauge "citadel.work.due" $ do
+    model <- either (const Nothing) Just <$> tryAny (Embedder.currentModel env.envEmbedder)
+    stats <- runApp env (runDb (Papers.stats model))
+    pure
+      [ ([("stage", "embeddings")], fromIntegral stats.embedding.due),
+        ([("stage", "enrichment")], fromIntegral stats.semanticScholar.due),
+        ([("stage", "openalex")], fromIntegral stats.openAlex.due),
+        ([("stage", "citations")], fromIntegral stats.citations.due)
+      ]
+  gauge "citadel.papers" $ do
+    stats <- runApp env (runDb (Papers.stats Nothing))
+    pure
+      [ ([("source", "arxiv")], fromIntegral stats.fromArxiv),
+        ([("source", "anthology")], fromIntegral stats.fromAnthology),
+        ([("source", "venues")], fromIntegral stats.fromVenuesOnly)
+      ]
+  gauge "citadel.device.last_seen" $
+    map (\(device, seconds) -> ([("device", device)], seconds)) <$> runApp env (runDb AppTokens.lastSeen)
+
 -- Recording the outcome is guarded too: a failure while the database is down must not end
 -- the worker's loop.
 runStep :: Text -> App () -> App ()
 runStep name step = do
+  started <- liftIO getMonotonicTime
   failure <- either (Just . Text.pack . displayException) (const Nothing) <$> tryAny step
+  finished <- liftIO getMonotonicTime
+  count "citadel.worker.runs" [("stage", name), ("outcome", maybe "ok" (const "failed") failure)]
+  recordSeconds Slow "citadel.worker.duration" (finished - started) [("stage", name)]
   for_ failure $ \message -> logError ("Step " <> name <> " failed: " <> message)
   tryAny (runDb (Runs.record name failure)) >>= either (\err -> logError ("Recording step " <> name <> " failed: " <> Text.pack (displayException err))) pure
 

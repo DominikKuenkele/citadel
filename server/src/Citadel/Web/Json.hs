@@ -57,6 +57,8 @@ module Citadel.Web.Json
     SyncResult (..),
     NewGroupId (..),
     AppToken (..),
+    Health (..),
+    ClientError (..),
     LoginRequest (..),
     LoginOutcome (..),
     LoginExchange (..),
@@ -134,7 +136,11 @@ data JsonRoutes mode = JsonRoutes
     grantLogin :: mode :- "logins" :> ReqBody '[JSON] LoginRequest :> Post '[JSON] LoginOutcome,
     -- Needs no sign-in: the app has none yet, and proves itself with its secret.
     exchangeLogin :: mode :- "logins" :> "token" :> ReqBody '[JSON] LoginExchange :> Post '[JSON] TokenOutcome,
-    deleteToken :: mode :- "tokens" :> Capture "tokenId" Int64 :> Delete '[JSON] [AppToken]
+    deleteToken :: mode :- "tokens" :> Capture "tokenId" Int64 :> Delete '[JSON] [AppToken],
+    -- Needs no sign-in, for whatever checks that the server is up.
+    health :: mode :- "health" :> Get '[JSON] Health,
+    -- What went wrong in a client, which otherwise only its own console would know.
+    reportClientError :: mode :- "client-errors" :> ReqBody '[JSON] ClientError :> PostNoContent
   }
   deriving stock (Generic)
 
@@ -401,7 +407,15 @@ data NewGroupId = NewGroupId {temporary :: Int64, groupId :: Int64}
   deriving anyclass (ToSchema)
 
 -- A device signed in with a token of its own.
-data AppToken = AppToken {tokenId :: Int64, name :: Text, createdAt :: UTCTime}
+newtype Health = Health {database :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToSchema)
+
+data ClientError = ClientError {message :: Text, page :: Text, platform :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
+
+data AppToken = AppToken {tokenId :: Int64, name :: Text, createdAt :: UTCTime, lastSeenAt :: Maybe UTCTime}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
@@ -823,6 +837,14 @@ instance ToJSON Progress where
   toEncoding = genericToEncoding recordOptions
 
 instance ToJSON WorkerItem where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON ClientError where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON Health where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 

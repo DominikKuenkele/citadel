@@ -1,13 +1,14 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.Runs (Run (..), record, lastRuns) where
+module Citadel.Db.Runs (ping, Run (..), record, lastRuns) where
 
+import Control.Monad (void)
 import Data.Foldable (toList)
 import Data.Text (Text)
 import Data.Time (UTCTime)
 import Hasql.Session (Session)
 import Hasql.Session qualified as Session
-import Hasql.TH (resultlessStatement, vectorStatement)
+import Hasql.TH (resultlessStatement, singletonStatement, vectorStatement)
 
 data Run = Run
   { stage :: Text,
@@ -28,3 +29,6 @@ lastRuns :: Session [Run]
 lastRuns = do
   rows <- Session.statement () [vectorStatement| select stage :: text, finished_at :: timestamptz, error :: text? from pipeline_runs |]
   pure [Run {stage, finishedAt, failure} | (stage, finishedAt, failure) <- toList rows]
+
+ping :: Session ()
+ping = void (Session.statement () [singletonStatement| select 1 :: int4 |])

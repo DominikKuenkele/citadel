@@ -7,7 +7,7 @@ import Data.Time (fromGregorian)
 import Test.Hspec
 
 spec :: Spec
-spec = changed >> importedAtOnce
+spec = changed >> importedAtOnce >> watched
 
 changed :: Spec
 changed = around withCitadel $
@@ -56,3 +56,13 @@ importedAtOnce = around withCitadel $
     statuses `shouldSatisfy` all (== 200)
   where
     alice = Just "alice"
+
+watched :: Spec
+watched = around withCitadel $
+  describe "what watches the server" $
+    it "gets its health without signing in, and errors only from signed-in clients" $ \c -> do
+      health <- get c Nothing "/api/health"
+      health.body `shouldBe` "{\"database\":\"ok\"}"
+      let report = "{\"message\":\"TypeError: x\",\"page\":\"/library\",\"platform\":\"web\"}"
+      (.status) <$> sendJson c Nothing "POST" "/api/client-errors" report `shouldReturn` 401
+      (.status) <$> sendJson c (Just "alice") "POST" "/api/client-errors" report `shouldReturn` 204

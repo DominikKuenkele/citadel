@@ -12,6 +12,7 @@ export const appTokenTokenIdMax = 9223372036854776000;
 
 export const AppToken = zod.object({
   "createdAt": zod.string(),
+  "lastSeenAt": zod.string().optional(),
   "name": zod.string(),
   "tokenId": zod.int().min(appTokenTokenIdMin).max(appTokenTokenIdMax)
 })

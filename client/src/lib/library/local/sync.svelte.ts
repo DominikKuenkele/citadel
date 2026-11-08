@@ -8,6 +8,7 @@ import {
 } from '#lib/api/generated/client.ts';
 import type { Change } from '#lib/api/generated/model/index.ts';
 import { Unreachable } from '#lib/app.ts';
+import { reportError } from '#lib/report.ts';
 import { readJson, removePartialFiles, writeJson } from './files.ts';
 import {
 	applyChange,
@@ -181,7 +182,9 @@ async function run() {
 		keepPdfs(base.papers);
 	} catch (error) {
 		console.warn('Sync failed', error);
-		syncState.trouble = error instanceof Unreachable ? 'offline' : 'failing';
+		const offline = error instanceof Unreachable;
+		syncState.trouble = offline ? 'offline' : 'failing';
+		if (!offline) reportError(error);
 	}
 }
 

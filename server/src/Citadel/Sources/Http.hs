@@ -1,5 +1,6 @@
 module Citadel.Sources.Http (Endpoint (..), HttpStatusError (..), SourceUnreachable (..), unreachable, send, sendConditional) where
 
+import Citadel.Telemetry (count)
 import Control.Concurrent (threadDelay)
 import Control.Exception (Exception (..), handle, throwIO)
 import Data.ByteString (ByteString)
@@ -58,14 +59,17 @@ sendWithRetry :: Manager -> Request -> IO (Response LBS.ByteString)
 sendWithRetry manager request = go (0 :: Int)
   where
     go attempt = do
-      response <- handle (throwIO . unreachable) (httpLbs request {requestHeaders = ("User-Agent", "citadel") : requestHeaders request} manager)
+      response <- handle (\e -> counted "unreachable" "" >> throwIO (unreachable e)) (httpLbs request {requestHeaders = ("User-Agent", "citadel") : requestHeaders request} manager)
       case statusCode (responseStatus response) of
         code
-          | code < 300 || code == 304 -> pure response
+          | code < 300 || code == 304 -> response <$ counted "ok" (code' code)
           | retryable code && attempt < 4 -> do
+              counted "retried" (code' code)
               threadDelay (2 ^ (attempt + 1) * 1000000)
               go (attempt + 1)
-          | otherwise -> throwIO (failure response)
+          | otherwise -> counted "failed" (code' code) >> throwIO (failure response)
+    counted outcome code = count "citadel.source.requests" [("host", decodeUtf8Lenient (host request)), ("outcome", outcome), ("status", code)]
+    code' = Text.pack . show
     retryable code = code == 429 || code >= 500
     failure :: Response LBS.ByteString -> HttpStatusError
     failure response = HttpStatusError (statusCode (responseStatus response)) (responseBody response)

@@ -29,6 +29,7 @@ vi.mock('./files.ts', () => ({
 }));
 vi.mock('./pdfs.ts', () => pdfs);
 vi.mock('#lib/app.ts', () => ({ Unreachable }));
+vi.mock('#lib/report.ts', () => ({ reportError: () => {} }));
 vi.mock('#lib/api/generated/client.ts', () => ({
 	postApiSync: server.push,
 	getApiSync: server.pull,

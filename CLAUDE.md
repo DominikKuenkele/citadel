@@ -57,6 +57,10 @@ Dependencies only point downwards; `Domain` imports nothing from the project.
 OpenTelemetry over OTLP (prod: the server repo's Alloy stack). HTTP request spans come from the WAI
 middleware and SQL spans from the hasql adapter. In `Citadel.Telemetry`:
 
-- every handler calls `setHttpRoute` with its route pattern,
+- every handler calls `setHttpRoute` with its route pattern, which also labels the request metric,
 - every pipeline/domain operation and external API call is wrapped in `traced`,
-- log through `logInfo`/`logError` so records carry the trace context.
+- log through `logInfo`/`logError` so records carry the trace context,
+- metrics through `count`, `recordSeconds` and `gauge`, named `citadel.*`, with few label values.
+
+Dashboards are JSON in `server/observability/grafana/dashboards/`, provisioned into the local
+Grafana; a change to a metric changes the panels that use it.

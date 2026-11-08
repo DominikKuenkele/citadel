@@ -34,7 +34,7 @@ import Citadel.Pipeline.Sync qualified as Pipeline.Sync
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
 import Citadel.Sources.Embedder qualified as Embedder
-import Citadel.Telemetry (setHttpRoute)
+import Citadel.Telemetry (count, logError, setHttpRoute)
 import Citadel.Web.Api (Api, Routes (..))
 import Citadel.Web.Json (JsonRoutes (..), Me (..))
 import Citadel.Web.Json qualified as Json
@@ -57,7 +57,7 @@ import Data.Time (Day)
 import Network.HTTP.Types.URI (urlEncode)
 import Network.Wai (Application)
 import Network.Wai.Application.Static (defaultWebAppSettings, staticApp)
-import Servant (Handler (..), ServerError (..), Tagged (..), addHeader, err401, err404, hoistServer, serve)
+import Servant (Handler (..), NoContent (..), ServerError (..), Tagged (..), addHeader, err401, err404, hoistServer, serve)
 import Servant.Server.Generic (AsServerT)
 import UnliftIO.Exception (throwIO, try, tryAny)
 import WaiAppStatic.Types (LookupResult (..), MaxAge (..), StaticSettings (..), unsafeToPiece)
@@ -302,7 +302,17 @@ server webDir subject username authorization =
               setHttpRoute "/api/tokens/{tokenId}"
               User user _ <- signedIn
               runDb (AppTokens.remove user tokenId)
-              tokenItems user
+              tokenItems user,
+            health = do
+              setHttpRoute "/api/health"
+              Json.Health {database = "ok"} <$ runDb Runs.ping,
+            reportClientError = \report -> do
+              setHttpRoute "/api/client-errors"
+              User _ name <- signedIn
+              let cut = Text.take 2000
+              logError ("Client error on " <> cut report.platform <> " for " <> name <> " at " <> cut report.page <> ": " <> cut report.message)
+              count "citadel.client.errors" [("platform", Text.take 20 report.platform)]
+              pure NoContent
           },
       app = Tagged (clientApp webDir)
     }
@@ -332,7 +342,7 @@ server webDir subject username authorization =
     venuesState notice = do
       venues <- runDb Venues.overview
       pure Json.VenuesState {venues = map venueItem venues, notice}
-    tokenItems user = map (\t -> Json.AppToken {tokenId = t.tokenId, name = t.name, createdAt = t.createdAt}) <$> runDb (AppTokens.list user)
+    tokenItems user = map (\t -> Json.AppToken {tokenId = t.tokenId, name = t.name, createdAt = t.createdAt, lastSeenAt = t.lastSeenAt}) <$> runDb (AppTokens.list user)
     -- A request with a token goes by the token alone: the apps' requests bypass the auth proxy,
     -- so nothing vouches for its headers on them.
     signedIn = case authorization of

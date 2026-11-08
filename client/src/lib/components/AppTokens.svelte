@@ -22,7 +22,11 @@
 		{#each tokens as token (token.tokenId)}
 			<li class="flex items-center gap-2 py-2 text-sm">
 				<span class="min-w-0 flex-1">{token.name}</span>
-				<span class="text-xs text-muted">created {dateTimeLabel(token.createdAt)}</span>
+				<span class="text-xs text-muted">
+					{token.lastSeenAt
+						? `last seen ${dateTimeLabel(token.lastSeenAt)}`
+						: `created ${dateTimeLabel(token.createdAt)}`}
+				</span>
 				<button
 					type="button"
 					aria-label="Revoke {token.name}"

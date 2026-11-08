@@ -7,6 +7,7 @@
 
 export * from './appToken.zod.ts';
 export * from './change.zod.ts';
+export * from './clientError.zod.ts';
 export * from './datePrecision.zod.ts';
 export * from './day.zod.ts';
 export * from './entryOutcome.zod.ts';
@@ -20,6 +21,7 @@ export * from './groupItem.zod.ts';
 export * from './groupName.zod.ts';
 export * from './groupPlace.zod.ts';
 export * from './groupsOutcome.zod.ts';
+export * from './health.zod.ts';
 export * from './importOutcome.zod.ts';
 export * from './importRequest.zod.ts';
 export * from './libraryEntry.zod.ts';

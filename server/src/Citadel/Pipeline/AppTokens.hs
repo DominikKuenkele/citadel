@@ -9,6 +9,7 @@ import Citadel.Files (hex)
 import Citadel.Telemetry (traced)
 import Control.Monad.Reader (liftIO)
 import Crypto.Hash.SHA256 qualified as SHA256
+import Data.Foldable (for_)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (encodeUtf8)
@@ -42,7 +43,10 @@ exchangeLogin code verifier =
 userForHeader :: Text -> App (Maybe User)
 userForHeader header = traced "check_app_token" $ case Text.stripPrefix "Bearer " header of
   Nothing -> pure Nothing
-  Just token -> runDb (AppTokens.ownerOf (hashed (Text.strip token)))
+  Just token -> do
+    let hash = hashed (Text.strip token)
+    owner <- runDb (AppTokens.ownerOf hash)
+    owner <$ for_ owner (const (runDb (AppTokens.seen hash)))
 
 randomText :: App Text
 randomText = hex <$> liftIO (getEntropy 32)

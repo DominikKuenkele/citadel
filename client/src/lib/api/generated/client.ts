@@ -13,6 +13,7 @@ import {
   EntryOutcome,
   GroupItem,
   GroupsOutcome,
+  Health,
   ImportOutcome,
   LoginOutcome,
   Me,
@@ -32,6 +33,7 @@ import {
 } from './model';
 import type {
   AppTokenOutput,
+  ClientError,
   EntryOutcomeOutput,
   GetApiBibtexParams,
   GetApiPapersParams,
@@ -42,6 +44,7 @@ import type {
   GroupName,
   GroupPlace,
   GroupsOutcomeOutput,
+  HealthOutput,
   ImportOutcomeOutput,
   ImportRequest,
   LoginExchange,
@@ -127,6 +130,67 @@ export const getApiBibtex = async (params?: GetApiBibtexParams, options?: Reques
 
   const data: getApiBibtexResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   return { data, status: res.status, headers: res.headers } as getApiBibtexResponse
+}
+
+
+
+export type postApiClientErrorsResponse204 = {
+  data: void
+  status: 204
+}
+
+export type postApiClientErrorsResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiClientErrorsResponseSuccess = (postApiClientErrorsResponse204) & {
+  headers: Headers;
+};
+export type postApiClientErrorsResponseError = (postApiClientErrorsResponse400) & {
+  headers: Headers;
+};
+
+export type postApiClientErrorsResponse = (postApiClientErrorsResponseSuccess | postApiClientErrorsResponseError)
+
+export const getPostApiClientErrorsUrl = () => {
+
+
+
+
+  return `/api/client-errors`
+}
+
+export const postApiClientErrors = async (clientError?: ClientError, options?: RequestInit): Promise<postApiClientErrorsResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiClientErrorsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(clientError)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: postApiClientErrorsResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as postApiClientErrorsResponse
 }
 
 
@@ -414,6 +478,47 @@ const res = await fetch(getPutApiGroupsGroupIdPlaceUrl(groupId),
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiGroupsGroupIdPlaceResponse
+}
+
+
+
+export type getApiHealthResponse200 = {
+  data: HealthOutput
+  status: 200
+}
+
+export type getApiHealthResponseSuccess = (getApiHealthResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getApiHealthResponse = (getApiHealthResponseSuccess)
+
+export const getGetApiHealthUrl = () => {
+
+
+
+
+  return `/api/health`
+}
+
+export const getApiHealth = async ( options?: RequestInit): Promise<getApiHealthResponse> => {
+
+  const res = await fetch(getGetApiHealthUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? Health.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as getApiHealthResponse
 }
 
 

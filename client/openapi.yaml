@@ -4,6 +4,8 @@ components:
       properties:
         createdAt:
           $ref: '#/components/schemas/UTCTime'
+        lastSeenAt:
+          $ref: '#/components/schemas/UTCTime'
         name:
           type: string
         tokenId:
@@ -191,6 +193,19 @@ components:
         - change
         title: ImportPdf
         type: object
+    ClientError:
+      properties:
+        message:
+          type: string
+        page:
+          type: string
+        platform:
+          type: string
+      required:
+      - message
+      - page
+      - platform
+      type: object
     DatePrecision:
       enum:
       - day
@@ -326,6 +341,13 @@ components:
         - outcome
         title: GroupsRefused
         type: object
+    Health:
+      properties:
+        database:
+          type: string
+      required:
+      - database
+      type: object
     ImportOutcome:
       oneOf:
       - properties:
@@ -1280,6 +1302,18 @@ paths:
           description: Invalid `starred` or `shelf` or `page` or `dir` or `sort` or
             `group` or `venue` or `min` or `topic` or `to` or `from` or `days` or
             `q`
+  /api/client-errors:
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/ClientError'
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: Invalid `body`
   /api/groups:
     get:
       responses:
@@ -1380,6 +1414,15 @@ paths:
           description: Invalid `body`
         '404':
           description: '`groupId` not found'
+  /api/health:
+    get:
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
   /api/import:
     post:
       requestBody:

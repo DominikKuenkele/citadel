@@ -32,6 +32,7 @@ spec = describe "the JSON API" $ do
     it "for the answers to changes" $ property (\s o p i g -> noNulls @SeedState s && noNulls @EntryOutcome o && noNulls @SeedOutcome p && noNulls @ImportOutcome i && noNulls @GroupsOutcome g)
     it "for settings and status" $ property (\t r i v s -> noNulls @TopicsState t && noNulls @RankingWeights r && noNulls @TierTable i && noNulls @VenuesState v && noNulls @StatusReport s)
     it "for app tokens" $ property (\t o -> noNulls @[AppToken] t && noNulls @TokenOutcome o)
+    it "for health" $ property (noNulls @Health)
     it "for app logins" $ property (noNulls @LoginOutcome)
     it "for sync" $ property (\c a -> noNulls @SyncChanges c && noNulls @SyncAnswer a)
 
@@ -137,6 +138,10 @@ deriving via GenericArbitrary Progress instance Arbitrary Progress
 deriving via GenericArbitrary WorkerItem instance Arbitrary WorkerItem
 
 deriving via GenericArbitrary AppToken instance Arbitrary AppToken
+
+deriving via GenericArbitrary Health instance Arbitrary Health
+
+deriving via GenericArbitrary ClientError instance Arbitrary ClientError
 
 deriving via GenericArbitrary LoginRequest instance Arbitrary LoginRequest
 

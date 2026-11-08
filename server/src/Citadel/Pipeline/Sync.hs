@@ -12,8 +12,9 @@ import Citadel.Domain.User (UserId)
 import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (libraryPapers)
 import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
-import Citadel.Telemetry (traced)
+import Citadel.Telemetry (count, logInfo, traced)
 import Control.Monad (foldM)
+import Data.Foldable (for_)
 import Data.Int (Int64)
 import Data.List (find)
 import Data.Map.Strict (Map)
@@ -32,6 +33,7 @@ data Pull = Pull
 -- revision is read first: a change arriving meanwhile is then sent again, rather than skipped.
 pull :: UserId -> Int64 -> App Pull
 pull user since = traced "sync_pull" $ do
+  count "citadel.sync.pulls" [("kind", if since <= 0 then "whole" else "changes")]
   revision <- runDb (Library.currentRevision user)
   changed <- if since <= 0 then pure Nothing else Just . Set.fromList <$> runDb (Library.changedSince user since)
   papers <- libraryPapers user changed
@@ -48,7 +50,19 @@ apply user changes = traced "sync_push" $ do
   where
     step (results, ids) change = do
       (result, ids') <- applyOne user ids change
+      count "citadel.sync.changes" [("change", kind change), ("outcome", maybe "applied" (const "refused") result)]
+      for_ result $ \reason -> logInfo ("Sync refused " <> kind change <> ": " <> reason)
       pure (result : results, ids')
+    kind = \case
+      SetStatus {} -> "setStatus"
+      SetStar {} -> "setStar"
+      JoinGroup {} -> "joinGroup"
+      LeaveGroup {} -> "leaveGroup"
+      ImportPdf {} -> "importPdf"
+      CreateGroup {} -> "createGroup"
+      RenameGroup {} -> "renameGroup"
+      MoveGroup {} -> "moveGroup"
+      DeleteGroup {} -> "deleteGroup"
 
 applyOne :: UserId -> Map Int64 Int64 -> Change -> App (Maybe Text, Map Int64 Int64)
 applyOne user ids = \case

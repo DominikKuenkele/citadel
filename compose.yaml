@@ -43,8 +43,11 @@ services:
     ports:
       - "3000:3000"
       - "4318:4318"
+    volumes:
+      - ./server/observability/grafana/dashboards:/otel-lgtm/citadel-dashboards:ro
+      - ./server/observability/grafana/provisioning/dashboards/citadel.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/citadel.yaml:ro
 
-  # `task auth:up`: production's sign-in, on http://localhost:8081.
+  # `task up:auth`: production's sign-in, on http://localhost:8081.
   authentik-db:
     profiles: ["auth"]
     image: postgres:18-alpine

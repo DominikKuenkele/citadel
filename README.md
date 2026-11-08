@@ -57,7 +57,9 @@ prints its OpenAPI description, from which Orval generates the client's typed ca
 schemas, so every response is checked against what the server declared. Generated files are
 committed; `task check` fails when they are out of date.
 
-Traces, logs and metrics: Grafana at http://localhost:3000.
+Traces, logs and metrics: Grafana at http://localhost:3000, with the dashboards from
+`server/observability/grafana/dashboards/` in its Citadel folder: the server, the workers, and sync
+and the apps. `/api/health` answers without signing in, for whatever checks that the server is up.
 
 ## Papers
 
@@ -115,6 +117,7 @@ OpenAlex keys.
 | `EMBEDDER_URL`                | `http://localhost:8000` (prod: `http://embedder:8000`) |
 | `PDF_DIR`                     | `data/pdfs`                                         |
 | `WEB_DIR`                     | `../client/build`                                   |
+| `CITADEL_VERSION`             | the package's version, sent as `service.version`    |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` (prod: `http://alloy:4318`) |
 | `OTEL_SERVICE_NAME`           | `citadel`                                           |
 
