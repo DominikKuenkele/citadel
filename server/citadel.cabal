@@ -77,6 +77,7 @@ library
     Citadel.Sources.SemanticScholar
     Citadel.Telemetry
     Citadel.Web.Api
+    Citadel.Web.Headers
     Citadel.Web.Json
     Citadel.Web.Links
     Citadel.Web.Server
@@ -84,6 +85,7 @@ library
   build-depends:
     , aeson
     , attoparsec
+    , base64-bytestring
     , cryptohash-sha256
     , directory
     , filepath
@@ -145,7 +147,9 @@ test-suite citadel-test
     Citadel.Sources.AnthologySpec
     Citadel.Sources.ArxivSpec
     Citadel.Sources.OpenAlexSpec
+    Citadel.Sources.HttpSpec
     Citadel.Sources.SemanticScholarSpec
+    Citadel.Web.HeadersSpec
     Citadel.Web.JsonSpec
 
   build-tool-depends: hspec-discover:hspec-discover
@@ -156,6 +160,7 @@ test-suite citadel-test
     , containers
     , generic-arbitrary
     , hspec
+    , http-client
     , QuickCheck
     , quickcheck-instances
     , servant-openapi3

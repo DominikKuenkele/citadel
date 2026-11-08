@@ -1,11 +1,13 @@
-module Citadel.Sources.Http (Endpoint (..), HttpStatusError (..), send, sendConditional) where
+module Citadel.Sources.Http (Endpoint (..), HttpStatusError (..), SourceUnreachable (..), unreachable, send, sendConditional) where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (Exception, throwIO)
+import Control.Exception (Exception (..), handle, throwIO)
 import Data.ByteString (ByteString)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text (Text)
-import Network.HTTP.Client (Manager, Request, Response, httpLbs, requestHeaders, responseBody, responseHeaders, responseStatus)
+import Data.Text qualified as Text
+import Data.Text.Encoding (decodeUtf8Lenient)
+import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), Manager, Request, Response, host, httpLbs, requestHeaders, responseBody, responseHeaders, responseStatus)
 import Network.HTTP.Types (Status (..))
 
 -- Where a source is reached; the end-to-end tests point it at a local fake.
@@ -18,6 +20,25 @@ data HttpStatusError = HttpStatusError Int LBS.ByteString
   deriving stock (Show)
 
 instance Exception HttpStatusError
+
+-- A failed request's own description carries its URL and headers, and with them the sources'
+-- keys, into the logs and the status page. This one names only the host and what went wrong.
+data SourceUnreachable = SourceUnreachable Text Text
+  deriving stock (Show)
+
+instance Exception SourceUnreachable where
+  displayException (SourceUnreachable to problem) = Text.unpack ("Could not reach " <> to <> ": " <> problem)
+
+unreachable :: HttpException -> SourceUnreachable
+unreachable = \case
+  HttpExceptionRequest request content -> SourceUnreachable (decodeUtf8Lenient (host request)) (problem content)
+  InvalidUrlException _ reason -> SourceUnreachable "a source" (Text.pack ("invalid URL, " <> reason))
+  where
+    problem = \case
+      ConnectionFailure _ -> "the connection failed"
+      ConnectionTimeout -> "the connection timed out"
+      ResponseTimeout -> "it did not answer in time"
+      content -> Text.takeWhile (/= ' ') (Text.pack (show content))
 
 send :: Manager -> Request -> IO LBS.ByteString
 send manager request = responseBody <$> sendWithRetry manager request
@@ -37,7 +58,7 @@ sendWithRetry :: Manager -> Request -> IO (Response LBS.ByteString)
 sendWithRetry manager request = go (0 :: Int)
   where
     go attempt = do
-      response <- httpLbs request {requestHeaders = ("User-Agent", "citadel") : requestHeaders request} manager
+      response <- handle (throwIO . unreachable) (httpLbs request {requestHeaders = ("User-Agent", "citadel") : requestHeaders request} manager)
       case statusCode (responseStatus response) of
         code
           | code < 300 || code == 304 -> pure response

@@ -8,6 +8,7 @@ import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, withTelemetry)
+import Citadel.Web.Headers (securityHeaders)
 import Citadel.Web.Json (openApi)
 import Citadel.Web.Server (application)
 import Control.Exception (bracket)
@@ -40,7 +41,7 @@ serve = withEnv $ \config env -> do
   tracing <- newOpenTelemetryWaiMiddleware
   withAsync (runApp env runWorkers) $ \_ -> do
     logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
-    Warp.run config.httpPort (tracing (application env))
+    Warp.run config.httpPort (tracing (securityHeaders config.webDir (application env)))
 
 withEnv :: (Config -> Env -> IO a) -> IO a
 withEnv action = do

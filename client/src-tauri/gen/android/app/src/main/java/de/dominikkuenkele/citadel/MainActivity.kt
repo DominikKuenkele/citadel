@@ -42,10 +42,15 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(this, "citadelAndroid")
   }
 
-  // A viewer app can't read this app's files, only be lent one through the provider.
+  // A viewer app can't read this app's files, only be lent one through the provider. Any page in the
+  // webview can call this, so a path the provider doesn't lend is ignored.
   @JavascriptInterface
   fun openPdf(path: String) {
-    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", File(path))
+    val uri = try {
+      FileProvider.getUriForFile(this, "$packageName.fileprovider", File(path))
+    } catch (_: IllegalArgumentException) {
+      return
+    }
     val view = Intent(Intent.ACTION_VIEW)
       .setDataAndType(uri, "application/pdf")
       .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

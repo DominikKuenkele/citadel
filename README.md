@@ -129,6 +129,7 @@ Sign-in is left to Authentik forward auth in front of the app, which passes the 
 `X-authentik-uid` and `X-authentik-username`; API calls without them get a 401
 (the client's own files are served to anyone). So the app must only be reachable through the
 proxy, except for `/api` requests with an `Authorization` header, which the desktop and Android
-apps send and which go by their token alone, and `DEV_USER`, which stands in for the header locally, must never be set there. Papers and
+apps send and which go by their token alone, and `DEV_USER`, which stands in for the header locally, must never be set there. The proxy must drop `X-Forwarded-*` headers that clients send, as Authentik goes by them
+(`trustForwardHeader`). Papers and
 venues are shared; topics, the library and score weights belong to each user. The first user to sign in takes over the data from
 before there were users.

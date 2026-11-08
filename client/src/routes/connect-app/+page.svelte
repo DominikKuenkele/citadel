@@ -39,6 +39,10 @@
 		{#if granted}
 			<p class="text-sm">Signed in. You can close this tab and return to the app.</p>
 		{:else}
+			<p class="mb-3 text-sm text-body">
+				Only go on if you just started signing in from a Citadel app on this device. Someone who
+				sent you this link could otherwise get into your account.
+			</p>
 			<form onsubmit={grant} class="flex flex-col gap-3">
 				<input
 					required
