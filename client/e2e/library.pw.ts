@@ -29,3 +29,12 @@ test('adds a group', async ({ page, isMobile }) => {
 	await expect(page.getByRole('link', { name: /Teaching/ }).first()).toBeVisible();
 	expect(api.changes()[0]?.body).toMatchObject({ name: 'Teaching' });
 });
+
+test('leaves a group that no longer exists', async ({ page }) => {
+	await fakeApi(page);
+	await page.goto('/library?group=99&sort=recency');
+
+	await expect(page.getByRole('alert')).toHaveText('That group no longer exists.');
+	await expect(page).toHaveURL(/library\?sort=recency$/);
+	await expect(page.getByRole('heading', { name: 'Parsing with grammars' })).toBeVisible();
+});

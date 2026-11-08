@@ -158,14 +158,19 @@ export function replay(snapshot: Snapshot, changes: Queued[]): Snapshot {
 const factorValue = (paper: PaperItem, factor: string) =>
 	paper.score.components.find((c) => c.factor === factor)?.value ?? 0;
 
+const wordsOf = (text: string) =>
+	text
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter(Boolean);
+
 function matchesSearch(paper: PaperItem, words: string[]): boolean {
-	const text = [paper.title, paper.abstract, ...paper.authors].join(' ').toLowerCase();
-	const prefixes = text.split(/[^\p{L}\p{N}]+/u);
-	return words.every((word) => prefixes.some((w) => w.startsWith(word)));
+	const known = wordsOf([paper.title, paper.abstract, ...paper.authors].join(' '));
+	return words.every((word) => known.some((w) => w.startsWith(word)));
 }
 
 function filtered(snapshot: Snapshot, filters: Filters): PaperItem[] {
-	const words = filters.q?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+	const words = wordsOf(filters.q ?? '');
 	const inGroups =
 		filters.group === undefined ? undefined : subgroups(snapshot.groups, filters.group);
 	const venue = filters.venue?.toLowerCase();

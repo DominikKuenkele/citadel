@@ -58,6 +58,23 @@ pub fn finish_file(app: AppHandle, name: String) -> Result<(), String> {
     fs::rename(&temporary, &target).map_err(|e| e.to_string())
 }
 
+// What was being written when the app was last stopped, and might never be written again.
+#[tauri::command(async)]
+pub fn remove_partial_files(app: AppHandle) -> Result<(), String> {
+    let folder = place(&app, "any")?;
+    let folder = folder.parent().ok_or("no folder")?;
+    for file in fs::read_dir(folder).map_err(|e| e.to_string())? {
+        let path = file.map_err(|e| e.to_string())?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "partial")
+        {
+            fs::remove_file(path).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command(async)]
 pub fn remove_file(app: AppHandle, name: String) -> Result<(), String> {
     match fs::remove_file(place(&app, &name)?) {
@@ -119,7 +136,8 @@ pub fn reading_copy(app: AppHandle, name: String, title: String) -> Result<Optio
         .map_err(|e| e.to_string())?
         .join("reading");
     fs::create_dir_all(&copies).map_err(|e| e.to_string())?;
-    remove_old_copies(&copies).map_err(|e| e.to_string())?;
+    // Tidying up is no reason not to open a PDF.
+    let _ = remove_old_copies(&copies);
     let folder = copies.join(name.trim_end_matches(".pdf"));
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let copy = folder.join(file_name(&title));

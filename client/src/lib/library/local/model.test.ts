@@ -228,6 +228,12 @@ describe('listing the library', () => {
 		expect(titles({ q: 'ammars' })).toEqual([]);
 	});
 
+	it('finds words joined by punctuation, as the text is split there too', () => {
+		const joined = { ...library, papers: [paper(1, { title: 'Multi-turn GPT-4 revision' })] };
+		expect(listPage(joined, { q: 'multi-turn' }).total).toBe(1);
+		expect(listPage(joined, { q: 'gpt-4' }).total).toBe(1);
+	});
+
 	it('filters by the venue the server files a paper under, not by its name', () => {
 		const venues = {
 			...library,

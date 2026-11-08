@@ -8,7 +8,7 @@ import {
 } from '#lib/api/generated/client.ts';
 import type { Change } from '#lib/api/generated/model/index.ts';
 import { Unreachable } from '#lib/app.ts';
-import { readJson, writeJson } from './files.ts';
+import { readJson, removePartialFiles, writeJson } from './files.ts';
 import {
 	applyChange,
 	emptySnapshot,
@@ -19,7 +19,7 @@ import {
 	type Queued,
 	type Snapshot
 } from './model.ts';
-import { dropPdf, keepPdfs, loadPdfs, pdfToUpload } from './pdfs.ts';
+import { dropPdf, keepPdfs, loadPdfs, pdfToUpload, pdfUploaded } from './pdfs.ts';
 
 // Raised when what is stored changes shape, so that a new version of the app pulls it anew.
 const format = 1;
@@ -42,12 +42,17 @@ export const syncState = $state({
 // What the rest of the app does about a sync; the sync itself knows nothing of pages.
 export const on = {
 	libraryChanged: (): void => {},
-	newGroups: (_ids: Map<number, number>): void => {}
+	newGroups: async (_ids: Map<number, number>): Promise<void> => {}
 };
+
+// The first time on a device, what it takes for there to be a library at all.
+let firstPull: Promise<void> | undefined;
 
 let base: Stored = { ...emptySnapshot, format };
 let queue: Queued[] = [];
 let shown: Snapshot = emptySnapshot;
+
+const linkedPdfs = () => queue.flatMap((item) => (item.change === 'linkPdf' ? [item.paperId] : []));
 
 function setQueue(next: Queued[]): Promise<void> {
 	queue = next;
@@ -65,7 +70,8 @@ async function load() {
 	const stored = await readJson<Stored>(libraryFile);
 	if (stored?.format === format) base = stored;
 	queue = (await readJson<Queued[]>(queueFile)) ?? [];
-	await loadPdfs();
+	await removePartialFiles();
+	await loadPdfs(linkedPdfs());
 	shown = replay(base, queue);
 	syncState.waiting = queue.length;
 
@@ -77,8 +83,8 @@ async function load() {
 		if (syncState.trouble || queue.length > 0) syncNow();
 	}, retryEvery);
 
-	const first = syncNow();
-	if (base.wholeAt === undefined) await first;
+	if (base.wholeAt === undefined) firstPull = syncNow();
+	else syncNow();
 }
 
 let loaded: Promise<void> | undefined;
@@ -105,6 +111,7 @@ async function sendPdfChange(item: Extract<Queued, { change: 'linkPdf' | 'remove
 	if (!file) return false;
 	const answer = await putApiPapersPaperIdPdf(item.paperId, file);
 	if (answer.status >= 500) throw new Error(`Upload failed with ${answer.status}`);
+	pdfUploaded(item.paperId);
 	const refusal =
 		answer.status !== 200
 			? 'A PDF could not be uploaded.'
@@ -141,7 +148,10 @@ async function push() {
 			)
 		);
 		await setQueue(withRealIds(queue.slice(changes.length), ids));
-		if (ids.size > 0) on.newGroups(ids);
+		if (ids.size > 0) {
+			shown = replay(base, queue);
+			await on.newGroups(ids);
+		}
 	}
 }
 
@@ -168,10 +178,7 @@ async function run() {
 		await push();
 		await pull();
 		syncState.trouble = undefined;
-		keepPdfs(
-			base.papers,
-			queue.flatMap((item) => (item.change === 'linkPdf' ? [item.paperId] : []))
-		);
+		keepPdfs(base.papers);
 	} catch (error) {
 		console.warn('Sync failed', error);
 		syncState.trouble = error instanceof Unreachable ? 'offline' : 'failing';
@@ -179,21 +186,19 @@ async function run() {
 }
 
 let syncing: Promise<void> | undefined;
-let wanted = false;
+let again: Promise<void> | undefined;
 
+// A sync under way may be past what is being asked for, so another follows, for all who ask.
 function syncNow(): Promise<void> {
-	if (syncing) {
-		wanted = true;
+	if (!syncing) {
+		syncing = run().finally(() => (syncing = undefined));
 		return syncing;
 	}
-	syncing = run().finally(() => {
-		syncing = undefined;
-		if (wanted) {
-			wanted = false;
-			syncNow();
-		}
+	again ??= syncing.then(() => {
+		again = undefined;
+		return syncNow();
 	});
-	return syncing;
+	return again;
 }
 
 export async function refresh(): Promise<void> {
@@ -203,6 +208,12 @@ export async function refresh(): Promise<void> {
 
 export async function current(): Promise<Snapshot> {
 	await ready();
+	return shown;
+}
+
+export async function currentOncePulled(): Promise<Snapshot> {
+	await ready();
+	await firstPull;
 	return shown;
 }
 

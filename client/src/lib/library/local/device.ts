@@ -3,20 +3,22 @@ import type { EntryOutcome, GroupsOutcome, PaperPage } from '#lib/api/generated/
 import type { Library } from '../types.ts';
 import { listPage, temporaryGroupId, venueSuggestions, type Queued } from './model.ts';
 import { dropPdf, openPdf, storePdf } from './pdfs.ts';
-import { apply, current, on, refresh } from './sync.svelte.ts';
+import { apply, current, currentOncePulled, on, refresh } from './sync.svelte.ts';
+
+const loads = ['app:groups', 'app:library'];
 
 on.libraryChanged = () => {
-	invalidate('app:groups');
-	invalidate('app:library');
+	for (const load of loads) invalidate(load);
 };
 
-// The list may be showing a group that has only now got its real id.
-on.newGroups = (ids) => {
+// The list may be showing a group that has only now got its real id. Its new address and the
+// groups that hold that id arrive as one, so that neither is ever there without the other.
+on.newGroups = async (ids) => {
 	const url = new URL(location.href);
 	const real = ids.get(Number(url.searchParams.get('group')));
-	if (real === undefined) return;
+	if (real === undefined) return on.libraryChanged();
 	url.searchParams.set('group', String(real));
-	goto(url, { replaceState: true });
+	await goto(url, { replace: true, reset: false, invalidate: loads });
 };
 
 async function entryChange(change: Queued): Promise<EntryOutcome> {
@@ -35,7 +37,7 @@ export const device: Library = {
 	// Search here only finds, without ranking what it finds.
 	sorts: ['total', 'recency', 'citations', 'authors', 'venue'],
 	libraryPage: async (filters, page): Promise<PaperPage> =>
-		listPage(await current(), filters, page),
+		listPage(await currentOncePulled(), filters, page),
 	groups: async () => (await current()).groups,
 	venues: async (query) => venueSuggestions(await current(), query),
 	setStar: (paperId, starred) => entryChange({ change: 'setStar', paperId, starred }),

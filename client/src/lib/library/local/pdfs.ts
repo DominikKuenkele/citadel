@@ -8,12 +8,20 @@ const fileOf = (paperId: number) => `paper-${paperId}.pdf`;
 
 // The version of each PDF that came from the server.
 let versions: Record<string, string> = {};
+// Linked here and not uploaded yet, so that what the server has must not replace them.
+const linked = new Set<number>();
 
-export async function loadPdfs(): Promise<void> {
+export async function loadPdfs(stillToUpload: number[]): Promise<void> {
 	versions = (await readJson<typeof versions>(versionsFile)) ?? {};
+	for (const paperId of stillToUpload) linked.add(paperId);
+}
+
+export function pdfUploaded(paperId: number): void {
+	linked.delete(paperId);
 }
 
 export async function dropPdf(paperId: number): Promise<void> {
+	linked.delete(paperId);
 	await removeFile(fileOf(paperId));
 	const { [paperId]: _gone, ...rest } = versions;
 	versions = rest;
@@ -23,20 +31,23 @@ export async function dropPdf(paperId: number): Promise<void> {
 let keeping = false;
 
 // A copy of every PDF of the library and of those still to upload, and of none other.
-export async function keepPdfs(papers: SyncedPaper[], uploading: number[]): Promise<void> {
+export async function keepPdfs(papers: SyncedPaper[]): Promise<void> {
 	if (keeping) return;
 	keeping = true;
 	try {
 		for (const { paper, pdf } of papers) {
-			if (!pdf || versions[paper.paperId] === pdf) continue;
+			if (!pdf || versions[paper.paperId] === pdf || linked.has(paper.paperId)) continue;
 			const response = await fetch(getGetApiPapersPaperIdPdfUrl(paper.paperId));
 			if (!response.ok) continue;
-			await writeBytes(fileOf(paper.paperId), new Uint8Array(await response.arrayBuffer()));
+			const content = new Uint8Array(await response.arrayBuffer());
+			// One can be linked while its download runs.
+			if (linked.has(paper.paperId)) continue;
+			await writeBytes(fileOf(paper.paperId), content);
 			versions = { ...versions, [paper.paperId]: pdf };
 			await writeJson(versionsFile, versions);
 		}
 		const held = new Set(papers.filter((p) => p.pdf).map((p) => p.paper.paperId));
-		for (const paperId of uploading) held.add(paperId);
+		for (const paperId of linked) held.add(paperId);
 		for (const paperId of Object.keys(versions).map(Number)) {
 			if (!held.has(paperId)) await dropPdf(paperId);
 		}
@@ -48,6 +59,7 @@ export async function keepPdfs(papers: SyncedPaper[], uploading: number[]): Prom
 }
 
 export async function storePdf(paperId: number, file: File): Promise<void> {
+	linked.add(paperId);
 	await writeBytes(fileOf(paperId), new Uint8Array(await file.arrayBuffer()));
 }
 

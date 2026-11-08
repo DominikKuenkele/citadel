@@ -31,6 +31,7 @@ pub fn run() {
         files::write_part,
         files::finish_file,
         files::remove_file,
+        files::remove_partial_files,
         files::reading_copy
     ]);
     #[cfg(mobile)]
@@ -39,6 +40,7 @@ pub fn run() {
         files::write_part,
         files::finish_file,
         files::remove_file,
+        files::remove_partial_files,
         files::reading_copy
     ]);
     builder

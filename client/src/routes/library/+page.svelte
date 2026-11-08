@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, invalidate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import BibtexMenu from '#lib/components/BibtexMenu.svelte';
 	import FilterBar from '#lib/components/FilterBar.svelte';
@@ -12,6 +13,7 @@
 	import { filtersToQuery, type Filters } from '#lib/papers.ts';
 	import { reloading, shownFilters } from '#lib/pending.ts';
 	import { smallButtonClass } from '#lib/ui/styles.ts';
+	import { showToast } from '#lib/ui/toast.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -37,6 +39,17 @@
 				? 'No papers match these filters.'
 				: 'Your library is empty. Bookmark, star or group papers to keep them here.'
 	);
+
+	// What is loaded, not `filters`, which are ahead of it during a navigation. A group can go on
+	// another device, or stay in the address that was remembered.
+	$effect(() => {
+		const { group } = data.filters;
+		if (group === undefined || !data.groupsLoaded) return;
+		if (data.groups.some((g) => g.groupId === group)) return;
+		showToast('That group no longer exists.');
+		// Untracked, as the filters change the moment this navigation starts.
+		untrack(() => navigate({ ...filters, group: undefined }, true));
+	});
 
 	let groupsOpen = $state(false);
 	let notice = $state('');

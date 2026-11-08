@@ -1,5 +1,18 @@
 import type { Page, Route } from '@playwright/test';
 import type {
+	getApiGroups,
+	getApiMe,
+	getApiPapers,
+	getApiSettingsTiers,
+	getApiSettingsVenues,
+	getApiSettingsWeights,
+	getApiTokens,
+	getApiTopics,
+	postApiGroups,
+	putApiPapersPaperIdStar,
+	putApiTopicsTopicIdPapersPaperIdSeed
+} from '../src/lib/api/generated/client.ts';
+import type {
 	GroupItem,
 	PaperItem,
 	PaperPage,
@@ -9,6 +22,9 @@ import type {
 
 // The client's paths, with the server's answers typed by the API so they can't drift from it. The
 // server's own side is covered in server/test-e2e.
+type ApiCall = (...args: never[]) => Promise<{ status: number; data: unknown }>;
+type Answer<Call extends ApiCall> = Extract<Awaited<ReturnType<Call>>, { status: 200 }>['data'];
+
 const paper = (paperId: number, title: string): PaperItem => ({
 	paperId,
 	title,
@@ -72,7 +88,8 @@ export async function fakeApi(page: Page) {
 	const state = { hold: Promise.resolve() };
 	let groups = [group(1, 'Thesis')];
 
-	const answer = (route: Route, body: unknown) => route.fulfill({ json: body });
+	const answer = <Call extends ApiCall>(route: Route, body: Answer<Call>) =>
+		route.fulfill({ json: body });
 
 	await page.route(
 		(url) => url.pathname.startsWith('/api/'),
@@ -86,14 +103,15 @@ export async function fakeApi(page: Page) {
 			if (method !== 'GET') await state.hold;
 
 			if (method === 'GET') {
-				if (path === '/api/me') return answer(route, { name: 'ada' });
-				if (path === '/api/topics') return answer(route, topics);
-				if (path === '/api/groups') return answer(route, groups);
-				if (path === '/api/tokens') return answer(route, []);
-				if (path === '/api/settings/tiers') return answer(route, tiers);
-				if (path === '/api/settings/venues') return answer(route, { venues: [] });
+				if (path === '/api/me') return answer<typeof getApiMe>(route, { name: 'ada' });
+				if (path === '/api/topics') return answer<typeof getApiTopics>(route, topics);
+				if (path === '/api/groups') return answer<typeof getApiGroups>(route, groups);
+				if (path === '/api/tokens') return answer<typeof getApiTokens>(route, []);
+				if (path === '/api/settings/tiers') return answer<typeof getApiSettingsTiers>(route, tiers);
+				if (path === '/api/settings/venues')
+					return answer<typeof getApiSettingsVenues>(route, { venues: [] });
 				if (path === '/api/settings/weights')
-					return answer(route, {
+					return answer<typeof getApiSettingsWeights>(route, {
 						topic: 0.6,
 						recency: 0.3,
 						citations: 0.1,
@@ -106,19 +124,26 @@ export async function fakeApi(page: Page) {
 					const items = (library ? papers.map(inLibrary) : papers).filter(
 						(p) => !q || p.title.toLowerCase().includes(q)
 					);
-					return answer(route, page_(items));
+					return answer<typeof getApiPapers>(route, page_(items));
 				}
 			}
 			if (path.endsWith('/star')) {
 				const { starred } = request.postDataJSON();
-				return answer(route, { outcome: 'changed', entry: { starred, groups: [], hasPdf: false } });
+				return answer<typeof putApiPapersPaperIdStar>(route, {
+					outcome: 'changed',
+					entry: { starred, groups: [], hasPdf: false }
+				});
 			}
 			if (method === 'POST' && path === '/api/groups') {
 				groups = [...groups, group(2, request.postDataJSON().name)];
-				return answer(route, { outcome: 'changed', groups });
+				return answer<typeof postApiGroups>(route, { outcome: 'changed', groups });
 			}
-			if (path === '/api/settings/tiers') return answer(route, tiers);
-			if (path.endsWith('/seed')) return answer(route, { outcome: 'changed', seed: 'positive' });
+			if (path === '/api/settings/tiers') return answer<typeof getApiSettingsTiers>(route, tiers);
+			if (path.endsWith('/seed'))
+				return answer<typeof putApiTopicsTopicIdPapersPaperIdSeed>(route, {
+					outcome: 'changed',
+					seed: 'positive'
+				});
 			return route.fulfill({ status: 501, body: `No fake for ${method} ${path}` });
 		}
 	);

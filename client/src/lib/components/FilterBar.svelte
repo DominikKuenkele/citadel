@@ -102,8 +102,10 @@
 	function suggest(text: string) {
 		const asking = ++asked;
 		clearTimeout(venueTimer);
-		suggestions = [];
-		if (!text) return;
+		if (!text) {
+			suggestions = [];
+			return;
+		}
 		// A partly typed venue matches nothing, so it only suggests until one is picked.
 		venueTimer = setTimeout(async () => {
 			const found = await suggestVenues(text).catch(() => []);

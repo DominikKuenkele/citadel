@@ -7,6 +7,10 @@ export const isApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in w
 
 const server = import.meta.env.VITE_SERVER_URL;
 const tokenKey = 'citadel.token';
+const connectTimeout = 10 * 1000;
+// A connection can die without saying so, and nothing would ever come of a request on it. PDFs can
+// simply take long, and asking again later costs nothing.
+const answerTimeout = 2 * 60 * 1000;
 
 // The server didn't answer at all, as opposed to answering that something is wrong.
 export class Unreachable extends Error {}
@@ -29,7 +33,13 @@ export async function setUpApp(): Promise<void> {
 		// step can't go through: the app is still signing in.
 		const token = localStorage.getItem(tokenKey);
 		headers.set('Authorization', token ? `Bearer ${token}` : 'Login');
-		const response = await appFetch(server + input, { ...init, headers }).catch(() => {
+		const limit = input.endsWith('/pdf') ? {} : { signal: AbortSignal.timeout(answerTimeout) };
+		const response = await appFetch(server + input, {
+			...limit,
+			...init,
+			headers,
+			connectTimeout
+		}).catch(() => {
 			throw new Unreachable();
 		});
 		if (response.status === 401 && location.pathname !== '/connect') {

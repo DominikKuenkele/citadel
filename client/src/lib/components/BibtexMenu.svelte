@@ -66,6 +66,9 @@
 			notice = imported(outcome);
 			await library.refresh();
 			await invalidateAll();
+		} catch (error) {
+			notice = '';
+			throw error;
 		} finally {
 			importing = false;
 		}
