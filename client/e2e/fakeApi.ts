@@ -9,6 +9,7 @@ import type {
 	getApiTokens,
 	getApiTopics,
 	postApiGroups,
+	putApiGroupsGroupIdPlace,
 	putApiPapersPaperIdStar,
 	putApiTopicsTopicIdPapersPaperIdSeed
 } from '../src/lib/api/generated/client.ts';
@@ -86,7 +87,7 @@ export type Call = { method: string; path: string; query: URLSearchParams; body:
 export async function fakeApi(page: Page) {
 	const calls: Call[] = [];
 	const state = { hold: Promise.resolve() };
-	let groups = [group(1, 'Thesis')];
+	let groups = [group(1, 'Thesis'), group(3, 'Teaching')];
 
 	const answer = <Call extends ApiCall>(route: Route, body: Answer<Call>) =>
 		route.fulfill({ json: body });
@@ -139,6 +140,8 @@ export async function fakeApi(page: Page) {
 				return answer<typeof postApiGroups>(route, { outcome: 'changed', groups });
 			}
 			if (path === '/api/settings/tiers') return answer<typeof getApiSettingsTiers>(route, tiers);
+			if (path.endsWith('/place'))
+				return answer<typeof putApiGroupsGroupIdPlace>(route, { outcome: 'changed', groups });
 			if (path.endsWith('/seed'))
 				return answer<typeof putApiTopicsTopicIdPapersPaperIdSeed>(route, {
 					outcome: 'changed',

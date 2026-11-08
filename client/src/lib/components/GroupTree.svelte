@@ -64,10 +64,56 @@
 
 	// The upper or lower third of a row places the dragged group before or after it, the middle
 	// puts it inside.
-	function placeAt(event: DragEvent, row: HTMLElement): Place {
+	function placeAt(clientY: number, row: HTMLElement): Place {
 		const { top, height } = row.getBoundingClientRect();
-		const y = (event.clientY - top) / height;
+		const y = (clientY - top) / height;
 		return y < 1 / 3 ? 'before' : y > 2 / 3 ? 'after' : 'inside';
+	}
+
+	async function move(dragged: number, onto: GroupItem, place: Place) {
+		if (dragged === onto.groupId) return;
+		const parent = place === 'inside' ? onto.groupId : (onto.parentId ?? null);
+		const siblings = groups.filter((g) => (g.parentId ?? null) === parent && g.groupId !== dragged);
+		const index = siblings.findIndex((g) => g.groupId === onto.groupId);
+		const position = place === 'inside' ? siblings.length : place === 'before' ? index : index + 1;
+		applied(await library.moveGroup(dragged, parent ?? undefined, position));
+	}
+
+	let moving: number | null = $state(null);
+	const edge = 40;
+
+	// Touch has no drag and drop, so a group moves by its handle, which follows the finger over the
+	// rows and scrolls the sheet near its ends.
+	function startMove(event: PointerEvent, group: GroupItem) {
+		event.preventDefault();
+		const handle = event.currentTarget as HTMLElement;
+		handle.setPointerCapture(event.pointerId);
+		moving = group.groupId;
+		const scroller = handle.closest('[data-sheet-content]');
+		const moved = (e: PointerEvent) => {
+			const row = document
+				.elementFromPoint(e.clientX, e.clientY)
+				?.closest<HTMLElement>('[data-group]');
+			const over = Number(row?.dataset.group);
+			target = row && over !== moving ? { group: over, place: placeAt(e.clientY, row) } : null;
+			if (!scroller) return;
+			const { top, bottom } = scroller.getBoundingClientRect();
+			if (e.clientY < top + edge) scroller.scrollTop -= 8;
+			else if (e.clientY > bottom - edge) scroller.scrollTop += 8;
+		};
+		const ended = async (e: PointerEvent) => {
+			handle.removeEventListener('pointermove', moved);
+			handle.removeEventListener('pointerup', ended);
+			handle.removeEventListener('pointercancel', ended);
+			const to = e.type === 'pointerup' ? target : null;
+			target = null;
+			moving = null;
+			const onto = to && groups.find((g) => g.groupId === to.group);
+			if (to && onto) await move(group.groupId, onto, to.place);
+		};
+		handle.addEventListener('pointermove', moved);
+		handle.addEventListener('pointerup', ended);
+		handle.addEventListener('pointercancel', ended);
 	}
 
 	async function drop(event: DragEvent, onto: GroupItem) {
@@ -84,12 +130,7 @@
 			return;
 		}
 		const dragged = Number(event.dataTransfer?.getData(groupDrag));
-		if (!dragged || dragged === onto.groupId) return;
-		const parent = place === 'inside' ? onto.groupId : (onto.parentId ?? null);
-		const siblings = groups.filter((g) => (g.parentId ?? null) === parent && g.groupId !== dragged);
-		const index = siblings.findIndex((g) => g.groupId === onto.groupId);
-		const position = place === 'inside' ? siblings.length : place === 'before' ? index : index + 1;
-		applied(await library.moveGroup(dragged, parent ?? undefined, position));
+		if (dragged) await move(dragged, onto, place);
 	}
 
 	function over(event: DragEvent, group: GroupItem) {
@@ -99,7 +140,7 @@
 		const row = event.currentTarget as HTMLElement;
 		target = {
 			group: group.groupId,
-			place: types.includes(paperDrag) ? 'inside' : placeAt(event, row)
+			place: types.includes(paperDrag) ? 'inside' : placeAt(event.clientY, row)
 		};
 	}
 
@@ -156,6 +197,7 @@
 						role="treeitem"
 						tabindex="-1"
 						aria-selected={active === g.groupId}
+						data-group={g.groupId}
 						draggable="true"
 						ondragstart={(e) => e.dataTransfer?.setData(groupDrag, String(g.groupId))}
 						ondragover={(e) => over(e, g)}
@@ -173,9 +215,20 @@
 								target.place === 'after' &&
 								'shadow-[inset_0_-2px_0_0] shadow-blue-500',
 							flashed?.group === g.groupId &&
-								(flashed.ok ? 'bg-emerald-100 dark:bg-emerald-950' : 'bg-red-100 dark:bg-red-950')
+								(flashed.ok ? 'bg-emerald-100 dark:bg-emerald-950' : 'bg-red-100 dark:bg-red-950'),
+							moving === g.groupId && 'opacity-50'
 						]}
 					>
+						<button
+							type="button"
+							data-drag-handle
+							data-no-swipe
+							aria-label="Move {g.name}"
+							title="Move {g.name}"
+							onpointerdown={(e) => startMove(e, g)}
+							class="hidden h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center text-slate-400 [@media(hover:none)]:flex"
+							>⠿</button
+						>
 						<a
 							href={href(g.groupId)}
 							onclick={onpick}

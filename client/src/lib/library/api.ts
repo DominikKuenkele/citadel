@@ -44,5 +44,6 @@ export const api: Library = {
 	openPdf(paperId) {
 		window.open(getGetApiPapersPaperIdPdfUrl(paperId), '_blank', 'noopener');
 	},
-	async refresh() {}
+	async refresh() {},
+	async signedInAs() {}
 };

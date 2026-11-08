@@ -13,7 +13,7 @@ export function draggableDown(onclose: () => void): Attachment<HTMLElement> {
 		const down = (event: TouchEvent) => {
 			const touch = event.touches[0];
 			const target = event.target as Element;
-			const inField = target.closest('input, textarea, select');
+			const inField = target.closest('input, textarea, select, [data-drag-handle]');
 			dy = 0;
 			start =
 				touch && !inField && innerWidth < 768 && event.touches.length === 1

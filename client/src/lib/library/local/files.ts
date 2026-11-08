@@ -19,6 +19,8 @@ export const removeFile = (name: string) => invoke<void>('remove_file', { name }
 
 export const removePartialFiles = () => invoke<void>('remove_partial_files');
 
+export const removeAllFiles = () => invoke<void>('remove_all_files');
+
 export const readingCopy = (name: string, title: string) =>
 	invoke<string | null>('reading_copy', { name, title });
 

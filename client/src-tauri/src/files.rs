@@ -76,6 +76,16 @@ pub fn remove_partial_files(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+pub fn remove_all_files(app: AppHandle) -> Result<(), String> {
+    let folder = place(&app, "any")?;
+    let folder = folder.parent().ok_or("no folder")?;
+    for file in fs::read_dir(folder).map_err(|e| e.to_string())? {
+        fs::remove_file(file.map_err(|e| e.to_string())?.path()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
 pub fn remove_file(app: AppHandle, name: String) -> Result<(), String> {
     match fs::remove_file(place(&app, &name)?) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(e.to_string()),

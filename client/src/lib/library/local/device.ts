@@ -2,10 +2,12 @@ import { goto, invalidate } from '$app/navigation';
 import type { EntryOutcome, GroupsOutcome, PaperPage } from '#lib/api/generated/model/index.ts';
 import type { Library } from '../types.ts';
 import { listPage, temporaryGroupId, venueSuggestions, type Queued } from './model.ts';
+import { readJson, removeAllFiles, writeJson } from './files.ts';
 import { dropPdf, openPdf, storePdf } from './pdfs.ts';
 import { apply, current, currentOncePulled, on, refresh } from './sync.svelte.ts';
 
 const loads = ['app:groups', 'app:library'];
+const ownerFile = 'owner.json';
 
 on.libraryChanged = () => {
 	for (const load of loads) invalidate(load);
@@ -68,5 +70,12 @@ export const device: Library = {
 		const synced = (await current()).papers.find((p) => p.paper.paperId === paperId);
 		await openPdf(paperId, synced?.paper.title);
 	},
-	refresh
+	refresh,
+	// Before any of it is loaded, as sign-in reloads the app. Who kept it is known since this
+	// came, and a library from before is taken to be the same account's.
+	async signedInAs(user) {
+		const owner = await readJson<string>(ownerFile);
+		if (owner !== undefined && owner !== user) await removeAllFiles();
+		await writeJson(ownerFile, user);
+	}
 };

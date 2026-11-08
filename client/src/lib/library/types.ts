@@ -31,4 +31,6 @@ export interface Library {
 	openPdf(paperId: number): void;
 	// Brings it up to date with the server, for what changes there behind its back.
 	refresh(): Promise<void>;
+	// Before anything else: a library kept for someone else must not reach this account.
+	signedInAs(user: string): Promise<void>;
 }

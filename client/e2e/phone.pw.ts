@@ -40,3 +40,22 @@ test('a swipe changes tabs, anywhere on the page', async ({ page }) => {
 	await swipe(page, [340, 500], [60, 500]);
 	await expect(page).toHaveURL(/\/library/);
 });
+
+test('groups are reordered by touch, by their handle', async ({ page }) => {
+	const api = await fakeApi(page);
+	await page.goto('/library');
+	await page.getByRole('button', { name: 'All papers' }).click();
+	// Measured once the sheet has slid into place.
+	await page.waitForFunction(() => document.getAnimations().length === 0);
+
+	const handle = (await page.getByRole('button', { name: 'Move Teaching' }).boundingBox())!;
+	const thesis = (await page.locator('[data-sheet-content] [data-group="1"]').boundingBox())!;
+	await swipe(
+		page,
+		[handle.x + handle.width / 2, handle.y + handle.height / 2],
+		[thesis.x + 60, thesis.y + 4]
+	);
+
+	await expect.poll(() => api.changes().map((call) => call.path)).toEqual(['/api/groups/3/place']);
+	expect(api.changes()[0]?.body).toEqual({ position: 0 });
+});

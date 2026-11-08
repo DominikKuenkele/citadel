@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { getApiMe } from '#lib/api/generated/client.ts';
+	import { ok } from '#lib/api/ok.ts';
 	import { signInThroughBrowser } from '#lib/app.ts';
+	import { library } from '#lib/library/library.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Section from '#lib/components/Section.svelte';
@@ -20,8 +23,10 @@
 		waiting = true;
 		problem = await signInThroughBrowser();
 		waiting = false;
+		if (problem) return;
+		await library.signedInAs(ok(await getApiMe()).name);
 		// Loads the app anew, signed in.
-		if (!problem) location.assign('/');
+		location.assign('/');
 	}
 </script>
 
