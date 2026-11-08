@@ -10,15 +10,20 @@ variables:
   # What the Android app is built for.
   SERVER_URL: https://citadel.dominik-kuenkele.de
 
-.main:
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# Jobs run only when what they build changed, and all of them when the pipeline did. Pipelines
+# started by hand count everything as changed: the way to redo a delivery whose job failed.
+.paths:
+  check_image: &check_image_paths [ci/check/**/*, ci/build-image.sh, .gitlab-ci.yml]
+  android_image: &android_image_paths [ci/android/**/*, ci/build-image.sh, .gitlab-ci.yml]
+  code: &code_paths [server/**/*, client/**/*, ci/check.sh, ci/check/**/*, Taskfile.yml, .gitlab-ci.yml]
+  server: &server_paths [server/**/*, client/**/*, .dockerignore, ci/build-image.sh, .gitlab-ci.yml]
+  embedder: &embedder_paths [services/embedder/**/*, ci/build-image.sh, .gitlab-ci.yml]
+  android: &android_paths [client/**/*, ci/android/**/*, .gitlab-ci.yml]
+  dashboards: &dashboard_paths [server/observability/grafana/dashboards/*, .gitlab-ci.yml]
 
-# The server, the embedder and the Android app are delivered on every merge to main; the desktop
-# app is installed from a clone (task install:desktop).
+# The server, the embedder and the Android app are delivered on merges to main; the desktop app is
+# installed from a clone (task install:desktop).
 .delivery:
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
     # From the pipeline's creation time, so all its jobs agree even across midnight. The apps take
     # it as year.month.pipeline, as their version must be three numbers and only ever grow.
@@ -32,14 +37,20 @@ variables:
 
 # Quick unless their Dockerfiles changed: unchanged layers come from the daemon's build cache.
 build_check_image:
-  extends: [.main, .docker]
+  extends: .docker
   stage: prepare
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *check_image_paths
   script:
     - ci/build-image.sh ci/check ci/check "$CHECK_IMAGE"
 
 build_android_image:
-  extends: [.main, .docker]
+  extends: .docker
   stage: prepare
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *android_image_paths
   script:
     - ci/build-image.sh ci/android ci/android "$ANDROID_IMAGE"
 
@@ -48,8 +59,8 @@ build_android_image:
 check:
   stage: check
   rules:
-    - !reference [.main, rules]
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *code_paths
   image: $CHECK_IMAGE
   services:
     - name: pgvector/pgvector:pg18
@@ -73,12 +84,18 @@ check:
 build_server:
   extends: [.delivery, .docker]
   stage: build
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *server_paths
   script:
     - ci/build-image.sh . server "$CI_REGISTRY_IMAGE/server:$VERSION,$CI_REGISTRY_IMAGE/server:latest" VERSION="$VERSION"
 
 build_embedder:
   extends: [.delivery, .docker]
   stage: build
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *embedder_paths
   script:
     - ci/build-image.sh services/embedder services/embedder "$CI_REGISTRY_IMAGE/embedder:$VERSION,$CI_REGISTRY_IMAGE/embedder:latest"
 
@@ -87,6 +104,9 @@ build_embedder:
 build_android:
   extends: .delivery
   stage: build
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *android_paths
   environment:
     name: android-release
     action: prepare
@@ -122,6 +142,7 @@ publish_dashboards:
   image: alpine:3.24
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GRAFANA_URL
+      changes: *dashboard_paths
   script:
     - apk add --no-cache curl jq
     - |
@@ -142,7 +163,13 @@ deliver:
   extends: .delivery
   stage: publish
   image: alpine:3.24
-  needs: [build_server, build_embedder, build_android]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [server/**/*, client/**/*, services/embedder/**/*, ci/android/**/*, ci/build-image.sh, .dockerignore, .gitlab-ci.yml]
+  needs:
+    - { job: build_server, optional: true }
+    - { job: build_embedder, optional: true }
+    - { job: build_android, optional: true }
   variables:
     GIT_DEPTH: 0
   script:
