@@ -33,7 +33,7 @@ variables:
 
 # The runner mounts the socket of its own rootless daemon, which only runs CI.
 .docker:
-  image: docker:29.8.1-cli
+  image: docker:29.9.3-cli@sha256:2357639ad1ea7d0194134bf3292622fd4e562483966ed674e5d7c945b5f3b28d
 
 # Quick unless their Dockerfiles changed: unchanged layers come from the daemon's build cache.
 build_check_image:
@@ -65,7 +65,7 @@ check:
       changes: *code_paths
   image: $CHECK_IMAGE
   services:
-    - name: pgvector/pgvector:pg18
+    - name: pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47
       alias: postgres
   variables:
     POSTGRES_USER: citadel
