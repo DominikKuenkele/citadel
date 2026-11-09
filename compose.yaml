@@ -16,7 +16,7 @@ services:
       retries: 15
 
   migrate:
-    image: ghcr.io/amacneil/dbmate:2.37.0
+    image: ghcr.io/amacneil/dbmate:2.38.1
     # The image's pg_dump may be older than the server, which makes schema dumps fail.
     command: ["--no-dump-schema", "up"]
     environment:
@@ -39,7 +39,7 @@ services:
 
   # Local stand-in for the server's Alloy/Tempo/Loki/Prometheus/Grafana stack.
   otel:
-    image: grafana/otel-lgtm:0.39.0
+    image: grafana/otel-lgtm:0.40.0
     ports:
       - "3000:3000"
       - "4318:4318"
