@@ -6,7 +6,7 @@ FROM debian:trixie-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libffi-dev \
-       libgmp-dev libncurses-dev libpq-dev pkg-config unzip xz-utils zlib1g-dev \
+       libgmp-dev libncurses-dev libpq-dev pkg-config poppler-utils unzip xz-utils zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
 ARG GHC_VERSION=9.14.1
