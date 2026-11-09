@@ -2,6 +2,7 @@ module Citadel.E2E.PapersSpec (spec) where
 
 import Citadel.E2E.Harness
 import Citadel.E2E.Upstream (embeddingAlong)
+import Citadel.Pipeline.Ingest (embedBatch)
 import Control.Monad (forM_)
 import Data.Time (addDays, fromGregorian, getCurrentTime, utctDay)
 import Test.Hspec
@@ -53,11 +54,19 @@ spec = around withCitadel $ describe "the paper list" $ do
     queryText c ("select count(*)::text from topic_seeds where paper_id = " <> showText seed) `shouldReturn` "1"
 
     get c alice ("/api/papers?sort=topic&topic=" <> topicId) >>= (`shouldSatisfy` appearsBefore "Close paper" "Far paper")
-    filtered <- get c alice ("/api/papers?sort=topic&min=0.5&topic=" <> topicId)
+    let minimumFit = get c alice ("/api/papers?sort=topic&min=0.5&topic=" <> topicId)
+    filtered <- minimumFit
     filtered `shouldSatisfy` has "Close paper"
     filtered `shouldNotSatisfy` has "Far paper"
     -- Its vector matches the seed's exactly, but comes from another model, so it isn't compared.
     filtered `shouldNotSatisfy` has "Other model paper"
+
+    -- A paper is fitted as it gets its vector, and removing the seed takes the fits along.
+    late <- insertPaper c (fixture "Late paper" day)
+    runApp' c (embedBatch [(late, "Late paper", "Abstract of Late paper")])
+    queryText c ("select count(*)::text from topic_fits where paper_id = " <> showText late) `shouldReturn` "1"
+    _ <- sendJson c alice "DELETE" ("/api/topics/" <> topicId <> "/papers/" <> showText seed <> "/seed") ""
+    minimumFit >>= (`shouldNotSatisfy` has "Close paper")
 
   it "shows each paper's venue tier" $ \c -> do
     _ <- insertPaper c (fixture "Mainconf" day) {aclId = Just "2024.acl-long.1"}

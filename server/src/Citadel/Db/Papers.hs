@@ -47,6 +47,7 @@ import Citadel.Domain.Scoring (Scale (..), Signals (..), Similarity (..))
 import Citadel.Domain.Topic (Polarity, parsePolarity)
 import Citadel.Domain.User (UserId (..))
 import Citadel.Domain.Venue (parseTier)
+import Control.Monad (join)
 import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
 import Data.Map.Strict qualified as Map
@@ -271,10 +272,10 @@ insertVenuePapers batch =
 -- Pairs known otherwise wait in merge_requests and are merged the same way.
 -- One statement, so the move and the delete happen together. Pairs are matched by two
 -- joins rather than one on either id, since an OR keeps Postgres from hash joining.
-mergeDuplicates :: Session [Int64]
+mergeDuplicates :: Transaction.Transaction [Int64]
 mergeDuplicates =
   toList
-    <$> Session.statement
+    <$> Transaction.statement
       ()
       [vectorStatement|
       with matches as (
@@ -415,9 +416,9 @@ unembeddedPaper model paperId =
       where p.id = $2 :: int8 and not exists (select from paper_embeddings e where e.paper_id = p.id and e.model = $1 :: text)
     |]
 
-saveEmbeddings :: Text -> [(Int64, [Float])] -> Session ()
+saveEmbeddings :: Text -> [(Int64, [Float])] -> Transaction.Transaction ()
 saveEmbeddings model batch =
-  Session.statement
+  Transaction.statement
     (model, Vector.fromList (map fst batch), Vector.fromList (map (vectorLiteral . snd) batch))
     [resultlessStatement|
       insert into paper_embeddings (paper_id, model, embedding)
@@ -673,14 +674,14 @@ saveCitations batch =
 -- foreign call per cell, which for over a hundred thousand rows cost seconds. The search
 -- query is materialized once, because in a prepared statement it was otherwise parsed
 -- again for every paper, and its matches are found through the search index rather than
--- by reading every paper's search vector. Topic fit comes from a query of its own, so
--- lists without a topic never read the vectors. Papers only someone's import knows are
+-- by reading every paper's search vector. Topic fits are read from topic_fits, and only
+-- with a topic, since decoding a hundred thousand empty ones took a while too. Papers only someone's import knows are
 -- shown to those who have them in their library.
 signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
 signals (UserId userId) topicId search = do
-  (ids, published, cited, reputations, tiers, inAnthology, venueKeys, textRanks) <-
+  (ids, published, cited, reputations, positives, negatives, tiers, inAnthology, venueKeys, textRanks) <-
     Session.statement
-      (userId, search)
+      (userId, search, topicId)
       [singletonStatement|
         with terms as materialized (select paper_search_query($2 :: text?) as query),
         matches as (
@@ -688,22 +689,26 @@ signals (UserId userId) topicId search = do
           from papers p, terms where p.search @@ terms.query
         ),
         listed as (
-          select p.id, p.published_on, p.citation_count, p.author_reputation,
+          select p.id, p.published_on, p.citation_count, p.author_reputation, f.positive, f.negative,
                  vt.tier, p.acl_id is not null as in_anthology, p.venue_key,
                  matches.rank as text_rank
           from papers p
           left join matches on matches.id = p.id
+          left join topic_fits f on f.paper_id = p.id
+            and f.topic_id = (select id from topics where id = $3 :: int8? and user_id = $1 :: int8)
           left join venue_tiers vt on vt.venue = p.venue_key
           where not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id)
         )
         select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
                coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
+               case when $3 :: int8? is null then '{}' else coalesce(array_agg(positive), '{}') end :: float8?[],
+               case when $3 :: int8? is null then '{}' else coalesce(array_agg(negative), '{}') end :: float8?[],
                coalesce(array_agg(tier), '{}') :: text?[], coalesce(array_agg(in_anthology), '{}') :: bool[],
                coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(text_rank), '{}') :: float4?[]
         from listed
       |]
   entryOf <- libraryEntries userId
-  (fitOf, verdictOf) <- maybe (pure (Map.empty, Map.empty)) (topicFits userId) topicId
+  verdictOf <- maybe (pure Map.empty) (topicVerdicts userId) topicId
   let at = (Vector.!)
   pure
     [ Signals
@@ -711,7 +716,7 @@ signals (UserId userId) topicId search = do
           publishedOn = published `at` i,
           citationCount = cited `at` i,
           authorReputation = reputations `at` i,
-          similarity = Map.lookup paperId fitOf,
+          similarity = (\positive -> Similarity {positive, negative = join (negatives Vector.!? i)}) <$> join (positives Vector.!? i),
           verdict = Map.lookup paperId verdictOf,
           entry = Map.lookup paperId entryOf,
           tier = tiers `at` i >>= parseTier,
@@ -722,38 +727,8 @@ signals (UserId userId) topicId search = do
     | (i, paperId) <- zip [0 ..] (Vector.toList ids)
     ]
 
--- How close each embedded paper comes to the topic's seeds, and the seeds' verdicts. The
--- seeds are materialized once and compared in one pass over the vectors, which per paper
--- and seed looked each vector up again. A paper is never compared with itself, so making
--- it a seed doesn't inflate its own score, and only with seeds embedded by the same model,
--- since vectors of different models don't compare.
-topicFits :: Int64 -> Int64 -> Session (Map.Map Int64 Similarity, Map.Map Int64 Polarity)
-topicFits userId topicId = do
-  (ids, positives, negatives) <-
-    Session.statement
-      (userId, topicId)
-      [singletonStatement|
-        with seeds as materialized (
-          select e.paper_id as id, s.polarity, e.embedding, e.model
-          from topic_seeds s
-          join topics t on t.id = s.topic_id
-          join paper_embeddings e on e.paper_id = s.paper_id
-          where s.topic_id = $2 :: int8 and t.user_id = $1 :: int8
-        ),
-        fits as (
-          select e.paper_id, sims.positive, sims.negative
-          from paper_embeddings e
-          cross join lateral (
-            select max(1 - (e.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
-                   max(1 - (e.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
-            from seeds where seeds.id <> e.paper_id and seeds.model = e.model
-          ) sims
-          where exists (select from seeds)
-        )
-        select coalesce(array_agg(paper_id), '{}') :: int8[], coalesce(array_agg(positive), '{}') :: float8?[],
-               coalesce(array_agg(negative), '{}') :: float8?[]
-        from fits
-      |]
+topicVerdicts :: Int64 -> Int64 -> Session (Map.Map Int64 Polarity)
+topicVerdicts userId topicId = do
   verdicts <-
     Session.statement
       (userId, topicId)
@@ -762,10 +737,7 @@ topicFits userId topicId = do
         from topic_seeds s join topics t on t.id = s.topic_id
         where s.topic_id = $2 :: int8 and t.user_id = $1 :: int8
       |]
-  pure
-    ( Map.fromList [(paperId, Similarity {positive, negative}) | (paperId, Just positive, negative) <- Vector.toList (Vector.zip3 ids positives negatives)],
-      Map.fromList [(paperId, polarity) | (paperId, raw) <- toList verdicts, Just polarity <- [parsePolarity raw]]
-    )
+  pure (Map.fromList [(paperId, polarity) | (paperId, raw) <- toList verdicts, Just polarity <- [parsePolarity raw]])
 
 -- The papers of a library without the rest of the collection, so without a topic or a search.
 librarySignals :: UserId -> Session [Signals]

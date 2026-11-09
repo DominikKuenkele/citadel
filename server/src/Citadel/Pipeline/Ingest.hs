@@ -1,12 +1,13 @@
 module Citadel.Pipeline.Ingest (Step (..), steps, watchWork, runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates) where
 
 import Citadel.App (App, Env (..), runApp)
-import Citadel.Db (runDb)
+import Citadel.Db (inTransaction, runDb)
 import Citadel.Db.AppTokens qualified as AppTokens
 import Citadel.Db.Papers (OpenAlexRow (..), Progress (..), Stats (..))
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
+import Citadel.Db.TopicFits qualified as TopicFits
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
 import Citadel.Pipeline.Pdfs (cleanUpFiles)
 import Citadel.Pipeline.Venues (harvestVenues, learnVenueAliases)
@@ -225,7 +226,11 @@ embedBatch :: [(Int64, Text, Text)] -> App ()
 embedBatch papers = do
   embedder <- asks envEmbedder
   embedded <- liftIO (Embedder.embed embedder [(title, abstract) | (_, title, abstract) <- papers])
-  runDb (Papers.saveEmbeddings embedded.model (zip [paperId | (paperId, _, _) <- papers] embedded.vectors))
+  let ids = [paperId | (paperId, _, _) <- papers]
+  runDb . inTransaction $ do
+    Papers.saveEmbeddings embedded.model (zip ids embedded.vectors)
+    TopicFits.fitPapers ids
+    TopicFits.refitTopicsSeededBy ids
 
 -- Papers S2 doesn't know yet stay pending and are asked about again a day later.
 enrichPending :: App ()
@@ -253,7 +258,8 @@ enrichBatch papers = do
 
 mergeDuplicates :: App [Int64]
 mergeDuplicates = do
-  kept <- runDb Papers.mergeDuplicates
+  -- Seeds of a merged paper move to the kept one, which their topics compare anew.
+  kept <- runDb (inTransaction (Papers.mergeDuplicates >>= \kept -> kept <$ TopicFits.refitTopicsSeededBy kept))
   unless (null kept) $ logInfo ("Merged " <> number (length kept) <> " papers into their arXiv versions")
   pure kept
 

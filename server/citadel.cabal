@@ -38,6 +38,7 @@ library
     Citadel.Db.Papers
     Citadel.Db.Runs
     Citadel.Db.SourceStates
+    Citadel.Db.TopicFits
     Citadel.Db.Topics
     Citadel.Db.Users
     Citadel.Db.VenueAliases

@@ -141,7 +141,7 @@ server webDir subject username authorization =
             clearSeed = \topicId paperId -> do
               setHttpRoute "/api/topics/{topicId}/papers/{paperId}/seed"
               User user _ <- signedIn
-              runDb (Topics.deleteSeed user topicId paperId)
+              Pipeline.unseedPaper user topicId paperId
               pure Json.SeedState {seed = Nothing},
             pdf = \paperId -> do
               setHttpRoute "/api/papers/{paperId}/pdf"

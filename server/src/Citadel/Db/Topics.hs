@@ -20,6 +20,8 @@ import Data.Text (Text)
 import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (resultlessStatement, vectorStatement)
+import Hasql.Transaction (Transaction)
+import Hasql.Transaction qualified as Transaction
 
 listTopics :: UserId -> Session [Topic]
 listTopics (UserId userId) = do
@@ -54,9 +56,9 @@ listSeeds (UserId userId) = do
     ]
 
 -- Topic ids come from URLs, so every change checks that the topic is the user's.
-setSeed :: UserId -> Int64 -> Int64 -> Polarity -> Session ()
+setSeed :: UserId -> Int64 -> Int64 -> Polarity -> Transaction ()
 setSeed (UserId userId) topicId paperId polarity =
-  Session.statement
+  Transaction.statement
     (userId, topicId, paperId, polarityText polarity)
     [resultlessStatement|
       insert into topic_seeds (topic_id, paper_id, polarity)
@@ -64,9 +66,9 @@ setSeed (UserId userId) topicId paperId polarity =
       on conflict (topic_id, paper_id) do update set polarity = excluded.polarity
     |]
 
-deleteSeed :: UserId -> Int64 -> Int64 -> Session ()
+deleteSeed :: UserId -> Int64 -> Int64 -> Transaction ()
 deleteSeed (UserId userId) topicId paperId =
-  Session.statement
+  Transaction.statement
     (userId, topicId, paperId)
     [resultlessStatement|
       delete from topic_seeds s using topics t
