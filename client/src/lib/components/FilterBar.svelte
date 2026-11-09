@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import type { VenueSuggestion } from '#lib/api/generated/model/index.ts';
 	import DateField from '#lib/components/DateField.svelte';
@@ -97,7 +98,12 @@
 
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let venueTimer: ReturnType<typeof setTimeout> | undefined;
-	// Whatever was typed last in the page left behind stays there.
+	// Whatever was typed last in the page left behind stays there. Dropped as soon as leaving
+	// starts: the page stays until the next one has loaded, and a search applied meanwhile would
+	// take the user back.
+	beforeNavigate(({ from, to }) => {
+		if (to?.route.id !== from?.route.id) clearTimeout(searchTimer);
+	});
 	onDestroy(() => {
 		clearTimeout(searchTimer);
 		clearTimeout(venueTimer);
