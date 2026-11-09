@@ -37,6 +37,7 @@
 		{filters}
 		withPeriod={true}
 		sortable={['total', 'topic', 'text', 'recency', 'citations', 'authors', 'venue']}
+		matchings={['words', 'meaning', 'fulltext']}
 		suggestVenues={async (q) => loaded(await getApiVenues({ q }))}
 		onchange={(next, options) =>
 			goto(href(next), { reset: false, replace: options?.replace ?? false })}

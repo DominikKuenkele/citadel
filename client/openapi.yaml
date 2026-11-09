@@ -514,6 +514,13 @@ components:
       required:
       - paper
       type: object
+    NewToken:
+      properties:
+        name:
+          type: string
+      required:
+      - name
+      type: object
     NewTopic:
       properties:
         name:
@@ -1205,6 +1212,15 @@ paths:
         schema:
           type: string
       - in: query
+        name: match
+        required: false
+        schema:
+          enum:
+          - words
+          - meaning
+          - fulltext
+          type: string
+      - in: query
         name: days
         required: false
         schema:
@@ -1301,7 +1317,7 @@ paths:
         '400':
           description: Invalid `starred` or `shelf` or `page` or `dir` or `sort` or
             `group` or `venue` or `min` or `topic` or `to` or `from` or `days` or
-            `q`
+            `match` or `q`
   /api/client-errors:
     post:
       requestBody:
@@ -1489,6 +1505,15 @@ paths:
         schema:
           type: string
       - in: query
+        name: match
+        required: false
+        schema:
+          enum:
+          - words
+          - meaning
+          - fulltext
+          type: string
+      - in: query
         name: days
         required: false
         schema:
@@ -1585,7 +1610,7 @@ paths:
         '400':
           description: Invalid `starred` or `shelf` or `page` or `dir` or `sort` or
             `group` or `venue` or `min` or `topic` or `to` or `from` or `days` or
-            `q`
+            `match` or `q`
   /api/papers/{paperId}/bibtex:
     get:
       parameters:
@@ -2027,6 +2052,21 @@ paths:
                   $ref: '#/components/schemas/AppToken'
                 type: array
           description: ''
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/NewToken'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TokenOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
   /api/tokens/{tokenId}:
     delete:
       parameters:

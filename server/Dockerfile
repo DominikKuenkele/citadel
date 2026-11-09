@@ -34,7 +34,7 @@ RUN cabal build exe:citadel && cp "$(cabal list-bin exe:citadel)" /citadel
 FROM debian:trixie-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libgmp10 libpq5 libstdc++6 zlib1g \
+    && apt-get install -y --no-install-recommends ca-certificates libgmp10 libpq5 libstdc++6 poppler-utils zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/amacneil/dbmate:2.37.0 /usr/local/bin/dbmate /usr/local/bin/dbmate

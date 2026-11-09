@@ -88,6 +88,7 @@
 		withStatus
 		defaultView="compact"
 		sortable={library.sorts}
+		matchings={library.matchings}
 		suggestVenues={library.venues}
 		onchange={(next, options) => navigate(next, options?.replace)}
 	/>

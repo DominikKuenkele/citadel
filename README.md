@@ -7,7 +7,7 @@ keep: reading list, starred papers, nested groups, PDFs and BibTeX in and out.
 ## Requirements
 
 - GHC 9.14.1 and cabal (via [ghcup](https://www.haskell.org/ghcup/)), ormolu
-- libpq (`postgresql-libs` on Arch)
+- libpq (`postgresql-libs` on Arch), and poppler's `pdftotext` (`poppler` on Arch) for the text of PDFs
 - Docker, [Task](https://taskfile.dev)
 - Node 26 (`client/.nvmrc`) for the client
 - Rust and `webkit2gtk-4.1` for the desktop app
@@ -53,6 +53,11 @@ sign in as usual and confirm. The server then gives the device a token of its ow
 one-time code to the app, which trades it for the token with a secret only the app holds. Settings
 lists the signed-in devices under Apps, where you can revoke them.
 
+Assistants such as Claude Code can use Citadel through its MCP server at `/api/mcp`: search and
+rank papers, find similar ones, read the PDFs in the library, get BibTeX, and change the library,
+topics, weights, tiers and venues as the user (`Citadel.Web.Mcp`). Settings → Apps creates a token for it and shows the
+`claude mcp add` command. Tokens are only created in the browser, so a token can't make others.
+
 The JSON API is defined once, by its Servant types in `Citadel.Web.Json`; `citadel openapi`
 prints its OpenAPI description, from which Orval generates the client's typed calls and Zod
 schemas, so every response is checked against what the server declared. Generated files are
@@ -78,6 +83,7 @@ whatever is due and run continuously:
 | Semantic Scholar lookup | continuously | fetches citations, venue and author h-indexes (asking by DOI for papers it doesn't know by their arXiv or Anthology id), and merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers it doesn't know yet are asked about again a day later |
 | OpenAlex lookup | continuously | fetches citations, venue and author h-indexes by DOI (arXiv papers by their arXiv DOI), and merges papers OpenAlex files as one work; found papers are asked about again after a week, unknown ones after a day |
 | Citation refresh | continuously, each paper daily | refreshes Semantic Scholar's citation counts and venues |
+| Text extraction | continuously | takes the text of PDFs added to libraries (`pdftotext`), so the library can be searched by it and assistants can read the papers |
 
 Semantic Scholar and OpenAlex each keep their own values; ranking uses the higher citation count,
 per author position the higher h-index (both sources sometimes split one person into several

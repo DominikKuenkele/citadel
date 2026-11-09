@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (Step (..), steps, watchWork, runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates) where
+module Citadel.Pipeline.Ingest (Step (..), steps, watchWork, runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates, findOrImport) where
 
 import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (inTransaction, runDb)
@@ -8,8 +8,8 @@ import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
 import Citadel.Db.TopicFits qualified as TopicFits
-import Citadel.Domain.Paper (AnthologyPaper, PaperIds, semanticScholarRef)
-import Citadel.Pipeline.Pdfs (cleanUpFiles)
+import Citadel.Domain.Paper (AnthologyPaper, PaperIds, PaperRef (..), semanticScholarRef)
+import Citadel.Pipeline.Pdfs (cleanUpFiles, extractTexts)
 import Citadel.Pipeline.Venues (harvestVenues, learnVenueAliases)
 import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
@@ -29,7 +29,7 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.Int (Int32, Int64)
 import Data.List (nub)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (catMaybes, isJust, mapMaybe)
+import Data.Maybe (catMaybes, isJust, mapMaybe, maybeToList)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -65,6 +65,7 @@ steps =
     Step "venues" "Venue harvest" "hourly, each venue once a day" hour harvestVenues,
     Step "venue-aliases" "Venue aliases" "daily, learned from papers placed by more than one source" day learnVenueAliases,
     Step "file-cleanup" "File cleanup" "daily, stored files no PDF refers to any more" day cleanUpFiles,
+    Step "texts" "Text extraction" "continuously, the text of PDFs added to libraries" minute extractTexts,
     Step "embeddings" "Embedding" "continuously, newest papers first" minute embedPending,
     Step "enrichment" "Semantic Scholar lookup" "continuously, unknown papers again a day later" minute enrichPending,
     Step "openalex" "OpenAlex lookup" "continuously, found papers again after a week, unknown ones after a day" minute openAlexPending,
@@ -176,6 +177,19 @@ syncAnthology = traced "sync_anthology" $ do
     runDb (SourceStates.saveCheck "anthology" (decodeUtf8 <$> etag))
 
 -- The dump lists the newest volumes first, so a limited import keeps the newest papers.
+-- Unknown arXiv papers are imported; Anthology papers are all imported already.
+findOrImport :: PaperRef -> App (Maybe Int64)
+findOrImport ref =
+  runDb (Papers.findPaper ref) >>= \case
+    Just paperId -> pure (Just paperId)
+    Nothing -> case ref of
+      ByAcl _ -> pure Nothing
+      ByArxiv arxivId -> do
+        arxiv <- asks envArxiv
+        paper <- liftIO (Arxiv.fetchPaper arxiv arxivId)
+        _ <- runDb (Papers.insertPapers (maybeToList paper))
+        runDb (Papers.findPaper ref)
+
 importAnthology :: [Maybe AnthologyPaper] -> App ()
 importAnthology everything = do
   limit <- asks envImportLimit

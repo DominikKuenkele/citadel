@@ -18,6 +18,7 @@ export const getApiBibtexParamsPageMax = 9223372036854776000;
 export const getApiBibtexParamsStarredDefault = false;
 export const GetApiBibtexParams = zod.object({
   "q": zod.string().optional(),
+  "match": zod.enum(['words', 'meaning', 'fulltext']).optional(),
   "days": zod.int().optional(),
   "from": zod.iso.date().optional(),
   "to": zod.iso.date().optional(),

@@ -18,7 +18,7 @@ import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupCounts, groupPath, groupTree, holdsAnything, withStar, withStatus)
 import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
-import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
+import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Matching (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (ratedTier, tierValue)
@@ -39,6 +39,7 @@ import Citadel.Web.Api (Api, Routes (..))
 import Citadel.Web.Json (JsonRoutes (..), Me (..))
 import Citadel.Web.Json qualified as Json
 import Citadel.Web.Links (paperUrl, pdfUrl)
+import Citadel.Web.Mcp qualified as Mcp
 import Control.Applicative ((<|>))
 import Control.Monad (join, mfilter)
 import Control.Monad.Except (ExceptT (..))
@@ -57,7 +58,7 @@ import Data.Time (Day)
 import Network.HTTP.Types.URI (urlEncode)
 import Network.Wai (Application)
 import Network.Wai.Application.Static (defaultWebAppSettings, staticApp)
-import Servant (Handler (..), NoContent (..), ServerError (..), Tagged (..), addHeader, err401, err404, hoistServer, serve)
+import Servant (Handler (..), NoContent (..), ServerError (..), Tagged (..), WithStatus (..), addHeader, err401, err404, err405, hoistServer, respond, serve)
 import Servant.Server.Generic (AsServerT)
 import UnliftIO.Exception (throwIO, try, tryAny)
 import WaiAppStatic.Types (LookupResult (..), MaxAge (..), StaticSettings (..), unsafeToPiece)
@@ -71,252 +72,267 @@ application env = serve api (hoistServer api (Handler . ExceptT . try @_ @Server
 server :: FilePath -> Maybe Text -> Maybe Text -> Maybe Text -> Routes (AsServerT App)
 server webDir subject username authorization =
   Routes
-    { api =
-        JsonRoutes
-          { me = do
-              setHttpRoute "/api/me"
-              User _ viewer <- signedIn
-              pure Me {name = viewer},
-            papers = \search days from to topic minFit venue group sort direction page shelf starred -> do
-              setHttpRoute "/api/papers"
-              User user _ <- signedIn
-              (total, rows) <- listPapers user (libraryShelf shelf starred) (listQuery search days from to topic minFit venue group sort direction page)
-              pure Json.PaperPage {total, pageSize, papers = map (uncurry paperItem) rows},
-            listBibtex = \search days from to topic minFit venue group sort direction page shelf starred -> do
-              setHttpRoute "/api/bibtex"
-              User user _ <- signedIn
-              entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (libraryShelf shelf starred) (listQuery search days from to topic minFit venue group sort direction page)
-              pure (Text.intercalate "\n\n" entries <> "\n"),
-            importBibtex = \request -> do
-              setHttpRoute "/api/import"
-              User user _ <- signedIn
-              Pipeline.Import.importBibtex user request.group request.bibtex <&> \case
-                Left reason -> Json.ImportRefused {reason}
-                Right summary -> Json.ImportDone {matched = summary.matched, created = summary.created, withoutIdentifier = summary.withoutIdentifier, unreadable = summary.unreadable},
-            createGroup = \request -> do
-              setHttpRoute "/api/groups"
-              User user _ <- signedIn
-              groupsAfter user =<< Pipeline.Library.createGroup user request.parent request.name,
-            renameGroup = \groupId request -> do
-              setHttpRoute "/api/groups/{groupId}/name"
-              User user _ <- signedIn
-              groupsAfter user =<< Pipeline.Library.renameGroup user groupId request.name,
-            moveGroup = \groupId request -> do
-              setHttpRoute "/api/groups/{groupId}/place"
-              User user _ <- signedIn
-              groupsAfter user =<< Pipeline.Library.moveGroup user groupId request.parent request.position,
-            deleteGroup = \groupId -> do
-              setHttpRoute "/api/groups/{groupId}"
-              User user _ <- signedIn
-              Pipeline.Library.deleteGroup user groupId
-              groupsAfter user (Right ()),
-            topics = do
-              setHttpRoute "/api/topics"
-              User user _ <- signedIn
-              (.topics) <$> topicsState user Nothing,
-            groups = do
-              setHttpRoute "/api/groups"
-              User user _ <- signedIn
-              groupItems user,
-            venues = \text -> do
-              setHttpRoute "/api/venues"
-              _ <- signedIn
-              map (\(venue, example, papers) -> Json.VenueSuggestion {venue, example, papers}) <$> runDb (VenueTiers.venuesMatching text),
-            setStatus = \paperId change -> do
-              setHttpRoute "/api/papers/{paperId}/status"
-              User user _ <- signedIn
-              changed =<< Pipeline.Library.changeEntry user paperId (withStatus change.status),
-            setStar = \paperId change -> do
-              setHttpRoute "/api/papers/{paperId}/star"
-              User user _ <- signedIn
-              changed =<< Pipeline.Library.changeEntry user paperId (withStar change.starred),
-            joinGroup = \paperId groupId -> membership paperId groupId True,
-            leaveGroup = \paperId groupId -> membership paperId groupId False,
-            setSeed = \topicId paperId change -> do
-              setHttpRoute "/api/topics/{topicId}/papers/{paperId}/seed"
-              User user _ <- signedIn
-              Pipeline.seedPaper user topicId paperId change.polarity >>= \case
-                Just _ -> pure Json.SeedChanged {seed = change.polarity}
-                Nothing -> pure Json.SeedRefused {reason = "There is no such topic."},
-            clearSeed = \topicId paperId -> do
-              setHttpRoute "/api/topics/{topicId}/papers/{paperId}/seed"
-              User user _ <- signedIn
-              Pipeline.unseedPaper user topicId paperId
-              pure Json.SeedState {seed = Nothing},
-            pdf = \paperId -> do
-              setHttpRoute "/api/papers/{paperId}/pdf"
-              User user _ <- signedIn
-              (content, name) <- maybe (throwIO err404) pure =<< Pipeline.Pdfs.openPdf user paperId
-              pure (addHeader (inlineAs name) (Json.PdfFile content)),
-            importPdf = \paperId -> do
-              setHttpRoute "/api/papers/{paperId}/pdf/import"
-              User user _ <- signedIn
-              either refused changed =<< Pipeline.Pdfs.importPdf user paperId,
-            uploadPdf = \paperId (Json.PdfFile content) -> do
-              setHttpRoute "/api/papers/{paperId}/pdf"
-              User user _ <- signedIn
-              either refused changed =<< Pipeline.Pdfs.uploadPdf user paperId content,
-            removePdf = \paperId -> do
-              setHttpRoute "/api/papers/{paperId}/pdf"
-              User user _ <- signedIn
-              changed =<< Pipeline.Pdfs.removePdf user paperId,
-            bibtex = \paperId -> do
-              setHttpRoute "/api/papers/{paperId}/bibtex"
-              User user _ <- signedIn
-              maybe (throwIO err404) pure . listToMaybe =<< Pipeline.BibTeX.bibtexFor user [paperId],
-            createTopic = \request -> do
-              setHttpRoute "/api/topics"
-              User user _ <- signedIn
-              let name = Text.strip request.name
-              if Text.null name
-                then topicsState user (Just "Topic name is empty.")
-                else runDb (Topics.createTopic user name) >> topicsState user Nothing,
-            addSeed = \topicId request -> do
-              setHttpRoute "/api/topics/{topicId}/seeds"
-              User user _ <- signedIn
-              case parsePaperRef request.paper of
-                Nothing -> topicsState user (Just ("Not an arXiv or ACL Anthology id: " <> request.paper))
-                Just ref -> do
-                  found <- Pipeline.addSeed user topicId ref
-                  topicsState user (if found then Nothing else Just (notFound ref <> request.paper)),
-            weights = do
-              setHttpRoute "/api/settings/weights"
-              User user _ <- signedIn
-              rankingWeights <$> runDb (Weights.loadWeights user),
-            setWeights = \change -> do
-              setHttpRoute "/api/settings/weights"
-              User user _ <- signedIn
-              let saved = Weights {topic = max 0 change.topic, recency = max 0 change.recency, citations = max 0 change.citations, authors = max 0 change.authors, venue = max 0 change.venue}
-              runDb (Weights.saveWeights user saved)
-              pure (rankingWeights saved),
-            tiers = \search -> do
-              setHttpRoute "/api/settings/tiers"
-              _ <- signedIn
-              tierTable search Nothing,
-            setTier = \search change -> do
-              setHttpRoute "/api/settings/tiers"
-              _ <- signedIn
-              runDb (VenueTiers.setTier change.venue change.tier)
-              tierTable search Nothing,
-            mergeVenue = \search merge -> do
-              setHttpRoute "/api/settings/tiers/merge"
-              _ <- signedIn
-              result <- Pipeline.Venues.mergeVenue merge.venue (Text.strip merge.target)
-              tierTable search (either Just (const Nothing) result),
-            unmergeVenue = \search unmerge -> do
-              setHttpRoute "/api/settings/tiers/unmerge"
-              _ <- signedIn
-              Pipeline.Venues.unmergeVenue (sourceName unmerge.source) unmerge.sourceId
-              tierTable search Nothing,
-            harvestedVenues = do
-              setHttpRoute "/api/settings/venues"
-              _ <- signedIn
-              venuesState Nothing,
-            addVenue = \request -> do
-              setHttpRoute "/api/settings/venues"
-              _ <- signedIn
-              venuesState . Just . either id id =<< Pipeline.Venues.addVenue request.name,
-            includeVenue = \request -> do
-              setHttpRoute "/api/settings/venues/include"
-              _ <- signedIn
-              venuesState . either Just (const Nothing) =<< Pipeline.Venues.includeVenue request.name,
-            excludeVenue = \request -> do
-              setHttpRoute "/api/settings/venues/exclude"
-              _ <- signedIn
-              runDb (Venues.exclude request.name)
-              venuesState Nothing,
-            status = do
-              setHttpRoute "/api/status"
-              _ <- signedIn
-              importLimit <- asks envImportLimit
-              -- Without the embedder, the page still shows, counting vectors of any model.
-              model <- asks envEmbedder >>= fmap (either (const Nothing) Just) . tryAny . liftIO . Embedder.currentModel
-              stats <- runDb (Papers.stats model)
-              runs <- runDb Runs.lastRuns
-              venues <- runDb Venues.overview
-              pure
-                Json.StatusReport
-                  { importLimit,
-                    model,
-                    papers = stats.papers,
-                    fromArxiv = stats.fromArxiv,
-                    fromAnthology = stats.fromAnthology,
-                    fromVenuesOnly = stats.fromVenuesOnly,
-                    latestArxiv = stats.latestArxiv,
-                    latestAnthology = stats.latestAnthology,
-                    readiness =
-                      Json.Readiness
-                        { ready = stats.readiness.ready,
-                          embeddedOnly = stats.readiness.embeddedOnly,
-                          knownOnly = stats.readiness.knownOnly,
-                          neither = stats.readiness.neither
-                        },
-                    embedding = progress stats.embedding,
-                    semanticScholar = progress stats.semanticScholar,
-                    openAlex = progress stats.openAlex,
-                    citations = progress stats.citations,
-                    workers =
-                      [ Json.WorkerItem {stage = step.name, label = step.label, rhythm = step.rhythm, finishedAt = (.finishedAt) <$> run, failure = run >>= (.failure)}
-                      | step <- steps,
-                        let run = find (\r -> r.stage == step.name) runs
-                      ],
-                    venues = map venueItem [v | v <- venues, v.included]
-                  },
-            syncChanges = \since -> do
-              setHttpRoute "/api/sync"
-              User user _ <- signedIn
-              changes <- Pipeline.Sync.pull user since
-              groups <- groupItems user
-              pure
-                Json.SyncChanges
-                  { revision = changes.revision,
-                    papers = [Json.SyncedPaper {paper = paperItem scored paper, pdf} | (scored, paper, pdf) <- changes.papers],
-                    removed = changes.removed,
-                    groups
-                  },
-            pushChanges = \request -> do
-              setHttpRoute "/api/sync"
-              User user _ <- signedIn
-              (results, created) <- Pipeline.Sync.apply user request.changes
-              pure
-                Json.SyncAnswer
-                  { results = map (maybe Json.SyncApplied Json.SyncRefused) results,
-                    newGroups = [Json.NewGroupId {temporary, groupId} | (temporary, groupId) <- Map.toList created]
-                  },
-            tokens = do
-              setHttpRoute "/api/tokens"
-              User user _ <- signedIn
-              tokenItems user,
-            grantLogin = \request -> do
-              setHttpRoute "/api/logins"
-              User user _ <- signedIn
-              Pipeline.AppTokens.grantLogin user request.device request.challenge request.returnTo <&> \case
-                Left reason -> Json.LoginRefused {reason}
-                Right redirect -> Json.LoginGranted {redirect},
-            exchangeLogin = \request -> do
-              setHttpRoute "/api/logins/token"
-              Pipeline.AppTokens.exchangeLogin request.code request.verifier <&> \case
-                Left reason -> Json.TokenRefused {reason}
-                Right token -> Json.TokenIssued {token},
-            deleteToken = \tokenId -> do
-              setHttpRoute "/api/tokens/{tokenId}"
-              User user _ <- signedIn
-              runDb (AppTokens.remove user tokenId)
-              tokenItems user,
-            health = do
-              setHttpRoute "/api/health"
-              Json.Health {database = "ok"} <$ runDb Runs.ping,
-            reportClientError = \report -> do
-              setHttpRoute "/api/client-errors"
-              User _ name <- signedIn
-              let cut = Text.take 2000
-              logError ("Client error on " <> cut report.platform <> " for " <> name <> " at " <> cut report.page <> ": " <> cut report.message)
-              count "citadel.client.errors" [("platform", Text.take 20 report.platform)]
-              pure NoContent
-          },
+    { api = jsonRoutes,
+      mcp = \message -> do
+        answered <- Mcp.answer signedIn jsonRoutes message
+        -- After the tools, whose handlers name their own routes.
+        setHttpRoute "/api/mcp"
+        maybe (respond (WithStatus @202 NoContent)) (respond . WithStatus @200) answered,
+      mcpEvents = do
+        setHttpRoute "/api/mcp"
+        throwIO err405,
       app = Tagged (clientApp webDir)
     }
   where
+    jsonRoutes =
+      JsonRoutes
+        { me = do
+            setHttpRoute "/api/me"
+            User _ viewer <- signedIn
+            pure Me {name = viewer},
+          papers = \search match days from to topic minFit venue group sort direction page shelf starred -> do
+            setHttpRoute "/api/papers"
+            User user _ <- signedIn
+            (total, rows) <- listPapers user (libraryShelf shelf starred) (listQuery search match days from to topic minFit venue group sort direction page)
+            pure Json.PaperPage {total, pageSize, papers = map (uncurry paperItem) rows},
+          listBibtex = \search match days from to topic minFit venue group sort direction page shelf starred -> do
+            setHttpRoute "/api/bibtex"
+            User user _ <- signedIn
+            entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (libraryShelf shelf starred) (listQuery search match days from to topic minFit venue group sort direction page)
+            pure (Text.intercalate "\n\n" entries <> "\n"),
+          importBibtex = \request -> do
+            setHttpRoute "/api/import"
+            User user _ <- signedIn
+            Pipeline.Import.importBibtex user request.group request.bibtex <&> \case
+              Left reason -> Json.ImportRefused {reason}
+              Right summary -> Json.ImportDone {matched = summary.matched, created = summary.created, withoutIdentifier = summary.withoutIdentifier, unreadable = summary.unreadable},
+          createGroup = \request -> do
+            setHttpRoute "/api/groups"
+            User user _ <- signedIn
+            groupsAfter user =<< Pipeline.Library.createGroup user request.parent request.name,
+          renameGroup = \groupId request -> do
+            setHttpRoute "/api/groups/{groupId}/name"
+            User user _ <- signedIn
+            groupsAfter user =<< Pipeline.Library.renameGroup user groupId request.name,
+          moveGroup = \groupId request -> do
+            setHttpRoute "/api/groups/{groupId}/place"
+            User user _ <- signedIn
+            groupsAfter user =<< Pipeline.Library.moveGroup user groupId request.parent request.position,
+          deleteGroup = \groupId -> do
+            setHttpRoute "/api/groups/{groupId}"
+            User user _ <- signedIn
+            Pipeline.Library.deleteGroup user groupId
+            groupsAfter user (Right ()),
+          topics = do
+            setHttpRoute "/api/topics"
+            User user _ <- signedIn
+            (.topics) <$> topicsState user Nothing,
+          groups = do
+            setHttpRoute "/api/groups"
+            User user _ <- signedIn
+            groupItems user,
+          venues = \text -> do
+            setHttpRoute "/api/venues"
+            _ <- signedIn
+            map (\(venue, example, papers) -> Json.VenueSuggestion {venue, example, papers}) <$> runDb (VenueTiers.venuesMatching text),
+          setStatus = \paperId change -> do
+            setHttpRoute "/api/papers/{paperId}/status"
+            User user _ <- signedIn
+            changed =<< Pipeline.Library.changeEntry user paperId (withStatus change.status),
+          setStar = \paperId change -> do
+            setHttpRoute "/api/papers/{paperId}/star"
+            User user _ <- signedIn
+            changed =<< Pipeline.Library.changeEntry user paperId (withStar change.starred),
+          joinGroup = \paperId groupId -> membership paperId groupId True,
+          leaveGroup = \paperId groupId -> membership paperId groupId False,
+          setSeed = \topicId paperId change -> do
+            setHttpRoute "/api/topics/{topicId}/papers/{paperId}/seed"
+            User user _ <- signedIn
+            Pipeline.seedPaper user topicId paperId change.polarity >>= \case
+              Just _ -> pure Json.SeedChanged {seed = change.polarity}
+              Nothing -> pure Json.SeedRefused {reason = "There is no such topic."},
+          clearSeed = \topicId paperId -> do
+            setHttpRoute "/api/topics/{topicId}/papers/{paperId}/seed"
+            User user _ <- signedIn
+            Pipeline.unseedPaper user topicId paperId
+            pure Json.SeedState {seed = Nothing},
+          pdf = \paperId -> do
+            setHttpRoute "/api/papers/{paperId}/pdf"
+            User user _ <- signedIn
+            (content, name) <- maybe (throwIO err404) pure =<< Pipeline.Pdfs.openPdf user paperId
+            pure (addHeader (inlineAs name) (Json.PdfFile content)),
+          importPdf = \paperId -> do
+            setHttpRoute "/api/papers/{paperId}/pdf/import"
+            User user _ <- signedIn
+            either refused changed =<< Pipeline.Pdfs.importPdf user paperId,
+          uploadPdf = \paperId (Json.PdfFile content) -> do
+            setHttpRoute "/api/papers/{paperId}/pdf"
+            User user _ <- signedIn
+            either refused changed =<< Pipeline.Pdfs.uploadPdf user paperId content,
+          removePdf = \paperId -> do
+            setHttpRoute "/api/papers/{paperId}/pdf"
+            User user _ <- signedIn
+            changed =<< Pipeline.Pdfs.removePdf user paperId,
+          bibtex = \paperId -> do
+            setHttpRoute "/api/papers/{paperId}/bibtex"
+            User user _ <- signedIn
+            maybe (throwIO err404) pure . listToMaybe =<< Pipeline.BibTeX.bibtexFor user [paperId],
+          createTopic = \request -> do
+            setHttpRoute "/api/topics"
+            User user _ <- signedIn
+            let name = Text.strip request.name
+            if Text.null name
+              then topicsState user (Just "Topic name is empty.")
+              else runDb (Topics.createTopic user name) >> topicsState user Nothing,
+          addSeed = \topicId request -> do
+            setHttpRoute "/api/topics/{topicId}/seeds"
+            User user _ <- signedIn
+            case parsePaperRef request.paper of
+              Nothing -> topicsState user (Just ("Not an arXiv or ACL Anthology id: " <> request.paper))
+              Just ref -> do
+                found <- Pipeline.addSeed user topicId ref
+                topicsState user (if found then Nothing else Just (notFound ref <> request.paper)),
+          weights = do
+            setHttpRoute "/api/settings/weights"
+            User user _ <- signedIn
+            rankingWeights <$> runDb (Weights.loadWeights user),
+          setWeights = \change -> do
+            setHttpRoute "/api/settings/weights"
+            User user _ <- signedIn
+            let saved = Weights {topic = max 0 change.topic, recency = max 0 change.recency, citations = max 0 change.citations, authors = max 0 change.authors, venue = max 0 change.venue}
+            runDb (Weights.saveWeights user saved)
+            pure (rankingWeights saved),
+          tiers = \search -> do
+            setHttpRoute "/api/settings/tiers"
+            _ <- signedIn
+            tierTable search Nothing,
+          setTier = \search change -> do
+            setHttpRoute "/api/settings/tiers"
+            _ <- signedIn
+            runDb (VenueTiers.setTier change.venue change.tier)
+            tierTable search Nothing,
+          mergeVenue = \search merge -> do
+            setHttpRoute "/api/settings/tiers/merge"
+            _ <- signedIn
+            result <- Pipeline.Venues.mergeVenue merge.venue (Text.strip merge.target)
+            tierTable search (either Just (const Nothing) result),
+          unmergeVenue = \search unmerge -> do
+            setHttpRoute "/api/settings/tiers/unmerge"
+            _ <- signedIn
+            Pipeline.Venues.unmergeVenue (sourceName unmerge.source) unmerge.sourceId
+            tierTable search Nothing,
+          harvestedVenues = do
+            setHttpRoute "/api/settings/venues"
+            _ <- signedIn
+            venuesState Nothing,
+          addVenue = \request -> do
+            setHttpRoute "/api/settings/venues"
+            _ <- signedIn
+            venuesState . Just . either id id =<< Pipeline.Venues.addVenue request.name,
+          includeVenue = \request -> do
+            setHttpRoute "/api/settings/venues/include"
+            _ <- signedIn
+            venuesState . either Just (const Nothing) =<< Pipeline.Venues.includeVenue request.name,
+          excludeVenue = \request -> do
+            setHttpRoute "/api/settings/venues/exclude"
+            _ <- signedIn
+            runDb (Venues.exclude request.name)
+            venuesState Nothing,
+          status = do
+            setHttpRoute "/api/status"
+            _ <- signedIn
+            importLimit <- asks envImportLimit
+            -- Without the embedder, the page still shows, counting vectors of any model.
+            model <- asks envEmbedder >>= fmap (either (const Nothing) Just) . tryAny . liftIO . Embedder.currentModel
+            stats <- runDb (Papers.stats model)
+            runs <- runDb Runs.lastRuns
+            venues <- runDb Venues.overview
+            pure
+              Json.StatusReport
+                { importLimit,
+                  model,
+                  papers = stats.papers,
+                  fromArxiv = stats.fromArxiv,
+                  fromAnthology = stats.fromAnthology,
+                  fromVenuesOnly = stats.fromVenuesOnly,
+                  latestArxiv = stats.latestArxiv,
+                  latestAnthology = stats.latestAnthology,
+                  readiness =
+                    Json.Readiness
+                      { ready = stats.readiness.ready,
+                        embeddedOnly = stats.readiness.embeddedOnly,
+                        knownOnly = stats.readiness.knownOnly,
+                        neither = stats.readiness.neither
+                      },
+                  embedding = progress stats.embedding,
+                  semanticScholar = progress stats.semanticScholar,
+                  openAlex = progress stats.openAlex,
+                  citations = progress stats.citations,
+                  workers =
+                    [ Json.WorkerItem {stage = step.name, label = step.label, rhythm = step.rhythm, finishedAt = (.finishedAt) <$> run, failure = run >>= (.failure)}
+                    | step <- steps,
+                      let run = find (\r -> r.stage == step.name) runs
+                    ],
+                  venues = map venueItem [v | v <- venues, v.included]
+                },
+          syncChanges = \since -> do
+            setHttpRoute "/api/sync"
+            User user _ <- signedIn
+            changes <- Pipeline.Sync.pull user since
+            groups <- groupItems user
+            pure
+              Json.SyncChanges
+                { revision = changes.revision,
+                  papers = [Json.SyncedPaper {paper = paperItem scored paper, pdf} | (scored, paper, pdf) <- changes.papers],
+                  removed = changes.removed,
+                  groups
+                },
+          pushChanges = \request -> do
+            setHttpRoute "/api/sync"
+            User user _ <- signedIn
+            (results, created) <- Pipeline.Sync.apply user request.changes
+            pure
+              Json.SyncAnswer
+                { results = map (maybe Json.SyncApplied Json.SyncRefused) results,
+                  newGroups = [Json.NewGroupId {temporary, groupId} | (temporary, groupId) <- Map.toList created]
+                },
+          tokens = do
+            setHttpRoute "/api/tokens"
+            User user _ <- signedIn
+            tokenItems user,
+          grantLogin = \request -> do
+            setHttpRoute "/api/logins"
+            inBrowser Json.LoginRefused {reason = "Apps are signed in from the browser."} $ \user ->
+              Pipeline.AppTokens.grantLogin user request.device request.challenge request.returnTo <&> \case
+                Left reason -> Json.LoginRefused {reason}
+                Right redirect -> Json.LoginGranted {redirect},
+          exchangeLogin = \request -> do
+            setHttpRoute "/api/logins/token"
+            Pipeline.AppTokens.exchangeLogin request.code request.verifier <&> \case
+              Left reason -> Json.TokenRefused {reason}
+              Right token -> Json.TokenIssued {token},
+          createToken = \request -> do
+            setHttpRoute "/api/tokens"
+            inBrowser Json.TokenRefused {reason = "Tokens are created in the browser."} $ \user ->
+              Pipeline.AppTokens.createToken user request.name <&> \case
+                Left reason -> Json.TokenRefused {reason}
+                Right token -> Json.TokenIssued {token},
+          deleteToken = \tokenId -> do
+            setHttpRoute "/api/tokens/{tokenId}"
+            User user _ <- signedIn
+            runDb (AppTokens.remove user tokenId)
+            tokenItems user,
+          health = do
+            setHttpRoute "/api/health"
+            Json.Health {database = "ok"} <$ runDb Runs.ping,
+          reportClientError = \report -> do
+            setHttpRoute "/api/client-errors"
+            User _ name <- signedIn
+            let cut = Text.take 2000
+            logError ("Client error on " <> cut report.platform <> " for " <> name <> " at " <> cut report.page <> ": " <> cut report.message)
+            count "citadel.client.errors" [("platform", Text.take 20 report.platform)]
+            pure NoContent
+        }
     groupItems user = do
       groups <- runDb (Library.listGroups user)
       counts <- groupCounts groups <$> runDb (Library.groupMembers user)
@@ -343,6 +359,12 @@ server webDir subject username authorization =
       venues <- runDb Venues.overview
       pure Json.VenuesState {venues = map venueItem venues, notice}
     tokenItems user = map (\t -> Json.AppToken {tokenId = t.tokenId, name = t.name, createdAt = t.createdAt, lastSeenAt = t.lastSeenAt}) <$> runDb (AppTokens.list user)
+    -- What hands out tokens takes a user signed in through the browser: a token that could get
+    -- others would outlast its own revocation.
+    inBrowser :: a -> (UserId -> App a) -> App a
+    inBrowser refusal grant = case authorization of
+      Just _ -> pure refusal
+      Nothing -> signedIn >>= \(User user _) -> grant user
     -- A request with a token goes by the token alone: the apps' requests bypass the auth proxy,
     -- so nothing vouches for its headers on them.
     signedIn = case authorization of
@@ -448,10 +470,11 @@ libraryEntry e = Json.LibraryEntry {status = e.status, starred = e.starred, grou
 lastMaybe :: [a] -> Maybe a
 lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing
 
-listQuery :: Maybe Text -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
-listQuery search days from to topic minFit venue group sort direction page =
+listQuery :: Maybe Text -> Maybe Matching -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
+listQuery search match days from to topic minFit venue group sort direction page =
   ListQuery
     { search = mfilter (not . Text.null) (Text.strip <$> search),
+      matching = fromMaybe MatchWords match,
       days,
       from,
       to,

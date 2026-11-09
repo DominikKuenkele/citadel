@@ -18,6 +18,7 @@ export const getApiPapersParamsPageMax = 9223372036854776000;
 export const getApiPapersParamsStarredDefault = false;
 export const GetApiPapersParams = zod.object({
   "q": zod.string().optional(),
+  "match": zod.enum(['words', 'meaning', 'fulltext']).optional(),
   "days": zod.int().optional(),
   "from": zod.iso.date().optional(),
   "to": zod.iso.date().optional(),

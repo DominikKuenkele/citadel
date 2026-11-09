@@ -29,7 +29,7 @@ data Seed = Seed
   deriving stock (Eq, Show)
 
 data Polarity = Positive | Negative
-  deriving stock (Eq, Show, Generic)
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 polarityText :: Polarity -> Text
 polarityText Positive = "positive"

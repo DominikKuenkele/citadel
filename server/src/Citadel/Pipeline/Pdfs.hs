@@ -1,7 +1,8 @@
-module Citadel.Pipeline.Pdfs (importPdf, uploadPdf, removePdf, openPdf, cleanUpFiles) where
+module Citadel.Pipeline.Pdfs (importPdf, uploadPdf, removePdf, openPdf, paperText, extractTexts, cleanUpFiles) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
+import Citadel.Db.FileTexts qualified as FileTexts
 import Citadel.Db.Files (StoredFile (..))
 import Citadel.Db.Files qualified as Files
 import Citadel.Db.Library qualified as Library
@@ -13,8 +14,10 @@ import Citadel.Domain.Pdf (PdfSource (..), importFrom, looksLikePdf, maxPdfBytes
 import Citadel.Domain.User (UserId)
 import Citadel.Files qualified
 import Citadel.Pipeline.BibTeX (Key (..), currentKeys)
+import Citadel.Sources.PdfText (extractText)
 import Citadel.Sources.Pdfs (fetchPdf)
-import Citadel.Telemetry (logInfo, traced)
+import Citadel.Telemetry (logError, logInfo, traced)
+import Control.Monad (unless)
 import Control.Monad.Reader (asks, liftIO)
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
@@ -26,6 +29,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (addUTCTime, getCurrentTime)
 import System.Directory (doesFileExist)
+import UnliftIO.Exception (displayException, tryAny)
 
 -- From the first source that has it, the published version first. Answers the paper's
 -- entry, which the PDF puts into the library.
@@ -88,6 +92,35 @@ openPdf user paperId = traced "open_pdf" $ do
         else pure Nothing
     _ -> pure Nothing
 
+-- The text of the paper's PDF in the user's library, taken now if the worker hasn't yet.
+paperText :: UserId -> Int64 -> App (Either Text Text)
+paperText user paperId =
+  traced "paper_text" $
+    runDb (Files.currentPdf user paperId) >>= \case
+      Nothing -> pure (Left "There is no PDF of this paper in the library.")
+      Just file -> do
+        text <- maybe (extracted file.sha256) pure =<< runDb (FileTexts.textOf file.sha256)
+        pure (maybe (Left "The PDF has no text to take, as scans don't.") Right text)
+
+-- The texts of stored PDFs, for searching them, a batch at a time.
+extractTexts :: App ()
+extractTexts = traced "extract_texts" $ do
+  pending <- runDb (FileTexts.unextracted 20)
+  for_ pending extracted
+  unless (null pending) extractTexts
+
+-- A text that can't be kept, such as one too large for its search index, counts as none, so
+-- it doesn't hold up the files after it.
+extracted :: Text -> App (Maybe Text)
+extracted hash = do
+  dir <- asks envPdfDir
+  text <- liftIO (extractText (Citadel.Files.pathOf dir hash))
+  tryAny (runDb (FileTexts.saveText hash text)) >>= \case
+    Right () -> pure text
+    Left e -> do
+      logError ("The text of file " <> hash <> " can't be kept: " <> Text.pack (displayException e))
+      Nothing <$ runDb (FileTexts.saveText hash Nothing)
+
 -- Deletes stored files no PDF refers to any more, and ones left half-written. A file is
 -- written before its row is saved, so only files older than an hour go, never one whose
 -- row is about to be saved.
@@ -99,4 +132,5 @@ cleanUpFiles = traced "clean_up_files" $ do
   cutoff <- addUTCTime (-3600) <$> liftIO getCurrentTime
   let unneeded = [f | f <- stored, f.writtenAt < cutoff, maybe True (`Set.notMember` referenced) f.hash]
   for_ unneeded (liftIO . Citadel.Files.removeStored)
+  runDb FileTexts.forgetUnreferenced
   logInfo ("File cleanup: " <> Text.pack (show (length unneeded)) <> " of " <> Text.pack (show (length stored)) <> " stored files deleted")

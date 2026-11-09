@@ -18,7 +18,7 @@ import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Lazy qualified as LBS
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -111,6 +111,12 @@ upstreamApp upstream request respond = case pathInfo request of
     let titles = maybe [] (mapMaybe (\p -> lookupKey' "title" p >>= asText)) (Aeson.decode body >>= lookupKey "papers")
     respond . responseLBS status200 [(hContentType, "application/json")] $
       Aeson.encode (object ["model" .= ("fake-embedder" :: Text), "vectors" .= [embeddingAlong [(sum (map fromEnum (Text.unpack t)) `mod` 768, 1)] | t <- titles]])
+  -- A query in the direction of the title it repeats.
+  ["query"] -> do
+    body <- strictRequestBody request
+    let query = fromMaybe "" (Aeson.decode body >>= lookupKey' "query" >>= asText)
+    respond . responseLBS status200 [(hContentType, "application/json")] $
+      Aeson.encode (object ["model" .= ("fake-embedder" :: Text), "vector" .= embeddingAlong [(sum (map fromEnum (Text.unpack query)) `mod` 768, 1)]])
   ["graph", "v1", "paper", "search", "bulk"]
     | param "venue" /= Just "Interspeech" -> s2 (pure (Right (Aeson.encode (object ["total" .= (0 :: Int), "data" .= ([] :: [Value])]))))
     | Just _ <- param "token" -> s2 (pure (Right (Aeson.encode (object ["total" .= (3 :: Int), "data" .= ([] :: [Value])]))))

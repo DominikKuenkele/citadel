@@ -30,10 +30,13 @@ module Citadel.Db.Papers
     countDueForRefresh,
     dueForRefresh,
     saveCitations,
+    Search (..),
     signals,
     librarySignals,
     collectionScale,
     papersByIds,
+    nearestPapers,
+    visiblePapers,
     citedPapers,
   )
 where
@@ -668,6 +671,11 @@ saveCitations batch =
       where papers.id = batch.id
     |]
 
+-- What a list searches for: papers whose title and abstract have the words, papers by how
+-- close their vectors of a model are to a query's, or papers whose PDF in the user's library
+-- has the words.
+data Search = NoSearch | WordSearch Text | VectorSearch Text [Float] | FileSearch Text
+
 -- Signals are loaded for every paper: scores are scaled against the whole collection,
 -- and filtering, sorting and paging happen in Haskell; details are fetched for the
 -- visible page only. They come as one row of arrays, since libpq is read through a
@@ -677,16 +685,26 @@ saveCitations batch =
 -- by reading every paper's search vector. Topic fits are read from topic_fits, and only
 -- with a topic, since decoding a hundred thousand empty ones took a while too. Papers only someone's import knows are
 -- shown to those who have them in their library.
-signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
+signals :: UserId -> Maybe Int64 -> Search -> Session [Signals]
 signals (UserId userId) topicId search = do
   (ids, published, cited, reputations, positives, negatives, tiers, inAnthology, venueKeys, textRanks) <-
     Session.statement
-      (userId, search, topicId)
+      (userId, titleWords, topicId, Vector.fromList <$> vector, model, fileWords)
       [singletonStatement|
         with terms as materialized (select paper_search_query($2 :: text?) as query),
+        file_terms as materialized (select paper_search_query($6 :: text?) as query),
         matches as (
           select p.id, ts_rank_cd(p.search, terms.query) as rank
           from papers p, terms where p.search @@ terms.query
+          union all
+          select e.paper_id, (1 - (e.embedding <=> cast($4 :: float4[]? as vector))) :: float4
+          from paper_embeddings e
+          where $4 :: float4[]? is not null and e.model = $5 :: text?
+          union all
+          select f.paper_id, max(ts_rank_cd(t.search, file_terms.query))
+          from paper_files f join file_texts t on t.sha256 = f.sha256, file_terms
+          where f.user_id = $1 :: int8 and not f.deleted and t.search @@ file_terms.query
+          group by f.paper_id
         ),
         listed as (
           select p.id, p.published_on, p.citation_count, p.author_reputation, f.positive, f.negative,
@@ -726,6 +744,12 @@ signals (UserId userId) topicId search = do
         }
     | (i, paperId) <- zip [0 ..] (Vector.toList ids)
     ]
+  where
+    (titleWords, vector, model, fileWords) = case search of
+      NoSearch -> (Nothing, Nothing, Nothing, Nothing)
+      WordSearch t -> (Just t, Nothing, Nothing, Nothing)
+      VectorSearch m v -> (Nothing, Just v, Just m, Nothing)
+      FileSearch t -> (Nothing, Nothing, Nothing, Just t)
 
 topicVerdicts :: Int64 -> Int64 -> Session (Map.Map Int64 Polarity)
 topicVerdicts userId topicId = do
@@ -812,6 +836,37 @@ papersByIds ids = do
         from papers p where p.id = any ($1 :: int8[])
       |]
   pure (map storedPaper (toList rows))
+
+-- By the cosine similarity of their vectors, among those of the paper's model and those the
+-- user may see, as in `visiblePapers`.
+nearestPapers :: UserId -> Int64 -> Int -> Session [(Int64, Double)]
+nearestPapers (UserId userId) paperId limit =
+  toList
+    <$> Session.statement
+      (userId, paperId, fromIntegral limit)
+      [vectorStatement|
+        select other.paper_id :: int8, (1 - (other.embedding <=> e.embedding)) :: float8
+        from paper_embeddings e
+        join paper_embeddings other on other.model = e.model and other.paper_id <> e.paper_id
+        join papers p on p.id = other.paper_id
+        where e.paper_id = $2 :: int8
+          and (not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id))
+        order by other.embedding <=> e.embedding
+        limit $3 :: int4
+      |]
+
+-- Those of the papers the user may see: a paper only imported from someone's BibTeX is
+-- theirs alone while it is in their library.
+visiblePapers :: UserId -> [Int64] -> Session [Int64]
+visiblePapers (UserId userId) ids =
+  toList
+    <$> Session.statement
+      (userId, Vector.fromList ids)
+      [vectorStatement|
+        select p.id :: int8 from papers p
+        where p.id = any ($2 :: int8[])
+          and (not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id))
+      |]
 
 storedPaper :: (Int64, Maybe Text, Maybe Text, Maybe Int64, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Int32, Day, Text, Vector (Maybe Int32)) -> StoredPaper
 storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, comment, venue, citationCount, publishedOn, precision, hIndexes) =

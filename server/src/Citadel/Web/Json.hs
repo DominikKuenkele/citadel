@@ -57,6 +57,7 @@ module Citadel.Web.Json
     SyncResult (..),
     NewGroupId (..),
     AppToken (..),
+    NewToken (..),
     Health (..),
     ClientError (..),
     LoginRequest (..),
@@ -69,7 +70,7 @@ where
 
 import Citadel.Domain.Library (ReadStatus (..))
 import Citadel.Domain.Paper (DatePrecision (..))
-import Citadel.Domain.Scoring (Direction (..), Factor (..), SortBy (..))
+import Citadel.Domain.Scoring (Direction (..), Factor (..), Matching (..), SortBy (..))
 import Citadel.Domain.Sync (Change (..))
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.Venue (Tier (..))
@@ -133,6 +134,8 @@ data JsonRoutes mode = JsonRoutes
     syncChanges :: mode :- "sync" :> QueryParam' '[Required, Strict] "since" Int64 :> Get '[JSON] SyncChanges,
     pushChanges :: mode :- "sync" :> ReqBody '[JSON] SyncRequest :> Post '[JSON] SyncAnswer,
     tokens :: mode :- "tokens" :> Get '[JSON] [AppToken],
+    -- For clients that can't sign in through the browser, like assistants using the MCP.
+    createToken :: mode :- "tokens" :> ReqBody '[JSON] NewToken :> Post '[JSON] TokenOutcome,
     grantLogin :: mode :- "logins" :> ReqBody '[JSON] LoginRequest :> Post '[JSON] LoginOutcome,
     -- Needs no sign-in: the app has none yet, and proves itself with its secret.
     exchangeLogin :: mode :- "logins" :> "token" :> ReqBody '[JSON] LoginExchange :> Post '[JSON] TokenOutcome,
@@ -146,6 +149,7 @@ data JsonRoutes mode = JsonRoutes
 
 type PaperQuery api =
   QueryParam "q" Text
+    :> QueryParam "match" Matching
     :> QueryParam "days" Integer
     :> QueryParam "from" Day
     :> QueryParam "to" Day
@@ -303,7 +307,7 @@ data VenueAlias = VenueAlias
   deriving anyclass (ToSchema)
 
 data VenueSource = SemanticScholar | OpenAlex
-  deriving stock (Eq, Show, Generic)
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 -- No tier leaves the venue to its default.
 data TierChange = TierChange {venue :: Text, tier :: Maybe Tier}
@@ -418,6 +422,10 @@ data ClientError = ClientError {message :: Text, page :: Text, platform :: Text}
 data AppToken = AppToken {tokenId :: Int64, name :: Text, createdAt :: UTCTime, lastSeenAt :: Maybe UTCTime}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
+
+newtype NewToken = NewToken {name :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToSchema)
 
 -- `challenge` is the SHA-256, in hex, of a secret the app keeps; `returnTo` is where the app
 -- waits for the code.
@@ -578,6 +586,18 @@ instance ToSchema VenueSource where declareNamedSchema = genericDeclareNamedSche
 
 sortNames :: [(SortBy, Text)]
 sortNames = [(ByTotal, "total"), (ByTopic, "topic"), (ByText, "text"), (ByRecency, "recency"), (ByCitations, "citations"), (ByAuthors, "authors"), (ByVenue, "venue")]
+
+matchingNames :: [(Matching, Text)]
+matchingNames = [(MatchWords, "words"), (MatchMeaning, "meaning"), (MatchFullText, "fulltext")]
+
+instance FromHttpApiData Matching where
+  parseQueryParam t = maybe (Left ("unknown matching " <> t)) Right (lookup t [(n, m) | (m, n) <- matchingNames])
+
+instance ToHttpApiData Matching where
+  toQueryParam m = fromMaybe "words" (lookup m matchingNames)
+
+instance ToParamSchema Matching where
+  toParamSchema _ = enumSchema (map snd matchingNames)
 
 directionNames :: [(Direction, Text)]
 directionNames = [(Descending, "desc"), (Ascending, "asc")]
@@ -849,6 +869,10 @@ instance ToJSON Health where
   toEncoding = genericToEncoding recordOptions
 
 instance ToJSON AppToken where
+  toJSON = genericToJSON recordOptions
+  toEncoding = genericToEncoding recordOptions
+
+instance ToJSON NewToken where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 

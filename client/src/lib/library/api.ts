@@ -21,6 +21,7 @@ import type { Library } from './types.ts';
 
 export const api: Library = {
 	sorts: ['total', 'text', 'recency', 'citations', 'authors', 'venue'],
+	matchings: ['words', 'meaning', 'fulltext'],
 	async libraryPage(filters, page) {
 		const params = apiParams(filters, 'library');
 		return loaded(await getApiPapers(page ? { ...params, page } : params));

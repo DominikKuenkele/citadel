@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import type { VenueSuggestion } from '#lib/api/generated/model/index.ts';
 	import DateField from '#lib/components/DateField.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import type { Sort } from '#lib/library/types.ts';
+	import type { Matching, Sort } from '#lib/library/types.ts';
 	import type { Filters, View } from '#lib/papers.ts';
 
 	let {
@@ -12,6 +13,7 @@
 		withStatus = false,
 		defaultView = 'cards',
 		sortable,
+		matchings,
 		suggestVenues,
 		onchange
 	}: {
@@ -21,6 +23,7 @@
 		withStatus?: boolean;
 		defaultView?: View;
 		sortable: Sort[];
+		matchings: Matching[];
 		suggestVenues: (query: string) => Promise<VenueSuggestion[]>;
 		// Typing replaces the history entry, so going back skips half-typed searches.
 		onchange: (next: Filters, options?: { replace?: boolean }) => void;
@@ -44,6 +47,16 @@
 					(sort !== 'topic' || filters.topic !== undefined) &&
 					(sort !== 'text' || filters.q !== undefined))
 		)
+	);
+	const matchingLabels: [Matching, string, string][] = [
+		['words', 'Words', 'Search title, abstract, authors…'],
+		['meaning', 'Meaning', 'Describe an idea…'],
+		['fulltext', 'Full text', 'Words in your PDFs…']
+	];
+	const offered = $derived(matchingLabels.filter(([m]) => matchings.includes(m)));
+	// One a list doesn't offer, as from a link opened in an app, searches by words there.
+	const matching = $derived(
+		filters.match && matchings.includes(filters.match) ? filters.match : 'words'
 	);
 	const statuses: [NonNullable<Filters['shelf']>, string][] = [
 		['library', 'Any'],
@@ -85,7 +98,12 @@
 
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let venueTimer: ReturnType<typeof setTimeout> | undefined;
-	// Whatever was typed last in the page left behind stays there.
+	// Whatever was typed last in the page left behind stays there. Dropped as soon as leaving
+	// starts: the page stays until the next one has loaded, and a search applied meanwhile would
+	// take the user back.
+	beforeNavigate(({ from, to }) => {
+		if (to?.route.id !== from?.route.id) clearTimeout(searchTimer);
+	});
 	onDestroy(() => {
 		clearTimeout(searchTimer);
 		clearTimeout(venueTimer);
@@ -173,11 +191,22 @@
 				type="search"
 				bind:value={search}
 				oninput={typed}
-				placeholder="Search title, abstract, authors…"
+				placeholder={matchingLabels.find(([m]) => m === matching)?.[2]}
 				aria-label="Search"
 				class="w-full min-w-0 border-0 bg-transparent py-3 text-[15px] text-ink placeholder:text-slate-400 focus:outline-none dark:placeholder:text-slate-500"
 			/>
 		</label>
+		{#if offered.length > 1}
+			<div class={pill}>
+				<span class="text-muted">By</span>
+				<Select
+					value={matching}
+					options={offered.map(([m, label]) => [m, label] as [Matching, string])}
+					label="Match by"
+					onchange={(match) => set({ match: match === 'words' ? undefined : match })}
+				/>
+			</div>
+		{/if}
 	</div>
 	<div class="flex flex-wrap items-center gap-2 border-t border-hair px-2.5 py-2">
 		{#if withPeriod}
