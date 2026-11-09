@@ -40,7 +40,7 @@ listSeeds (UserId userId) = do
       [vectorStatement|
         select s.topic_id :: int8, p.id :: int8, p.arxiv_id :: text?, p.acl_id :: text?, p.s2_corpus_id :: int8?,
                p.title :: text, s.polarity :: text,
-               (p.embedding is not null) :: bool
+               exists (select from paper_embeddings e where e.paper_id = p.id) :: bool
         from topic_seeds s
         join topics t on t.id = s.topic_id
         join papers p on p.id = s.paper_id

@@ -12,6 +12,8 @@ module Citadel.Domain.Scoring
     pageSize,
     selectionFor,
     relevance,
+    Scale (..),
+    scaleOf,
     score,
     selects,
     sortScored,
@@ -144,22 +146,38 @@ data Selection = Selection
 relevance :: Similarity -> Double
 relevance s = s.positive - maybe 0 (\n -> max 0 (n - s.positive)) s.negative
 
--- Pass every paper, not just the ones that will be shown: topic fit, citations and
--- author reputation are scaled relative to the whole collection (raw cosine similarities
--- sit in a narrow band, counts have no upper bound), so filtering afterwards keeps each
--- paper's score and the order stable. Counts are log-scaled so a few outliers don't
--- push everyone else towards zero. Recency decays absolutely.
-score :: Day -> Weights -> Bool -> [Signals] -> [Scored]
-score today weights withTopic papers = map scoreOne papers
+-- Topic fit, citations and author reputation are scaled relative to the whole collection
+-- (raw cosine similarities sit in a narrow band, counts have no upper bound), so filtering
+-- afterwards keeps each paper's score and the order stable.
+data Scale = Scale
+  { lowestFit :: Double,
+    highestFit :: Double,
+    mostCited :: Double,
+    bestReputation :: Double,
+    bestRank :: Double
+  }
+  deriving stock (Eq, Show)
+
+scaleOf :: [Signals] -> Scale
+scaleOf papers =
+  Scale
+    { lowestFit = minimum (1 : fits),
+      highestFit = maximum (0 : fits),
+      mostCited = maximum (0 : map citationsOf papers),
+      bestReputation = maximum (0 : mapMaybe (.authorReputation) papers),
+      bestRank = maximum (0 : mapMaybe (.textRank) papers)
+    }
   where
     fits = mapMaybe (fmap relevance . (.similarity)) papers
-    lowestFit = minimum (1 : fits)
-    highestFit = maximum (0 : fits)
-    mostCited = maximum (0 : map citationsOf papers)
-    citationsOf p = fromIntegral (fromMaybe 0 p.citationCount) :: Double
-    bestRank = maximum (0 : mapMaybe (.textRank) papers)
-    bestReputation = maximum (0 : mapMaybe (.authorReputation) papers)
 
+citationsOf :: Signals -> Double
+citationsOf p = fromIntegral (fromMaybe 0 p.citationCount)
+
+-- Counts are log-scaled so a few outliers don't push everyone else towards zero. Recency
+-- decays absolutely.
+score :: Day -> Weights -> Bool -> Scale -> [Signals] -> [Scored]
+score today weights withTopic Scale {lowestFit, highestFit, mostCited, bestReputation, bestRank} = map scoreOne
+  where
     scoreOne p =
       let components = [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p, authorComponent p, venueComponent p]
        in Scored

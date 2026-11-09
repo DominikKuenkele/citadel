@@ -29,7 +29,7 @@ spec = around withCitadel $ describe "topics" $ do
     writeIORef c.upstream.s2Papers [Upstream.S2Paper {Upstream.corpusId = 7, Upstream.arxivId = Just "cmp-lg/9710001", Upstream.aclId = Nothing, Upstream.doi = Nothing, Upstream.citationCount = 1, Upstream.venue = "arXiv.org", Upstream.hIndexes = []}]
     topicId <- newTopic c alice "Topic"
     addSeed c alice topicId "cmp-lg/9710001" >>= (`shouldSatisfy` has "Use of Weighted Finite State Transducers")
-    eventually (("true" ==) <$> queryText c "select (embedding is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'")
+    eventually (("true" ==) <$> queryText c "select exists (select from paper_embeddings e join papers p on p.id = e.paper_id where p.arxiv_id = 'cmp-lg/9710001')::text")
     get c alice "/api/topics" >>= (`shouldSatisfy` has "\"hasEmbedding\":true")
 
   it "lets paper cards add, switch and clear seeds" $ \c -> do

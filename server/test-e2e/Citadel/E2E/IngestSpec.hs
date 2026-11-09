@@ -38,7 +38,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
       `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok file-cleanup=ok openalex=ok venue-aliases=ok venues=ok"
     -- Every paper gets our own vector, whether Semantic Scholar knows it or not.
-    queryText c "select count(*) || ' ' || string_agg(distinct embedding_model, ',') from papers where embedding is not null" `shouldReturn` "10 fake-embedder"
+    queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "10 fake-embedder"
 
   it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
     prepare c
@@ -77,9 +77,9 @@ spec = around withCitadel $ describe "the hourly run" $ do
   it "embeds papers again whose vector came from another model" $ \c -> do
     prepare c
     runApp' c runStepsOnce
-    exec c "update papers set embedding_model = 'old-model' where arxiv_id = '2601.08892'"
+    exec c "update paper_embeddings set model = 'old-model' where paper_id = (select id from papers where arxiv_id = '2601.08892')"
     runApp' c runStepsOnce
-    queryText c "select string_agg(distinct embedding_model, ',') from papers" `shouldReturn` "fake-embedder"
+    queryText c "select string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "fake-embedder"
 
   it "merges an Anthology paper into its arXiv version when only OpenAlex files them as one work" $ \c -> do
     preparedWithOpenAlex c

@@ -31,6 +31,8 @@ module Citadel.Db.Papers
     dueForRefresh,
     saveCitations,
     signals,
+    librarySignals,
+    collectionScale,
     papersByIds,
     citedPapers,
   )
@@ -41,8 +43,8 @@ import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
 import Citadel.Domain.BibTeX (CitedPaper (..))
 import Citadel.Domain.Library (Entry (..), parseStatus)
 import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive)
-import Citadel.Domain.Scoring (Signals (..), Similarity (..))
-import Citadel.Domain.Topic (parsePolarity)
+import Citadel.Domain.Scoring (Scale (..), Signals (..), Similarity (..))
+import Citadel.Domain.Topic (Polarity, parsePolarity)
 import Citadel.Domain.User (UserId (..))
 import Citadel.Domain.Venue (parseTier)
 import Data.Foldable (toList)
@@ -107,7 +109,7 @@ stats currentModel = do
                count(*) filter (where arxiv_id is null and acl_id is null) :: int8,
                max(published_on) filter (where arxiv_id is not null) :: date?,
                max(published_on) filter (where acl_id is not null) :: date?,
-               count(*) filter (where embedding is not null and ($1 :: text? is null or embedding_model = $1 :: text?)) :: int8,
+               count(*) filter (where current_embedding) :: int8,
                count(enriched_at) :: int8,
                count(*) filter (where enriched_at is null and looked_up_at > now() - interval '1 day') :: int8,
                count(oa_work_id) :: int8,
@@ -119,10 +121,10 @@ stats currentModel = do
                count(*) filter (where current_embedding and not known) :: int8,
                count(*) filter (where not current_embedding and known) :: int8
         from (
-          select *,
-                 (embedding is not null and ($1 :: text? is null or embedding_model = $1 :: text?)) as current_embedding,
+          select p.*,
+                 (e.paper_id is not null and ($1 :: text? is null or e.model = $1 :: text?)) as current_embedding,
                  (enriched_at is not null or oa_work_id is not null) as known
-          from papers
+          from papers p left join paper_embeddings e on e.paper_id = p.id
         ) as papers
       |]
   let progress done retryLater notApplicable = Progress {done, retryLater, notApplicable, due = papers - done - retryLater - notApplicable}
@@ -387,7 +389,10 @@ countUnembedded :: Text -> Session Int64
 countUnembedded model =
   Session.statement
     model
-    [singletonStatement| select count(*) :: int8 from papers where embedding is null or embedding_model is distinct from $1 :: text |]
+    [singletonStatement|
+      select count(*) :: int8 from papers p
+      where not exists (select from paper_embeddings e where e.paper_id = p.id and e.model = $1 :: text)
+    |]
 
 -- Newest first, so new papers rank by topic before the backlog of older ones is done.
 unembedded :: Text -> Int32 -> Session [(Int64, Text, Text)]
@@ -396,9 +401,9 @@ unembedded model limit =
     <$> Session.statement
       (model, limit)
       [vectorStatement|
-        select id :: int8, title :: text, abstract :: text from papers
-        where embedding is null or embedding_model is distinct from $1 :: text
-        order by published_on desc, id desc limit $2 :: int4
+        select p.id :: int8, p.title :: text, p.abstract :: text from papers p
+        where not exists (select from paper_embeddings e where e.paper_id = p.id and e.model = $1 :: text)
+        order by p.published_on desc, p.id desc limit $2 :: int4
       |]
 
 unembeddedPaper :: Text -> Int64 -> Session (Maybe (Int64, Text, Text))
@@ -406,8 +411,8 @@ unembeddedPaper model paperId =
   Session.statement
     (model, paperId)
     [maybeStatement|
-      select id :: int8, title :: text, abstract :: text from papers
-      where id = $2 :: int8 and (embedding is null or embedding_model is distinct from $1 :: text)
+      select p.id :: int8, p.title :: text, p.abstract :: text from papers p
+      where p.id = $2 :: int8 and not exists (select from paper_embeddings e where e.paper_id = p.id and e.model = $1 :: text)
     |]
 
 saveEmbeddings :: Text -> [(Int64, [Float])] -> Session ()
@@ -415,9 +420,11 @@ saveEmbeddings model batch =
   Session.statement
     (model, Vector.fromList (map fst batch), Vector.fromList (map (vectorLiteral . snd) batch))
     [resultlessStatement|
-      update papers set embedding = batch.embedding :: vector, embedding_model = $1 :: text
+      insert into paper_embeddings (paper_id, model, embedding)
+      select batch.id, $1 :: text, batch.embedding :: vector
       from unnest($2 :: int8[], $3 :: text[]) as batch (id, embedding)
-      where papers.id = batch.id
+      where exists (select from papers where papers.id = batch.id)
+      on conflict (paper_id) do update set model = excluded.model, embedding = excluded.embedding
     |]
 
 -- Papers not enriched yet that weren't asked about within the last day. Paging by id
@@ -663,72 +670,48 @@ saveCitations batch =
 -- Signals are loaded for every paper: scores are scaled against the whole collection,
 -- and filtering, sorting and paging happen in Haskell; details are fetched for the
 -- visible page only. They come as one row of arrays, since libpq is read through a
--- foreign call per cell, which for over a hundred thousand rows cost seconds. The
--- topic's seeds are materialized once and compared per paper, because joining them per
--- row looked each seed up again for every paper. A paper is never compared with itself,
--- so making it a seed doesn't inflate its own score, and only with seeds embedded by the
--- same model, since vectors of different models don't compare. Papers only someone's
--- import knows are shown to those who have them in their library.
+-- foreign call per cell, which for over a hundred thousand rows cost seconds. The search
+-- query is materialized once, because in a prepared statement it was otherwise parsed
+-- again for every paper, and its matches are found through the search index rather than
+-- by reading every paper's search vector. Topic fit comes from a query of its own, so
+-- lists without a topic never read the vectors. Papers only someone's import knows are
+-- shown to those who have them in their library.
 signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
 signals (UserId userId) topicId search = do
-  (ids, published, cited, reputations, positives, negatives, tiers, inAnthology, venueKeys, textRanks) <-
+  (ids, published, cited, reputations, tiers, inAnthology, venueKeys, textRanks) <-
     Session.statement
-      (userId, topicId, search)
+      (userId, search)
       [singletonStatement|
-        with seeds as materialized (
-          select seed.id, s.polarity, seed.embedding, seed.embedding_model
-          from topic_seeds s
-          join topics t on t.id = s.topic_id
-          join papers seed on seed.id = s.paper_id
-          where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8 and seed.embedding is not null
+        with terms as materialized (select paper_search_query($2 :: text?) as query),
+        matches as (
+          select p.id, ts_rank_cd(p.search, terms.query) as rank
+          from papers p, terms where p.search @@ terms.query
         ),
         listed as (
-          select p.id, p.published_on, p.citation_count, p.author_reputation, sims.positive, sims.negative,
+          select p.id, p.published_on, p.citation_count, p.author_reputation,
                  vt.tier, p.acl_id is not null as in_anthology, p.venue_key,
-                 case when p.search @@ paper_search_query($3 :: text?) then ts_rank_cd(p.search, paper_search_query($3 :: text?)) end as text_rank
+                 matches.rank as text_rank
           from papers p
+          left join matches on matches.id = p.id
           left join venue_tiers vt on vt.venue = p.venue_key
-          left join lateral (
-            select max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
-                   max(1 - (p.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
-            from seeds where seeds.id <> p.id and seeds.embedding_model is not distinct from p.embedding_model
-          ) sims on true
           where not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id)
         )
         select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
                coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
-               coalesce(array_agg(positive), '{}') :: float8?[], coalesce(array_agg(negative), '{}') :: float8?[],
                coalesce(array_agg(tier), '{}') :: text?[], coalesce(array_agg(in_anthology), '{}') :: bool[],
                coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(text_rank), '{}') :: float4?[]
         from listed
       |]
-  entries <-
-    Session.statement
-      userId
-      [vectorStatement|
-        select le.paper_id :: int8, le.status :: text?, le.starred :: bool,
-               coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = le.user_id and eg.paper_id = le.paper_id), '{}') :: int8[],
-               exists (select from paper_files pf where pf.user_id = le.user_id and pf.paper_id = le.paper_id and pf.kind = 'pdf' and not pf.deleted) :: bool
-        from library_entries le where le.user_id = $1 :: int8
-      |]
-  verdicts <-
-    Session.statement
-      (userId, topicId)
-      [vectorStatement|
-        select s.paper_id :: int8, s.polarity :: text
-        from topic_seeds s join topics t on t.id = s.topic_id
-        where s.topic_id = $2 :: int8? and t.user_id = $1 :: int8
-      |]
-  let entryOf = Map.fromList [(paperId, Entry {status = status >>= parseStatus, starred, groups = Set.fromList (Vector.toList groups), hasPdf}) | (paperId, status, starred, groups, hasPdf) <- toList entries]
-      verdictOf = Map.fromList [(paperId, polarity) | (paperId, raw) <- toList verdicts, Just polarity <- [parsePolarity raw]]
-      at = (Vector.!)
+  entryOf <- libraryEntries userId
+  (fitOf, verdictOf) <- maybe (pure (Map.empty, Map.empty)) (topicFits userId) topicId
+  let at = (Vector.!)
   pure
     [ Signals
         { paperId,
           publishedOn = published `at` i,
           citationCount = cited `at` i,
           authorReputation = reputations `at` i,
-          similarity = (\pos -> Similarity {positive = pos, negative = negatives `at` i}) <$> positives `at` i,
+          similarity = Map.lookup paperId fitOf,
           verdict = Map.lookup paperId verdictOf,
           entry = Map.lookup paperId entryOf,
           tier = tiers `at` i >>= parseTier,
@@ -738,6 +721,111 @@ signals (UserId userId) topicId search = do
         }
     | (i, paperId) <- zip [0 ..] (Vector.toList ids)
     ]
+
+-- How close each embedded paper comes to the topic's seeds, and the seeds' verdicts. The
+-- seeds are materialized once and compared in one pass over the vectors, which per paper
+-- and seed looked each vector up again. A paper is never compared with itself, so making
+-- it a seed doesn't inflate its own score, and only with seeds embedded by the same model,
+-- since vectors of different models don't compare.
+topicFits :: Int64 -> Int64 -> Session (Map.Map Int64 Similarity, Map.Map Int64 Polarity)
+topicFits userId topicId = do
+  (ids, positives, negatives) <-
+    Session.statement
+      (userId, topicId)
+      [singletonStatement|
+        with seeds as materialized (
+          select e.paper_id as id, s.polarity, e.embedding, e.model
+          from topic_seeds s
+          join topics t on t.id = s.topic_id
+          join paper_embeddings e on e.paper_id = s.paper_id
+          where s.topic_id = $2 :: int8 and t.user_id = $1 :: int8
+        ),
+        fits as (
+          select e.paper_id, sims.positive, sims.negative
+          from paper_embeddings e
+          cross join lateral (
+            select max(1 - (e.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'positive') as positive,
+                   max(1 - (e.embedding <=> seeds.embedding)) filter (where seeds.polarity = 'negative') as negative
+            from seeds where seeds.id <> e.paper_id and seeds.model = e.model
+          ) sims
+          where exists (select from seeds)
+        )
+        select coalesce(array_agg(paper_id), '{}') :: int8[], coalesce(array_agg(positive), '{}') :: float8?[],
+               coalesce(array_agg(negative), '{}') :: float8?[]
+        from fits
+      |]
+  verdicts <-
+    Session.statement
+      (userId, topicId)
+      [vectorStatement|
+        select s.paper_id :: int8, s.polarity :: text
+        from topic_seeds s join topics t on t.id = s.topic_id
+        where s.topic_id = $2 :: int8 and t.user_id = $1 :: int8
+      |]
+  pure
+    ( Map.fromList [(paperId, Similarity {positive, negative}) | (paperId, Just positive, negative) <- Vector.toList (Vector.zip3 ids positives negatives)],
+      Map.fromList [(paperId, polarity) | (paperId, raw) <- toList verdicts, Just polarity <- [parsePolarity raw]]
+    )
+
+-- The papers of a library without the rest of the collection, so without a topic or a search.
+librarySignals :: UserId -> Session [Signals]
+librarySignals (UserId userId) = do
+  entryOf <- libraryEntries userId
+  rows <-
+    Session.statement
+      userId
+      [vectorStatement|
+        select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
+               vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?
+        from library_entries le
+        join papers p on p.id = le.paper_id
+        left join venue_tiers vt on vt.venue = p.venue_key
+        where le.user_id = $1 :: int8
+      |]
+  pure
+    [ Signals
+        { paperId,
+          publishedOn,
+          citationCount,
+          authorReputation,
+          similarity = Nothing,
+          verdict = Nothing,
+          entry = Map.lookup paperId entryOf,
+          tier = tier >>= parseTier,
+          inAnthology,
+          venueKey,
+          textRank = Nothing
+        }
+    | (paperId, publishedOn, citationCount, authorReputation, tier, inAnthology, venueKey) <- toList rows
+    ]
+
+-- The most citations and the best author reputation among the papers the user's lists show,
+-- which the scores of a library without a topic or a search are scaled by.
+collectionScale :: UserId -> Session Scale
+collectionScale (UserId userId) = do
+  (mostCited, bestReputation) <-
+    Session.statement
+      userId
+      [singletonStatement|
+        select greatest(0, (select max(citation_count) from papers where not imported),
+                        (select max(p.citation_count) from library_entries le join papers p on p.id = le.paper_id where le.user_id = $1 :: int8)) :: float8,
+               greatest(0, (select max(author_reputation) from papers where not imported),
+                        (select max(p.author_reputation) from library_entries le join papers p on p.id = le.paper_id where le.user_id = $1 :: int8)) :: float8
+      |]
+  pure Scale {lowestFit = 1, highestFit = 0, mostCited, bestReputation, bestRank = 0}
+
+libraryEntries :: Int64 -> Session (Map.Map Int64 Entry)
+libraryEntries userId = do
+  rows <-
+    Session.statement
+      userId
+      [vectorStatement|
+        select le.paper_id :: int8, le.status :: text?, le.starred :: bool,
+               coalesce((select array_agg(eg.group_id) from entry_groups eg where eg.user_id = le.user_id and eg.paper_id = le.paper_id), '{}') :: int8[],
+               exists (select from paper_files pf where pf.user_id = le.user_id and pf.paper_id = le.paper_id and pf.kind = 'pdf' and not pf.deleted) :: bool
+        from library_entries le where le.user_id = $1 :: int8
+      |]
+  pure (Map.fromList [(paperId, Entry {status = status >>= parseStatus, starred, groups = Set.fromList (Vector.toList groups), hasPdf}) | (paperId, status, starred, groups, hasPdf) <- toList rows])
 
 papersByIds :: [Int64] -> Session [StoredPaper]
 papersByIds ids = do

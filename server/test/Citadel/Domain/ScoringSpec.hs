@@ -18,36 +18,36 @@ spec = do
 
   describe "score" $ do
     it "scales topic fit between the best and the worst paper" $
-      map (componentValue TopicFit) (score today weights True [paper 1 (Just 0.95), paper 2 (Just 0.90), paper 3 (Just 0.85)])
+      map (componentValue TopicFit) (scoreAll today weights True [paper 1 (Just 0.95), paper 2 (Just 0.90), paper 3 (Just 0.85)])
         `shouldSatisfy` and . zipWith near [1, 0.5, 0]
 
     it "leaves topic fit out when no topic is selected" $
-      map (.factor) (concatMap (.components) (score today weights False [paper 1 Nothing]))
+      map (.factor) (concatMap (.components) (scoreAll today weights False [paper 1 Nothing]))
         `shouldBe` [Recency, Citations, AuthorReputation, VenueTier]
 
     it "combines the components as their weighted mean" $
-      map (.total) (score today Weights {topic = 0, recency = 1, citations = 1, authors = 0, venue = 0} False [paper 1 Nothing])
+      map (.total) (scoreAll today Weights {topic = 0, recency = 1, citations = 1, authors = 0, venue = 0} False [paper 1 Nothing])
         `shouldSatisfy` all (near 0.5)
 
     it "keeps text match out of the total and scales it relative to the best hit" $ do
-      let scored = score today weights False [(paper 1 Nothing) {textRank = Just 0.4}, (paper 2 Nothing) {textRank = Just 0.1}, paper 3 Nothing]
+      let scored = scoreAll today weights False [(paper 1 Nothing) {textRank = Just 0.4}, (paper 2 Nothing) {textRank = Just 0.1}, paper 3 Nothing]
       map (.textMatch) scored `shouldBe` [Just 1, Just 0.25, Nothing]
       map (.total) scored `shouldSatisfy` \totals -> and (zipWith (==) totals (drop 1 totals))
 
     it "log-scales author reputation relative to the highest in the collection" $
-      map (componentValue AuthorReputation) (score today weights False [(paper 1 Nothing) {authorReputation = Just 99}, (paper 2 Nothing) {authorReputation = Just 9}, paper 3 Nothing])
+      map (componentValue AuthorReputation) (scoreAll today weights False [(paper 1 Nothing) {authorReputation = Just 99}, (paper 2 Nothing) {authorReputation = Just 9}, paper 3 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.5, 0]
 
     it "rates a venue by its tier, and unrated ones as workshops in the Anthology and as preprints elsewhere" $
       map
         (componentValue VenueTier)
-        (score today weights False [(paper 1 Nothing) {tier = Just Tier1}, (paper 2 Nothing) {tier = Just Preprint, inAnthology = True}, (paper 3 Nothing) {inAnthology = True}, paper 4 Nothing])
+        (scoreAll today weights False [(paper 1 Nothing) {tier = Just Tier1}, (paper 2 Nothing) {tier = Just Preprint, inAnthology = True}, (paper 3 Nothing) {inAnthology = True}, paper 4 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.1, 0.4, 0.1]
 
   describe "sortScored" $
     it "sorts recency by date in either direction, even where its score has decayed to the same value" $ do
       let old = [(paper 1 Nothing) {publishedOn = fromGregorian 1990 1 1}, (paper 2 Nothing) {publishedOn = fromGregorian 1991 1 1}]
-          order direction = map (.signals.paperId) (sortScored ByRecency direction (score today weights False old))
+          order direction = map (.signals.paperId) (sortScored ByRecency direction (scoreAll today weights False old))
       (order Descending, order Ascending) `shouldBe` ([2, 1], [1, 2])
 
   describe "selectionFor" $ do
@@ -65,7 +65,7 @@ spec = do
         `shouldBe` [Nothing, Just 0.5]
 
   describe "selects" $ do
-    let scored = score today weights True
+    let scored = scoreAll today weights True
         withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minFit = minimum', inVenue = Nothing, inGroups = Nothing}
         everything = withMinimum Nothing
 
@@ -109,5 +109,6 @@ spec = do
           venueKey = Nothing,
           textRank = Nothing
         }
+    scoreAll day w withTopic papers = score day w withTopic (scaleOf papers) papers
     componentValue factor scored = sum [c.value | c <- scored.components, c.factor == factor]
     near expected actual = abs (expected - actual) < 1e-9

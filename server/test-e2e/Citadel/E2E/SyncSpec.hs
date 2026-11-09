@@ -49,6 +49,22 @@ spec = around withCitadel $
       afterDelete <- pullSince c (revisionOf afterGroup)
       paperIds afterDelete `shouldBe` [kept]
 
+    it "scores the library as the paper list does, scaled by the whole collection" $ \c -> do
+      kept <- insertPaper c (fixture "Kept paper" day) {citations = 10}
+      _ <- insertPaper c (fixture "Most cited, not kept" day) {citations = 1000}
+      _ <- star c alice kept True
+      listed <- get c alice "/api/papers"
+      pulled <- pullSince c 0
+      let scoreIn items = [KeyMap.lookup "score" item | Object item <- items, KeyMap.lookup "paperId" item == Just (Number (fromIntegral kept))]
+          listScore = case field "papers" listed of
+            Just (Array papers) -> scoreIn (toList papers)
+            _ -> []
+          pullScore = case field "papers" pulled of
+            Just (Array papers) -> scoreIn [item | Object p <- toList papers, Just item <- [KeyMap.lookup "paper" p]]
+            _ -> []
+      pullScore `shouldBe` listScore
+      length listScore `shouldBe` 1
+
     it "names the content of a stored PDF, and notices when it goes" $ \c -> do
       paper <- insertPaper c (fixture "With a PDF" day)
       _ <- putBytes c alice (paperUrl paper "/pdf") "%PDF-1.7 mine"

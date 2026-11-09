@@ -43,7 +43,7 @@ import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Lazy qualified as LBS
 import Data.CaseInsensitive qualified as CI
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -229,7 +229,7 @@ insertPaper :: Citadel -> Fixture -> IO Int64
 insertPaper c f = do
   id' <-
     queryText c $
-      "insert into papers (arxiv_id, acl_id, s2_corpus_id, title, abstract, authors, published_on, embedding, embedding_model, s2_citation_count, citation_count, s2_venue, venue_key, venue, enriched_at) values ("
+      "insert into papers (arxiv_id, acl_id, s2_corpus_id, title, abstract, authors, published_on, s2_citation_count, citation_count, s2_venue, venue_key, venue, enriched_at) values ("
         <> Text.intercalate
           ", "
           [ maybe "null" lit f.arxivId,
@@ -239,8 +239,6 @@ insertPaper c f = do
             lit ("Abstract of " <> f.title),
             "array[" <> Text.intercalate ", " (map lit f.authors) <> "]::text[]",
             lit (Text.pack (iso8601Show f.publishedOn)) <> "::date",
-            maybe "null" (\e -> lit ("[" <> Text.intercalate "," (map (Text.pack . show) e) <> "]") <> "::vector") f.embedding,
-            maybe "null" lit f.embeddingModel,
             Text.pack (show f.citations),
             Text.pack (show f.citations),
             maybe "null" lit f.s2Venue,
@@ -249,6 +247,11 @@ insertPaper c f = do
             "now()"
           ]
         <> ") returning id::text"
+  for_ f.embedding $ \e ->
+    exec c $
+      "insert into paper_embeddings (paper_id, model, embedding) values ("
+        <> Text.intercalate ", " [id', lit (fromMaybe "fake-embedder" f.embeddingModel), lit ("[" <> Text.intercalate "," (map (Text.pack . show) e) <> "]") <> "::vector"]
+        <> ")"
   pure (read (Text.unpack id'))
 
 lit :: Text -> Text
