@@ -58,8 +58,10 @@ build_android_image:
 # old ones until it is merged.
 check:
   stage: check
+  # On every MR: without a job there is no pipeline, and the MR can't be merged.
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes: *code_paths
   image: $CHECK_IMAGE
   services:
@@ -80,6 +82,37 @@ check:
       paths: [.npm]
   script:
     - ci/check.sh
+
+# Renovate merges once the MR pipeline passes, so what main builds must build here first.
+.merge_request_build:
+  extends: .docker
+  stage: build
+  needs: []
+
+check_server_image:
+  extends: .merge_request_build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *server_paths
+  script:
+    - ci/build-image.sh . server ""
+
+check_embedder_image:
+  extends: .merge_request_build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *embedder_paths
+  script:
+    - ci/build-image.sh services/embedder services/embedder ""
+
+check_ci_images:
+  extends: .merge_request_build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [ci/check/**/*, ci/android/**/*]
+  script:
+    - ci/build-image.sh ci/check ci/check ""
+    - ci/build-image.sh ci/android ci/android ""
 
 build_server:
   extends: [.delivery, .docker]
