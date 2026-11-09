@@ -1,17 +1,18 @@
 module Citadel.Pipeline.Papers (listPapers, selectedPapers, libraryPapers, similarPapers, paperDetails) where
 
-import Citadel.App (App)
+import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.Library (Shelf (..))
 import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (ListQuery (..), Scored (..), Signals (..), pageSize, scaleOf, score, selectionFor, selects, sortScored)
+import Citadel.Domain.Scoring (ListQuery (..), Matching (..), Scored (..), Signals (..), closest, pageSize, scaleOf, score, selectionFor, selects, sortScored)
 import Citadel.Domain.User (UserId)
+import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (traced)
 import Control.Exception (evaluate)
-import Control.Monad.Reader (liftIO)
+import Control.Monad.Reader (asks, liftIO)
 import Data.Functor (($>), (<&>))
 import Data.Int (Int64)
 import Data.Map.Strict qualified as Map
@@ -70,9 +71,18 @@ selection :: UserId -> Maybe Shelf -> ListQuery -> App [Scored]
 selection user shelf q = do
   today <- utctDay <$> liftIO getCurrentTime
   weights <- runDb (Weights.loadWeights user)
-  everything <- traced "load_signals" (runDb (Papers.signals user q.topicId q.search))
+  search <- case q.search of
+    Nothing -> pure Papers.NoSearch
+    Just text -> case q.matching of
+      MatchWords -> pure (Papers.WordSearch text)
+      MatchFullText -> pure (Papers.FileSearch text)
+      MatchMeaning -> do
+        embedder <- asks envEmbedder
+        uncurry Papers.VectorSearch <$> liftIO (Embedder.embedQuery embedder text)
+  everything <- traced "load_signals" (runDb (Papers.signals user q.topicId search))
   groups <- maybe (pure []) (const (runDb (Library.listGroups user))) q.group
-  traced "score_papers" (forced (filter (selects (selectionFor today shelf groups q)) (score today weights (isJust q.topicId) (scaleOf everything) everything)))
+  let byMeaning = if isJust q.search && q.matching == MatchMeaning then closest else id
+  traced "score_papers" (forced (byMeaning (filter (selects (selectionFor today shelf groups q)) (score today weights (isJust q.topicId) (scaleOf everything) everything))))
 
 -- Evaluated within the span that names the work; lazily, it would run inside whatever
 -- needs the result first, like the encoding of the next query's parameters.

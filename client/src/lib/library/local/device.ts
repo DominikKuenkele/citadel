@@ -38,6 +38,8 @@ async function groupsChange(make: Parameters<typeof apply>[0]): Promise<GroupsOu
 export const device: Library = {
 	// Search here only finds, without ranking what it finds.
 	sorts: ['total', 'recency', 'citations', 'authors', 'venue'],
+	// Vectors and the PDFs' text stay on the server.
+	matchings: ['words'],
 	libraryPage: async (filters, page): Promise<PaperPage> =>
 		listPage(await currentOncePulled(), filters, page),
 	groups: async () => (await current()).groups,

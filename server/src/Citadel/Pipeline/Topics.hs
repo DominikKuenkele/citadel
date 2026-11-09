@@ -8,8 +8,7 @@ import Citadel.Db.Topics qualified as Topics
 import Citadel.Domain.Paper (PaperRef (..))
 import Citadel.Domain.Topic (Polarity (..), Topic (..))
 import Citadel.Domain.User (UserId)
-import Citadel.Pipeline.Ingest (embedBatch, enrichBatch)
-import Citadel.Sources.Arxiv qualified as Arxiv
+import Citadel.Pipeline.Ingest (embedBatch, enrichBatch, findOrImport)
 import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (logError, traced)
 import Control.Concurrent (forkIO)
@@ -17,25 +16,15 @@ import Control.Monad (void)
 import Control.Monad.Reader (ask, asks, liftIO)
 import Data.Foldable (find, for_, traverse_)
 import Data.Int (Int64)
-import Data.Maybe (isJust, maybeToList)
+import Data.Maybe (isJust)
 import Data.Text qualified as Text
 import UnliftIO.Exception (displayException, tryAny)
 
--- Unknown arXiv papers are imported; Anthology papers are all imported already.
 addSeed :: UserId -> Int64 -> PaperRef -> App Bool
 addSeed user topicId ref = traced "add_seed" $ do
-  existing <- runDb (Papers.findPaper ref)
-  paperId <- maybe (importPaper ref) (pure . Just) existing
+  paperId <- findOrImport ref
   for_ paperId $ \p -> seedPaper user topicId p Positive
   pure (isJust paperId)
-  where
-    importPaper = \case
-      ByAcl _ -> pure Nothing
-      ByArxiv arxivId -> do
-        arxiv <- asks envArxiv
-        paper <- liftIO (Arxiv.fetchPaper arxiv arxivId)
-        _ <- runDb (Papers.insertPapers (maybeToList paper))
-        runDb (Papers.findPaper ref)
 
 -- Nothing when the topic isn't the user's, since topic ids come from URLs. The topic's
 -- fits are redone with the change, so its list ranks by the new seed as soon as it's

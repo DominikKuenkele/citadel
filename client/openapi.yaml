@@ -1212,6 +1212,15 @@ paths:
         schema:
           type: string
       - in: query
+        name: match
+        required: false
+        schema:
+          enum:
+          - words
+          - meaning
+          - fulltext
+          type: string
+      - in: query
         name: days
         required: false
         schema:
@@ -1308,7 +1317,7 @@ paths:
         '400':
           description: Invalid `starred` or `shelf` or `page` or `dir` or `sort` or
             `group` or `venue` or `min` or `topic` or `to` or `from` or `days` or
-            `q`
+            `match` or `q`
   /api/client-errors:
     post:
       requestBody:
@@ -1496,6 +1505,15 @@ paths:
         schema:
           type: string
       - in: query
+        name: match
+        required: false
+        schema:
+          enum:
+          - words
+          - meaning
+          - fulltext
+          type: string
+      - in: query
         name: days
         required: false
         schema:
@@ -1592,7 +1610,7 @@ paths:
         '400':
           description: Invalid `starred` or `shelf` or `page` or `dir` or `sort` or
             `group` or `venue` or `min` or `topic` or `to` or `from` or `days` or
-            `q`
+            `match` or `q`
   /api/papers/{paperId}/bibtex:
     get:
       parameters:

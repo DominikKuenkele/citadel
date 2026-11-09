@@ -51,7 +51,7 @@ spec = do
       (order Descending, order Ascending) `shouldBe` ([2, 1], [1, 2])
 
   describe "selectionFor" $ do
-    let query = ListQuery {search = Nothing, days = Nothing, from = Nothing, to = Nothing, topicId = Nothing, minRelevance = Nothing, venue = Nothing, group = Nothing, sortBy = ByTotal, direction = Descending, page = 1}
+    let query = ListQuery {search = Nothing, matching = MatchWords, days = Nothing, from = Nothing, to = Nothing, topicId = Nothing, minRelevance = Nothing, venue = Nothing, group = Nothing, sortBy = ByTotal, direction = Descending, page = 1}
         since q = (selectionFor today Nothing [] q).publishedFrom
 
     it "counts a period back from today and lets the later start win against a start date" $

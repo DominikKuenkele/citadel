@@ -4,14 +4,16 @@
 module Citadel.Web.Mcp (answer) where
 
 import Citadel.App (App)
-import Citadel.Domain.Library (ReadStatus)
-import Citadel.Domain.Paper (StoredPaper (..))
-import Citadel.Domain.Scoring (Direction, SortBy)
+import Citadel.Domain.Library (Entry (..), ReadStatus (..))
+import Citadel.Domain.Paper (StoredPaper (..), parsePaperRef)
+import Citadel.Domain.Scoring (Direction, Matching, SortBy)
 import Citadel.Domain.Topic (Polarity)
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (Tier)
 import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
+import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers qualified as Pipeline
+import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
 import Citadel.Telemetry (logError, traced)
 import Citadel.Web.Json (JsonRoutes (..))
 import Citadel.Web.Json qualified as Json
@@ -23,8 +25,10 @@ import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types (Pair, Parser, parseEither)
 import Data.ByteString.Lazy qualified as LBS
-import Data.List (find)
+import Data.Functor ((<&>))
+import Data.List (dropWhileEnd, find)
 import Data.Maybe (fromMaybe)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8Lenient)
@@ -137,13 +141,14 @@ call tool arguments = case parseEither tool.run arguments of
     refusal e = Text.pack (show e.errHTTPCode) <> " " <> Text.pack e.errReasonPhrase <> if LBS.null e.errBody then "" else ": " <> decodeUtf8Lenient (LBS.toStrict e.errBody)
 
 tools :: UserId -> JsonRoutes (AsServerT App) -> [Tool]
-tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights, tiers, setTier, mergeVenue, unmergeVenue, harvestedVenues, addVenue, includeVenue, excludeVenue, status, setStatus, setStar, joinGroup, leaveGroup, createTopic, addSeed, setSeed, clearSeed} =
+tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights, tiers, setTier, mergeVenue, unmergeVenue, harvestedVenues, addVenue, includeVenue, excludeVenue, status, setStatus, setStar, joinGroup, leaveGroup, createTopic, addSeed, setSeed, clearSeed, importBibtex, createGroup, renameGroup, moveGroup, deleteGroup, importPdf} =
   [ Tool
       { name = "search_papers",
         description = "Ranks papers like Citadel's paper list, 20 a page, best first. Without a shelf it lists all stored papers. Each row has the total score and each factor's value; sorting by `text` orders search results by how well they match.",
         effect = Reads,
         params =
-          [ optional "query" "string" "Words that must all occur in the title or abstract, as word prefixes.",
+          [ optional "query" "string" "What to search for: by default words that must all occur in the title or abstract, as word prefixes.",
+            choice False "match" (httpNames [minBound .. maxBound :: Matching]) "How the query finds papers: words (the default); meaning, the 200 papers closest to it by SPECTER2 vectors among those the other filters let through, best for a described idea; or fulltext, words in the PDFs of the user's library.",
             optional "topicId" "integer" "Rank by fit to this topic (list_topics).",
             optional "minFit" "number" "With a topic: only papers that fit it at least this well (cosine similarity, about 0.8 to 0.95).",
             optional "days" "integer" "Only papers published in the last that many days.",
@@ -159,6 +164,7 @@ tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights,
           ],
         run = \o -> do
           query <- o .:? "query"
+          match <- traverse httpValue =<< o .:? "match"
           topic <- o .:? "topicId"
           minFit <- o .:? "minFit"
           days <- o .:? "days"
@@ -172,7 +178,7 @@ tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights,
           shelf <- traverse httpValue =<< o .:? "shelf"
           starred <- o .:? "starred" .!= False
           pure $ do
-            found <- listPapers query days from to topic minFit venue group sort direction page shelf starred
+            found <- listPapers query match days from to topic minFit venue group sort direction page shelf starred
             pure (fields ["total" .= found.total, "page" .= page, "papers" .= map paperRow found.papers])
       },
     Tool
@@ -195,6 +201,26 @@ tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights,
           pure $ do
             similar <- Pipeline.similarPapers user paper (max 1 (min 50 limit))
             pure (toJSON [fields ["id" .= p.paperId, "title" .= p.title, "published" .= p.publishedOn, "venue" .= p.venue, "similarity" .= rounded similarity] | (similarity, p) <- similar])
+      },
+    Tool
+      { name = "read_paper",
+        description = "The text of a paper's PDF in the user's library, by pages, as pdftotext takes it: tables and formulas come out rough. If the library has no PDF of it, fetch_pdf stores one from the Anthology or arXiv.",
+        effect = Reads,
+        params = [paperId, optional "fromPage" "integer" "1 by default.", optional "pages" "integer" "How many, 10 by default, at most 30."],
+        run = \o -> do
+          paper <- o .: "paperId"
+          from <- max 1 <$> o .:? "fromPage" .!= 1
+          count <- max 1 . min 30 <$> o .:? "pages" .!= 10
+          pure $
+            Pipeline.Pdfs.paperText user paper <&> \case
+              Left reason -> String reason
+              Right text ->
+                let pages = dropWhileEnd (Text.null . Text.strip) (Text.splitOn "\f" text)
+                    shown = take count (drop (from - 1) (zip [1 :: Int ..] pages))
+                    heading
+                      | null shown = "The paper has only " <> showText (length pages) <> " pages."
+                      | otherwise = "Pages " <> showText from <> " to " <> showText (from - 1 + length shown) <> " of " <> showText (length pages) <> "."
+                 in String (Text.intercalate "\n\n" (heading : ["[page " <> showText n <> "]\n" <> Text.strip page | (n, page) <- shown]))
       },
     Tool
       { name = "get_bibtex",
@@ -303,6 +329,80 @@ tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights,
           group <- o .: "groupId"
           member <- o .: "member"
           pure (toJSON <$> (if member then joinGroup else leaveGroup) paper group)
+      },
+    Tool
+      { name = "add_to_library",
+        description = "Puts a paper on the user's reading list or among the read ones, by its arXiv or ACL Anthology id or link, importing it from arXiv if Citadel doesn't have it yet. Answers its paperId.",
+        effect = Adds,
+        params =
+          [ needed "paper" "string" "E.g. 2401.01234, 2024.acl-long.1 or a link to either.",
+            choice False "status" (jsonNames [minBound .. maxBound :: ReadStatus]) "toRead by default.",
+            optional "groupId" "integer" "A group to put it in as well (list_groups)."
+          ],
+        run = \o -> do
+          ref <- maybe (fail "Not an arXiv or ACL Anthology id or link.") pure . parsePaperRef =<< o .: "paper"
+          wanted <- o .:? "status" .!= ToRead
+          group <- o .:? "groupId"
+          pure $
+            Pipeline.Library.addPaper user ref wanted group <&> \case
+              Left reason -> String reason
+              Right (paper, entry) -> fields ["paperId" .= paper, "status" .= entry.status, "starred" .= entry.starred, "groups" .= Set.toList entry.groups]
+      },
+    Tool
+      { name = "import_bibtex",
+        description = "Imports BibTeX entries into the user's library: entries with an arXiv id, ACL Anthology id or DOI are matched to Citadel's papers or fetched, the others kept as they are.",
+        effect = Adds,
+        params = [needed "bibtex" "string" "", optional "group" "integer" "The group to put the papers in."],
+        run = \o -> do
+          imported <- request o
+          pure (toJSON <$> importBibtex imported)
+      },
+    Tool
+      { name = "fetch_pdf",
+        description = "Stores a paper's PDF in the user's library, from the Anthology or arXiv, which also puts the paper in the library.",
+        effect = Adds,
+        params = [paperId],
+        run = \o -> do
+          paper <- o .: "paperId"
+          pure (toJSON <$> importPdf paper)
+      },
+    Tool
+      { name = "create_group",
+        description = "Creates a group in the user's library, at the top or under another group. Answers all groups.",
+        effect = Adds,
+        params = [needed "name" "string" "", optional "parent" "integer" "The groupId to create it under."],
+        run = \o -> do
+          new <- request o
+          pure (toJSON <$> createGroup new)
+      },
+    Tool
+      { name = "rename_group",
+        description = "Renames a group of the user's library.",
+        effect = Changes,
+        params = [needed "groupId" "integer" "", needed "name" "string" ""],
+        run = \o -> do
+          group <- o .: "groupId"
+          name <- request o
+          pure (toJSON <$> renameGroup group name)
+      },
+    Tool
+      { name = "move_group",
+        description = "Moves a group under another one, or to the top without a parent, at a position among its new siblings.",
+        effect = Changes,
+        params = [needed "groupId" "integer" "", optional "parent" "integer" "", needed "position" "integer" "From 0."],
+        run = \o -> do
+          group <- o .: "groupId"
+          place <- request o
+          pure (toJSON <$> moveGroup group place)
+      },
+    Tool
+      { name = "delete_group",
+        description = "Deletes a group and its subgroups. Their papers stay in the library if anything else keeps them there.",
+        effect = Changes,
+        params = [needed "groupId" "integer" ""],
+        run = \o -> do
+          group <- o .: "groupId"
+          pure (toJSON <$> deleteGroup group)
       },
     Tool
       { name = "create_topic",
@@ -430,6 +530,9 @@ jsonNames = map enumText
 
 httpNames :: (ToHttpApiData a) => [a] -> [Text]
 httpNames = map toQueryParam
+
+showText :: (Show a) => a -> Text
+showText = Text.pack . show
 
 enumText :: (ToJSON a) => a -> Text
 enumText a = case toJSON a of

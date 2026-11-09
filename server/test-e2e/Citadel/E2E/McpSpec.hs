@@ -57,6 +57,11 @@ spec = around withCitadel $ describe "MCP" $ do
 
     sendJson c alice "POST" "/api/tokens" (fields [("name", "Claude Code")]) >>= (`shouldSatisfy` has "choose another name")
 
+    pdf <- LBS.readFile "test/fixtures/text.pdf"
+    _ <- putBytes c alice ("/api/papers/" <> showText seed <> "/pdf") pdf
+    tool "read_paper" (object ["paperId" .= seed, "fromPage" .= (2 :: Int)]) >>= (`shouldSatisfy` Text.isInfixOf "[page 2]\nResults on the wombat benchmark")
+    tool "add_to_library" (object ["paper" .= ("https://arxiv.org/abs/cmp-lg/9710001" :: Text)]) >>= (`shouldSatisfy` Text.isInfixOf "\"status\":\"toRead\"")
+
 -- The text a tool answered with.
 textOf :: Response -> Text
 textOf = textAt ["result", "content", "0", "text"]

@@ -76,6 +76,24 @@ test('sorts through the themed menu', async ({ page }) => {
 	expect(api.calls.some((call) => call.query.get('sort') === 'recency')).toBe(true);
 });
 
+test('searches by meaning when asked to', async ({ page }) => {
+	const api = await fakeApi(page);
+	await page.goto('/');
+
+	await page.getByRole('combobox', { name: 'Match by' }).click();
+	await page.getByRole('option', { name: 'Meaning' }).getByRole('button').click();
+	await expect(page.getByPlaceholder('Describe an idea…')).toBeVisible();
+	await page.getByPlaceholder('Describe an idea…').fill('parsing sentences');
+	await expect
+		.poll(() =>
+			api.calls.some(
+				(call) =>
+					call.query.get('match') === 'meaning' && call.query.get('q') === 'parsing sentences'
+			)
+		)
+		.toBe(true);
+});
+
 test('makes a paper a seed of a topic through the themed menu', async ({ page }) => {
 	const api = await fakeApi(page);
 	await page.goto('/');

@@ -70,7 +70,7 @@ where
 
 import Citadel.Domain.Library (ReadStatus (..))
 import Citadel.Domain.Paper (DatePrecision (..))
-import Citadel.Domain.Scoring (Direction (..), Factor (..), SortBy (..))
+import Citadel.Domain.Scoring (Direction (..), Factor (..), Matching (..), SortBy (..))
 import Citadel.Domain.Sync (Change (..))
 import Citadel.Domain.Topic (Polarity (..))
 import Citadel.Domain.Venue (Tier (..))
@@ -149,6 +149,7 @@ data JsonRoutes mode = JsonRoutes
 
 type PaperQuery api =
   QueryParam "q" Text
+    :> QueryParam "match" Matching
     :> QueryParam "days" Integer
     :> QueryParam "from" Day
     :> QueryParam "to" Day
@@ -585,6 +586,18 @@ instance ToSchema VenueSource where declareNamedSchema = genericDeclareNamedSche
 
 sortNames :: [(SortBy, Text)]
 sortNames = [(ByTotal, "total"), (ByTopic, "topic"), (ByText, "text"), (ByRecency, "recency"), (ByCitations, "citations"), (ByAuthors, "authors"), (ByVenue, "venue")]
+
+matchingNames :: [(Matching, Text)]
+matchingNames = [(MatchWords, "words"), (MatchMeaning, "meaning"), (MatchFullText, "fulltext")]
+
+instance FromHttpApiData Matching where
+  parseQueryParam t = maybe (Left ("unknown matching " <> t)) Right (lookup t [(n, m) | (m, n) <- matchingNames])
+
+instance ToHttpApiData Matching where
+  toQueryParam m = fromMaybe "words" (lookup m matchingNames)
+
+instance ToParamSchema Matching where
+  toParamSchema _ = enumSchema (map snd matchingNames)
 
 directionNames :: [(Direction, Text)]
 directionNames = [(Descending, "desc"), (Ascending, "asc")]

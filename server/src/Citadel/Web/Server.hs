@@ -18,7 +18,7 @@ import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupCounts, groupPath, groupTree, holdsAnything, withStar, withStatus)
 import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
-import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
+import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Matching (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (ratedTier, tierValue)
@@ -90,15 +90,15 @@ server webDir subject username authorization =
             setHttpRoute "/api/me"
             User _ viewer <- signedIn
             pure Me {name = viewer},
-          papers = \search days from to topic minFit venue group sort direction page shelf starred -> do
+          papers = \search match days from to topic minFit venue group sort direction page shelf starred -> do
             setHttpRoute "/api/papers"
             User user _ <- signedIn
-            (total, rows) <- listPapers user (libraryShelf shelf starred) (listQuery search days from to topic minFit venue group sort direction page)
+            (total, rows) <- listPapers user (libraryShelf shelf starred) (listQuery search match days from to topic minFit venue group sort direction page)
             pure Json.PaperPage {total, pageSize, papers = map (uncurry paperItem) rows},
-          listBibtex = \search days from to topic minFit venue group sort direction page shelf starred -> do
+          listBibtex = \search match days from to topic minFit venue group sort direction page shelf starred -> do
             setHttpRoute "/api/bibtex"
             User user _ <- signedIn
-            entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (libraryShelf shelf starred) (listQuery search days from to topic minFit venue group sort direction page)
+            entries <- Pipeline.BibTeX.bibtexFor user =<< selectedPapers user (libraryShelf shelf starred) (listQuery search match days from to topic minFit venue group sort direction page)
             pure (Text.intercalate "\n\n" entries <> "\n"),
           importBibtex = \request -> do
             setHttpRoute "/api/import"
@@ -470,10 +470,11 @@ libraryEntry e = Json.LibraryEntry {status = e.status, starred = e.starred, grou
 lastMaybe :: [a] -> Maybe a
 lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing
 
-listQuery :: Maybe Text -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
-listQuery search days from to topic minFit venue group sort direction page =
+listQuery :: Maybe Text -> Maybe Matching -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
+listQuery search match days from to topic minFit venue group sort direction page =
   ListQuery
     { search = mfilter (not . Text.null) (Text.strip <$> search),
+      matching = fromMaybe MatchWords match,
       days,
       from,
       to,

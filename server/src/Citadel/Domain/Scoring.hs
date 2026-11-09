@@ -7,6 +7,7 @@ module Citadel.Domain.Scoring
     Factor (..),
     Scored (..),
     SortBy (..),
+    Matching (..),
     Selection (..),
     ListQuery (..),
     pageSize,
@@ -16,6 +17,7 @@ module Citadel.Domain.Scoring
     scaleOf,
     score,
     selects,
+    closest,
     sortScored,
     Direction (..),
   )
@@ -97,9 +99,15 @@ data Scored = Scored
 data SortBy = ByTotal | ByTopic | ByText | ByRecency | ByCitations | ByAuthors | ByVenue
   deriving stock (Eq, Show, Enum, Bounded, Generic)
 
+-- How a search finds papers: by the words of their titles and abstracts, by meaning (the
+-- papers closest to the query's vector), or by the words of the user's stored PDFs.
+data Matching = MatchWords | MatchMeaning | MatchFullText
+  deriving stock (Eq, Show, Enum, Bounded)
+
 -- What a paper list asks for, as read from its URL.
 data ListQuery = ListQuery
   { search :: Maybe Text,
+    matching :: Matching,
     days :: Maybe Integer,
     from :: Maybe Day,
     to :: Maybe Day,
@@ -222,6 +230,11 @@ weightedMean components
     totalWeight = sum (map (.weight) components)
 
 -- A positive seed always reaches its topic, whatever its similarity to the other seeds.
+-- A search by meaning finds the papers closest to the query among those the list's other
+-- filters let through, so a narrow list, like a library, still finds its own.
+closest :: [Scored] -> [Scored]
+closest = take 200 . sortOn (Down . (.signals.textRank))
+
 selects :: Selection -> Scored -> Bool
 selects selection scored =
   maybe True (s.publishedOn >=) selection.publishedFrom

@@ -30,6 +30,7 @@ module Citadel.Db.Papers
     countDueForRefresh,
     dueForRefresh,
     saveCitations,
+    Search (..),
     signals,
     librarySignals,
     collectionScale,
@@ -670,6 +671,11 @@ saveCitations batch =
       where papers.id = batch.id
     |]
 
+-- What a list searches for: papers whose title and abstract have the words, papers by how
+-- close their vectors of a model are to a query's, or papers whose PDF in the user's library
+-- has the words.
+data Search = NoSearch | WordSearch Text | VectorSearch Text [Float] | FileSearch Text
+
 -- Signals are loaded for every paper: scores are scaled against the whole collection,
 -- and filtering, sorting and paging happen in Haskell; details are fetched for the
 -- visible page only. They come as one row of arrays, since libpq is read through a
@@ -679,16 +685,26 @@ saveCitations batch =
 -- by reading every paper's search vector. Topic fits are read from topic_fits, and only
 -- with a topic, since decoding a hundred thousand empty ones took a while too. Papers only someone's import knows are
 -- shown to those who have them in their library.
-signals :: UserId -> Maybe Int64 -> Maybe Text -> Session [Signals]
+signals :: UserId -> Maybe Int64 -> Search -> Session [Signals]
 signals (UserId userId) topicId search = do
   (ids, published, cited, reputations, positives, negatives, tiers, inAnthology, venueKeys, textRanks) <-
     Session.statement
-      (userId, search, topicId)
+      (userId, titleWords, topicId, Vector.fromList <$> vector, model, fileWords)
       [singletonStatement|
         with terms as materialized (select paper_search_query($2 :: text?) as query),
+        file_terms as materialized (select paper_search_query($6 :: text?) as query),
         matches as (
           select p.id, ts_rank_cd(p.search, terms.query) as rank
           from papers p, terms where p.search @@ terms.query
+          union all
+          select e.paper_id, (1 - (e.embedding <=> cast($4 :: float4[]? as vector))) :: float4
+          from paper_embeddings e
+          where $4 :: float4[]? is not null and e.model = $5 :: text?
+          union all
+          select f.paper_id, max(ts_rank_cd(t.search, file_terms.query))
+          from paper_files f join file_texts t on t.sha256 = f.sha256, file_terms
+          where f.user_id = $1 :: int8 and not f.deleted and t.search @@ file_terms.query
+          group by f.paper_id
         ),
         listed as (
           select p.id, p.published_on, p.citation_count, p.author_reputation, f.positive, f.negative,
@@ -728,6 +744,12 @@ signals (UserId userId) topicId search = do
         }
     | (i, paperId) <- zip [0 ..] (Vector.toList ids)
     ]
+  where
+    (titleWords, vector, model, fileWords) = case search of
+      NoSearch -> (Nothing, Nothing, Nothing, Nothing)
+      WordSearch t -> (Just t, Nothing, Nothing, Nothing)
+      VectorSearch m v -> (Nothing, Just v, Just m, Nothing)
+      FileSearch t -> (Nothing, Nothing, Nothing, Just t)
 
 topicVerdicts :: Int64 -> Int64 -> Session (Map.Map Int64 Polarity)
 topicVerdicts userId topicId = do

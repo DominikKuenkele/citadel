@@ -32,6 +32,7 @@ library
     Citadel.Config
     Citadel.Db
     Citadel.Db.Files
+    Citadel.Db.FileTexts
     Citadel.Db.Imports
     Citadel.Db.AppTokens
     Citadel.Db.Library
@@ -76,6 +77,7 @@ library
     Citadel.Sources.Embedder
     Citadel.Sources.OpenAlex
     Citadel.Sources.Pdfs
+    Citadel.Sources.PdfText
     Citadel.Sources.Http
     Citadel.Sources.SemanticScholar
     Citadel.Telemetry
@@ -111,6 +113,7 @@ library
     , http-types
     , mtl
     , pqi-ffi                               ^>=1.0
+    , process
     , openapi3
     , servant
     , servant-openapi3
@@ -186,6 +189,7 @@ test-suite citadel-e2e
     Citadel.E2E.LibrarySpec
     Citadel.E2E.McpSpec
     Citadel.E2E.PapersSpec
+    Citadel.E2E.SearchSpec
     Citadel.E2E.SettingsSpec
     Citadel.E2E.StatusSpec
     Citadel.E2E.SyncSpec
