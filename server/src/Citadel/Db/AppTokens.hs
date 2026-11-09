@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.AppTokens (AppToken (..), Login (..), insert, list, remove, ownerOf, seen, lastSeen, saveLogin, takeLogin) where
+module Citadel.Db.AppTokens (AppToken (..), Login (..), insert, insertAssistant, list, remove, ownerOf, seen, lastSeen, saveLogin, takeLogin) where
 
 import Citadel.Domain.User (User (..), UserId (..))
 import Data.Foldable (toList)
@@ -30,9 +30,16 @@ insert (UserId userId) name hash =
   Session.statement
     (userId, name, hash)
     [resultlessStatement|
-      with replaced as (delete from app_tokens where user_id = $1 :: int8 and name = $2 :: text)
+      with replaced as (delete from app_tokens where user_id = $1 :: int8 and name = $2 :: text and kind = 'device')
       insert into app_tokens (user_id, name, hash) values ($1 :: int8, $2 :: text, $3 :: text)
     |]
+
+-- An assistant's, which no device signing in replaces.
+insertAssistant :: UserId -> Text -> Text -> Session ()
+insertAssistant (UserId userId) name hash =
+  Session.statement
+    (userId, name, hash)
+    [resultlessStatement| insert into app_tokens (user_id, name, hash, kind) values ($1 :: int8, $2 :: text, $3 :: text, 'assistant') |]
 
 list :: UserId -> Session [AppToken]
 list (UserId userId) =

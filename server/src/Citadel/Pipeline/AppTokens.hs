@@ -1,7 +1,8 @@
-module Citadel.Pipeline.AppTokens (grantLogin, exchangeLogin, userForHeader, hashed) where
+module Citadel.Pipeline.AppTokens (grantLogin, exchangeLogin, createToken, userForHeader, hashed) where
 
 import Citadel.App (App)
 import Citadel.Db (runDb)
+import Citadel.Db.AppTokens (AppToken (..))
 import Citadel.Db.AppTokens qualified as AppTokens
 import Citadel.Domain.AppLogin (loginRedirect)
 import Citadel.Domain.User (User, UserId)
@@ -38,6 +39,21 @@ exchangeLogin code verifier =
         token <- ("citadel_" <>) <$> randomText
         Right token <$ runDb (AppTokens.insert login.user login.device (hashed token))
       _ -> pure (Left "This sign-in has expired; start again.")
+
+-- An assistant's, shown once and kept only hashed, like a device's. Under a name of its own,
+-- so the list tells them apart.
+createToken :: UserId -> Text -> App (Either Text Text)
+createToken user typedName = traced "create_app_token" $ do
+  let name = Text.strip typedName
+  taken <- any (\t -> t.name == name) <$> runDb (AppTokens.list user)
+  if Text.null name
+    then pure (Left "Name the token.")
+    else
+      if taken
+        then pure (Left ("A device or token is signed in as " <> name <> " already; choose another name."))
+        else do
+          token <- ("citadel_" <>) <$> randomText
+          Right token <$ runDb (AppTokens.insertAssistant user name (hashed token))
 
 -- From an Authorization header; Nothing for anything but a valid token.
 userForHeader :: Text -> App (Maybe User)

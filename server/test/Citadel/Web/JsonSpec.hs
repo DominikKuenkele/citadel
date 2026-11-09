@@ -149,6 +149,8 @@ deriving via GenericArbitrary LoginOutcome instance Arbitrary LoginOutcome
 
 deriving via GenericArbitrary LoginExchange instance Arbitrary LoginExchange
 
+deriving via GenericArbitrary NewToken instance Arbitrary NewToken
+
 deriving via GenericArbitrary TokenOutcome instance Arbitrary TokenOutcome
 
 deriving via GenericArbitrary SyncChanges instance Arbitrary SyncChanges

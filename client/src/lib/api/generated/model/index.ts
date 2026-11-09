@@ -32,6 +32,7 @@ export * from './me.zod.ts';
 export * from './newGroup.zod.ts';
 export * from './newGroupId.zod.ts';
 export * from './newSeed.zod.ts';
+export * from './newToken.zod.ts';
 export * from './newTopic.zod.ts';
 export * from './paperItem.zod.ts';
 export * from './paperPage.zod.ts';

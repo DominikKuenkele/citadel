@@ -34,6 +34,8 @@ module Citadel.Db.Papers
     librarySignals,
     collectionScale,
     papersByIds,
+    nearestPapers,
+    visiblePapers,
     citedPapers,
   )
 where
@@ -812,6 +814,37 @@ papersByIds ids = do
         from papers p where p.id = any ($1 :: int8[])
       |]
   pure (map storedPaper (toList rows))
+
+-- By the cosine similarity of their vectors, among those of the paper's model and those the
+-- user may see, as in `visiblePapers`.
+nearestPapers :: UserId -> Int64 -> Int -> Session [(Int64, Double)]
+nearestPapers (UserId userId) paperId limit =
+  toList
+    <$> Session.statement
+      (userId, paperId, fromIntegral limit)
+      [vectorStatement|
+        select other.paper_id :: int8, (1 - (other.embedding <=> e.embedding)) :: float8
+        from paper_embeddings e
+        join paper_embeddings other on other.model = e.model and other.paper_id <> e.paper_id
+        join papers p on p.id = other.paper_id
+        where e.paper_id = $2 :: int8
+          and (not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id))
+        order by other.embedding <=> e.embedding
+        limit $3 :: int4
+      |]
+
+-- Those of the papers the user may see: a paper only imported from someone's BibTeX is
+-- theirs alone while it is in their library.
+visiblePapers :: UserId -> [Int64] -> Session [Int64]
+visiblePapers (UserId userId) ids =
+  toList
+    <$> Session.statement
+      (userId, Vector.fromList ids)
+      [vectorStatement|
+        select p.id :: int8 from papers p
+        where p.id = any ($2 :: int8[])
+          and (not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id))
+      |]
 
 storedPaper :: (Int64, Maybe Text, Maybe Text, Maybe Int64, Text, Text, Vector Text, Maybe Text, Maybe Text, Maybe Int32, Day, Text, Vector (Maybe Int32)) -> StoredPaper
 storedPaper (paperId, arxivId, aclId, corpusId, title, abstract, authors, comment, venue, citationCount, publishedOn, precision, hIndexes) =

@@ -237,7 +237,7 @@ selects selection scored =
     reachesTopic minimum' = s.verdict == Just Positive || maybe False ((>= minimum') . relevance) s.similarity
 
 data Direction = Descending | Ascending
-  deriving stock (Eq, Show, Generic)
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 -- Recency sorts by the date itself, since its decayed score can't tell old papers apart.
 sortScored :: SortBy -> Direction -> [Scored] -> [Scored]

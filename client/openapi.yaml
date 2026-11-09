@@ -514,6 +514,13 @@ components:
       required:
       - paper
       type: object
+    NewToken:
+      properties:
+        name:
+          type: string
+      required:
+      - name
+      type: object
     NewTopic:
       properties:
         name:
@@ -2027,6 +2034,21 @@ paths:
                   $ref: '#/components/schemas/AppToken'
                 type: array
           description: ''
+    post:
+      requestBody:
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: '#/components/schemas/NewToken'
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/TokenOutcome'
+          description: ''
+        '400':
+          description: Invalid `body`
   /api/tokens/{tokenId}:
     delete:
       parameters:

@@ -53,6 +53,11 @@ sign in as usual and confirm. The server then gives the device a token of its ow
 one-time code to the app, which trades it for the token with a secret only the app holds. Settings
 lists the signed-in devices under Apps, where you can revoke them.
 
+Assistants such as Claude Code can use Citadel through its MCP server at `/api/mcp`: search and
+rank papers, find similar ones, get BibTeX, and change the library, topics, weights, tiers and
+venues as the user (`Citadel.Web.Mcp`). Settings → Apps creates a token for it and shows the
+`claude mcp add` command. Tokens are only created in the browser, so a token can't make others.
+
 The JSON API is defined once, by its Servant types in `Citadel.Web.Json`; `citadel openapi`
 prints its OpenAPI description, from which Orval generates the client's typed calls and Zod
 schemas, so every response is checked against what the server declared. Generated files are

@@ -83,6 +83,7 @@ library
     Citadel.Web.Headers
     Citadel.Web.Json
     Citadel.Web.Links
+    Citadel.Web.Mcp
     Citadel.Web.Server
 
   build-depends:
@@ -183,6 +184,7 @@ test-suite citadel-e2e
     Citadel.E2E.ImportSpec
     Citadel.E2E.IngestSpec
     Citadel.E2E.LibrarySpec
+    Citadel.E2E.McpSpec
     Citadel.E2E.PapersSpec
     Citadel.E2E.SettingsSpec
     Citadel.E2E.StatusSpec

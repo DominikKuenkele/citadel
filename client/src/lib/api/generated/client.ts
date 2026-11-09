@@ -53,6 +53,7 @@ import type {
   MeOutput,
   NewGroup,
   NewSeed,
+  NewToken,
   NewTopic,
   PaperPageOutput,
   PostApiSettingsTiersMergeParams,
@@ -2088,6 +2089,68 @@ export const getApiTokens = async ( options?: RequestInit): Promise<getApiTokens
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? zod.array(AppToken).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiTokensResponse
+}
+
+
+
+export type postApiTokensResponse200 = {
+  data: TokenOutcomeOutput
+  status: 200
+}
+
+export type postApiTokensResponse400 = {
+  data: void
+  status: 400
+}
+
+export type postApiTokensResponseSuccess = (postApiTokensResponse200) & {
+  headers: Headers;
+};
+export type postApiTokensResponseError = (postApiTokensResponse400) & {
+  headers: Headers;
+};
+
+export type postApiTokensResponse = (postApiTokensResponseSuccess | postApiTokensResponseError)
+
+export const getPostApiTokensUrl = () => {
+
+
+
+
+  return `/api/tokens`
+}
+
+export const postApiTokens = async (newToken?: NewToken, options?: RequestInit): Promise<postApiTokensResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPostApiTokensUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    body: JSON.stringify(newToken)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TokenOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as postApiTokensResponse
 }
 
 

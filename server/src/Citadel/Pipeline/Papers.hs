@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Papers (listPapers, selectedPapers, libraryPapers) where
+module Citadel.Pipeline.Papers (listPapers, selectedPapers, libraryPapers, similarPapers, paperDetails) where
 
 import Citadel.App (App)
 import Citadel.Db (runDb)
@@ -49,6 +49,22 @@ libraryPapers user wanted = traced "library_papers" $ do
   details <- runDb (Papers.papersByIds (map (.signals.paperId) chosen))
   let byId = Map.fromList [(p.paperId, p) | p <- details]
   pure [(s, p) | s <- chosen, Just p <- [Map.lookup s.signals.paperId byId]]
+
+-- The papers closest to one by their vectors, closest first, with their cosine similarity.
+similarPapers :: UserId -> Int64 -> Int -> App [(Double, StoredPaper)]
+similarPapers user paperId limit = traced "similar_papers" $ do
+  seen <- runDb (Papers.visiblePapers user [paperId])
+  nearest <- if null seen then pure [] else runDb (Papers.nearestPapers user paperId limit)
+  details <- runDb (Papers.papersByIds (map fst nearest))
+  let byId = Map.fromList [(p.paperId, p) | p <- details]
+  pure [(similarity, p) | (i, similarity) <- nearest, Just p <- [Map.lookup i byId]]
+
+-- Those of the papers the user may see, in the given order.
+paperDetails :: UserId -> [Int64] -> App [StoredPaper]
+paperDetails user ids = traced "paper_details" $ do
+  details <- runDb (Papers.papersByIds =<< Papers.visiblePapers user ids)
+  let byId = Map.fromList [(p.paperId, p) | p <- details]
+  pure [p | i <- ids, Just p <- [Map.lookup i byId]]
 
 selection :: UserId -> Maybe Shelf -> ListQuery -> App [Scored]
 selection user shelf q = do
