@@ -62,7 +62,7 @@
 
 <Section
 	label="Venue tiers"
-	hint="Scores: {scores}. A venue without a tier counts as a workshop if it is in the ACL Anthology and as a preprint otherwise. Anthology venues go by their id, so ACL includes its short papers and demos. Other sources' names for a venue are learned from papers placed by more than one; where that doesn't work, mark a venue the same as another."
+	hint="Scores: {scores}. A venue without a tier counts as a workshop; only papers at no venue count as preprints. Anthology venues go by their id, with a conference's student research workshop, demos, tutorials and industry track apart (acl-srw, emnlp-demos). Other sources' names for a venue are learned from papers placed by more than one; where that doesn't work, mark a venue the same as another."
 >
 	<input
 		type="search"

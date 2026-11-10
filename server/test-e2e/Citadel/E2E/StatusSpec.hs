@@ -27,11 +27,11 @@ spec = around withCitadel $
       -- Semantic Scholar is down, OpenAlex knows none of the papers, and one Anthology paper
       -- has neither an arXiv id nor a DOI.
       report `shouldSatisfy` has "\"model\":\"fake-embedder\""
-      report `shouldSatisfy` has "\"readiness\":{\"ready\":0,\"embeddedOnly\":8,\"knownOnly\":0,\"neither\":0}"
-      report `shouldSatisfy` has "\"embedding\":{\"done\":8,\"retryLater\":0,\"due\":0,\"notApplicable\":0}"
-      report `shouldSatisfy` has "\"semanticScholar\":{\"done\":0,\"retryLater\":0,\"due\":8,\"notApplicable\":0}"
-      report `shouldSatisfy` has "\"openAlex\":{\"done\":0,\"retryLater\":7,\"due\":0,\"notApplicable\":1}"
-      report `shouldSatisfy` has "\"citations\":{\"done\":0,\"retryLater\":0,\"due\":0,\"notApplicable\":8}"
+      report `shouldSatisfy` has "\"readiness\":{\"ready\":0,\"embeddedOnly\":9,\"knownOnly\":0,\"neither\":0}"
+      report `shouldSatisfy` has "\"embedding\":{\"done\":9,\"retryLater\":0,\"due\":0,\"notApplicable\":0}"
+      report `shouldSatisfy` has "\"semanticScholar\":{\"done\":0,\"retryLater\":0,\"due\":9,\"notApplicable\":0}"
+      report `shouldSatisfy` has "\"openAlex\":{\"done\":0,\"retryLater\":8,\"due\":0,\"notApplicable\":1}"
+      report `shouldSatisfy` has "\"citations\":{\"done\":0,\"retryLater\":0,\"due\":0,\"notApplicable\":9}"
       report `shouldSatisfy` has "{\"name\":\"Interspeech\",\"papers\":0,\"mostlyViaAnthology\":false,\"included\":true}"
 
 -- The workers of a report, each with whether it failed.

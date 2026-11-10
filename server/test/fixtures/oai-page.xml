@@ -2,12 +2,12 @@
 <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
-    <responseDate>2026-11-01T16:35:29Z</responseDate>
-                <request verb="ListRecords" metadataPrefix="arXiv" set="cs:cs:CL" from="2008-02-03">http://oaipmh.arxiv.org/oai</request>
+    <responseDate>2026-11-10T19:26:26Z</responseDate>
+                <request verb="ListRecords" metadataPrefix="arXivRaw" set="cs:cs:CL" from="2008-02-03">http://oaipmh.arxiv.org/oai</request>
 
 
     <ListRecords>
-                    <record>
+<record>
                 <header>
         <identifier>oai:arXiv.org:cmp-lg/9710001</identifier>
         <datestamp>2005-09-17</datestamp>
@@ -15,25 +15,19 @@
     </header>
 
             <metadata>
-                        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
         <id>cmp-lg/9710001</id>
-        <created>1997-10-10</created>
-            <updated>2009-11-30</updated>
-        <authors>
-                <author>
-                    <keyname>Tzoukermann</keyname>
-                        <forenames>Evelyne</forenames>
-                </author>
-                <author>
-                    <keyname>Radev</keyname>
-                        <forenames>Dragomir R.</forenames>
-                </author>
-        </authors>
+        <submitter>Dragomir R. Radev</submitter>
+            <version version="v1">
+                <date>Fri, 10 Oct 1997 20:58:21 GMT</date>
+                <size>40kb</size>
+            </version>
         <title>Use of Weighted Finite State Transducers in Part of Speech Tagging</title>
-            <categories>cmp-lg cs.CL</categories>
+        <authors>Evelyne Tzoukermann (Bell Labs) and Dragomir R. Radev (Columbia University)</authors>
+        <categories>cmp-lg cs.CL</categories>
             <comments>uses psfig, ipamacs</comments>
             <abstract>  This paper addresses issues in part of speech disambiguation using finite-state transducers and presents two main contributions to the field. One of them is the use of finite-state machines for part of speech tagging. Linguistic and statistical information is represented in terms of weights on transitions in weighted finite-state transducers. Another contribution is the successful combination of techniques -- linguistic and statistical -- for word disambiguation, compounded with the notion of word classes.</abstract>
-    </arXiv>
+    </arXivRaw>
 
             </metadata>
         </record>
@@ -45,34 +39,20 @@
     </header>
 
             <metadata>
-                        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
         <id>2610.37068</id>
-        <created>2026-10-27</created>
-            <updated>2026-10-29</updated>
-        <authors>
-                <author>
-                    <keyname>Huang</keyname>
-                        <forenames>Rong</forenames>
-                </author>
-                <author>
-                    <keyname>Xiong</keyname>
-                        <forenames>Yi</forenames>
-                </author>
-                <author>
-                    <keyname>Cheng</keyname>
-                        <forenames>Yuan-Yuan</forenames>
-                </author>
-                <author>
-                    <keyname>Fu</keyname>
-                        <forenames>Xiao-Ming</forenames>
-                </author>
-        </authors>
+        <submitter>Xiao-Ming Fu</submitter>
+            <version version="v1">
+                <date>Tue, 27 Oct 2026 11:34:03 GMT</date>
+                <size>59kb</size>
+            </version>
         <title>Hierarchical Low-Rank Reparameterization for Parameter-Efficient Fine-Tuning</title>
-            <categories>cs.CL</categories>
+        <authors>Rong Huang, Yi Xiong, Yuan-Yuan Cheng, and Xiao-Ming Fu</authors>
+        <categories>cs.CL</categories>
             <comments>14 pages, 2 figures, 10 tables, including references and appendices</comments>
             <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
             <abstract>Parameter-efficient fine-tuning (PEFT) methods adapt large models by introducing a small number of trainable parameters. However, we find that these parameters still contain redundancy and can be further compressed while maintaining strong task performance. To this end, we propose a novel hierarchical low-rank reparameterization method. Its core idea is to reorganize the trainable parameters of PEFT methods into an approximately square matrix and then express it via a low-rank decomposition, which can be applied recursively. This forms a multi-level structure with factors compressed level by level, drastically reducing the number of trainable parameters. In our experiments, we combine this reparameterization with LoRA, DoRA, MoSA, and RaSA. We evaluate commonsense reasoning on LLaMA-3.1-8B and Qwen2.5-7B, with additional GSM8K math reasoning experiments on LLaMA-3.1-8B. Under comparable trainable-parameter budgets, our method combined with LoRA or DoRA achieves better performance. Furthermore,when the parameter count of the original methods is compressed by approximately an order of magnitude, our method can still maintain competitive task performance and even surpass the corresponding baselines in average accuracy across the eight commonsense reasoning benchmarks.</abstract>
-    </arXiv>
+    </arXivRaw>
 
             </metadata>
         </record>
@@ -85,34 +65,55 @@
     </header>
 
             <metadata>
-                        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
         <id>2601.08892</id>
-        <created>2026-01-13</created>
-            <updated>2026-10-30</updated>
-        <authors>
-                <author>
-                    <keyname>Rudolph</keyname>
-                        <forenames>Eric</forenames>
-                </author>
-                <author>
-                    <keyname>Engert</keyname>
-                        <forenames>Natalie</forenames>
-                </author>
-                <author>
-                    <keyname>Albrecht</keyname>
-                        <forenames>Jens</forenames>
-                </author>
-        </authors>
+        <submitter>Eric Rudolph</submitter>
+            <version version="v1">
+                <date>Tue, 13 Jan 2026 12:26:15 GMT</date>
+                <size>1103kb</size>
+            </version>
         <title>Evaluating Role-Consistency in LLMs for Counselor Training</title>
-            <categories>cs.CL cs.AI</categories>
+        <authors>Eric Rudolph, Natalie Engert, Jens Albrecht</authors>
+        <categories>cs.CL cs.AI</categories>
             <journal-ref>Communications in Computer and Information Science (Computer Supported Education), Springer Nature Switzerland, 2026, pp. 523-546</journal-ref>
             <doi>10.1007/978-3-032-21997-8_26</doi>
             <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
             <abstract>The rise of online counseling services has highlighted the need for effective training methods for future counselors. This paper extends research on VirCo, a Virtual Client for Online Counseling, designed to complement traditional role-playing methods in academic training by simulating realistic client interactions. Building on previous work, we introduce a new dataset incorporating adversarial attacks to test the ability of large language models (LLMs) to maintain their assigned roles (role-consistency). The study focuses on evaluating the role consistency and coherence of the Vicuna model&#39;s responses, comparing these findings with earlier research. Additionally, we assess and compare various open-source LLMs for their performance in sustaining role consistency during virtual client interactions. Our contributions include creating an adversarial dataset, evaluating conversation coherence and persona consistency, and providing a comparative analysis of different LLMs.</abstract>
-    </arXiv>
+    </arXivRaw>
 
             </metadata>
         </record>
-<resumptionToken expirationDate='2026-11-02T00:00:00Z'>verb%3DListRecords%26metadataPrefix%3DarXiv%26set%3Dcs%253Acs%253ACL%26from%3D2008-02-03%26skip%3D657</resumptionToken>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2109.04867</identifier>
+        <datestamp>2026-11-06</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>2109.04867</id>
+        <submitter>Esmeralda Whitammer</submitter>
+            <version version="v1">
+                <date>Fri, 10 Sep 2021 13:27:06 GMT</date>
+                <size>6466kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Thu, 05 Nov 2026 12:23:23 GMT</date>
+                <size>6462kb</size>
+            </version>
+        <title>Studying word order through iterative shuffling</title>
+        <authors>Esmeralda S. Whitammer, Sameera Lanka, Pranav Goel, Nebojsa Jojic</authors>
+        <categories>cs.CL</categories>
+            <comments>EMNLP 2021; code: https://github.com/whitammer/ibis</comments>
+            <doi>10.18653/v1/2021.emnlp-main.809</doi>
+            <license>http://creativecommons.org/licenses/by/4.0/</license>
+            <abstract>As neural language models approach human performance on NLP benchmark tasks, their advances are widely seen as evidence of an increasingly complex understanding of syntax. This view rests upon a hypothesis that has not yet been empirically tested: that word order encodes meaning essential to performing these tasks. We refute this hypothesis in many cases: in the GLUE suite and in various genres of English text, the words in a sentence or phrase can rarely be permuted to form a phrase carrying substantially different information. Our surprising result relies on inference by iterative shuffling (IBIS), a novel, efficient procedure that finds the ordering of a bag of words having the highest likelihood under a fixed language model. IBIS can use any black-box model without additional training and is superior to existing word ordering algorithms. Coalescing our findings, we discuss how shuffling inference procedures such as IBIS can benefit language modeling and constrained generation.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+<resumptionToken expirationDate='2026-11-11T00:00:00Z'>verb%3DListRecords%26metadataPrefix%3DarXivRaw%26set%3Dcs%253Acs%253ACL%26from%3D2008-02-03%26skip%3D657</resumptionToken>
 </ListRecords>
 </OAI-PMH>

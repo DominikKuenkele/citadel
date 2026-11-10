@@ -3,7 +3,7 @@ module Citadel (run) where
 import Citadel.App (Env (..), runApp)
 import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
-import Citadel.Pipeline.Ingest (backfill, runWorkers, watchWork)
+import Citadel.Pipeline.Ingest (backfill, rederive, runWorkers, watchWork)
 import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
@@ -36,11 +36,12 @@ run = do
     [] -> serve
     ["backfill"] -> withEnv $ \_ env -> runApp env (backfill Nothing)
     ["backfill", day] | Just since <- iso8601ParseM day -> withEnv $ \_ env -> runApp env (backfill (Just since))
+    ["rederive"] -> withEnv $ \_ env -> runApp env rederive
     -- The API's OpenAPI description, which the client's types are generated from.
     ["openapi"] -> BS.putStr (Yaml.encode openApi)
     -- For the container's health check, whose image has no HTTP client of its own.
     ["healthcheck"] -> healthcheck
-    _ -> die "usage: citadel [backfill [YYYY-MM-DD] | openapi | healthcheck]"
+    _ -> die "usage: citadel [backfill [YYYY-MM-DD] | rederive | openapi | healthcheck]"
 
 healthcheck :: IO ()
 healthcheck = do

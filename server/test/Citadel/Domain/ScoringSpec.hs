@@ -38,10 +38,10 @@ spec = do
       map (componentValue AuthorReputation) (scoreAll today weights False [(paper 1 Nothing) {authorReputation = Just 99}, (paper 2 Nothing) {authorReputation = Just 9}, paper 3 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.5, 0]
 
-    it "rates a venue by its tier, and unrated ones as workshops in the Anthology and as preprints elsewhere" $
+    it "rates a venue by its tier, an unrated one as a workshop, and a paper at no venue as a preprint" $
       map
         (componentValue VenueTier)
-        (scoreAll today weights False [(paper 1 Nothing) {tier = Just Tier1}, (paper 2 Nothing) {tier = Just Preprint, inAnthology = True}, (paper 3 Nothing) {inAnthology = True}, paper 4 Nothing])
+        (scoreAll today weights False [(paper 1 Nothing) {tier = Just Tier1, venueKey = Just "acl"}, (paper 2 Nothing) {tier = Just Preprint, venueKey = Just "Qeios"}, (paper 3 Nothing) {venueKey = Just "Interspeech"}, paper 4 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.1, 0.4, 0.1]
 
   describe "sortScored" $
@@ -105,7 +105,6 @@ spec = do
           verdict = Nothing,
           entry = Nothing,
           tier = Nothing,
-          inAnthology = False,
           venueKey = Nothing,
           textRank = Nothing
         }

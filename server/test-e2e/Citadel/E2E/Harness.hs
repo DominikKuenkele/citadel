@@ -247,7 +247,7 @@ insertPaper c f = do
             Text.pack (show f.citations),
             Text.pack (show f.citations),
             maybe "null" lit f.s2Venue,
-            maybe "null" lit (venueKey mempty (f.aclId >>= parseAclId) f.s2Venue Nothing Nothing),
+            maybe "null" lit (venueKey mempty (f.aclId >>= parseAclId) f.venue f.s2Venue Nothing Nothing),
             maybe "null" lit f.venue,
             "now()"
           ]

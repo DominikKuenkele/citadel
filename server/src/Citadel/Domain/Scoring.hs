@@ -54,7 +54,6 @@ data Signals = Signals
     verdict :: Maybe Polarity,
     entry :: Maybe Entry,
     tier :: Maybe Tier,
-    inAnthology :: Bool,
     venueKey :: Maybe Text,
     textRank :: Maybe Double
   }
@@ -216,7 +215,7 @@ score today weights withTopic Scale {lowestFit, highestFit, mostCited, bestReput
        in Component {factor = AuthorReputation, raw = reputation, value = logShare reputation bestReputation, weight = weights.authors}
 
     venueComponent p =
-      let tier = ratedTier p.tier p.inAnthology
+      let tier = ratedTier p.tier (isJust p.venueKey)
        in Component {factor = VenueTier, raw = fromIntegral (fromEnum tier), value = tierValue tier, weight = weights.venue}
 
 logShare :: Double -> Double -> Double
