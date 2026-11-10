@@ -59,8 +59,10 @@ venueKey aliases Nothing _ s2Venue oaSource oaVenue =
 
 anthologyVenue :: Text -> Maybe Text -> Text
 anthologyVenue aclId proceedings = case Text.splitOn "." aclId of
-  year : volume : _ | Text.length year == 4, Text.all isDigit year -> case Text.breakOn "-" volume of
-    (venue, rest) -> withTrack venue (volumeTrack (Text.drop 1 rest))
+  year : volume : _
+    | Text.length year == 4,
+      Text.all isDigit year -> case Text.breakOn "-" volume of
+        (venue, rest) -> withTrack venue (volumeTrack (Text.drop 1 rest))
   _ -> let venue = fromMaybe (Text.toLower (Text.take 1 aclId)) (lookup (Text.take 1 aclId) letters) in withTrack venue titleTrack
   where
     withTrack venue track
