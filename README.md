@@ -102,6 +102,8 @@ task backfill -- 2026-10-01   # locally: records changed since then, at most IMP
 ```
 
 Re-running it is safe and also closes gaps after downtime longer than three days.
+After a change to the rules deriving the ranking values (like how venues are named),
+`citadel rederive` applies them to every paper.
 
 Locally, `task up` and `task backfill` set `IMPORT_LIMIT=1000`: each source imports at most that
 many papers per run, the newest ones (the Anthology dump lists its newest volumes first, and venue

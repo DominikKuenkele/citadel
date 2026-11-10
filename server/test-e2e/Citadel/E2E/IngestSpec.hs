@@ -15,8 +15,8 @@ spec = around withCitadel $ describe "the hourly run" $ do
     runApp' c runStepsOnce
 
     let paper arxivId column = queryText c ("select " <> column <> "::text from papers where arxiv_id = " <> lit arxivId)
-    -- Imported: three arXiv records, the five Anthology papers (one merged away) and the venue's three papers.
-    queryText c "select count(*)::text from papers" `shouldReturn` "10"
+    -- Imported: four arXiv records, the five Anthology papers (one merged away) and the venue's three papers.
+    queryText c "select count(*)::text from papers" `shouldReturn` "11"
     queryText c "select count(*)::text from papers where s2_venue = 'Interspeech'" `shouldReturn` "3"
 
     -- cmp-lg/9710001 comes first in the batch and gets no answer; the papers after it
@@ -38,7 +38,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
       `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok file-cleanup=ok openalex=ok texts=ok venue-aliases=ok venues=ok"
     -- Every paper gets our own vector, whether Semantic Scholar knows it or not.
-    queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "10 fake-embedder"
+    queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "11 fake-embedder"
 
   it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
     prepare c
@@ -54,7 +54,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     runApp' c runStepsOnce
 
     readIORef c.upstream.anthologyDownloads `shouldReturn` 1
-    queryText c "select count(*)::text from papers" `shouldReturn` "10"
+    queryText c "select count(*)::text from papers" `shouldReturn` "11"
     queryText c "select (enriched_at is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "true"
     queryText c "select citation_count::text from papers where arxiv_id = '2610.37068'" `shouldReturn` "42"
 
@@ -65,14 +65,14 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations embeddings file-cleanup openalex texts venue-aliases"
     queryText c "select error from pipeline_runs where stage = 'venues'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select error from pipeline_runs where stage = 'enrichment'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
-    queryText c "select count(*)::text from papers" `shouldReturn` "8"
+    queryText c "select count(*)::text from papers" `shouldReturn` "9"
 
   it "keeps papers pending when S2 knows none of a batch, instead of failing the stage" $ \c -> do
     prepare c
     writeIORef c.upstream.s2Papers []
     runApp' c runStepsOnce
     queryText c "select coalesce(error, 'ok') from pipeline_runs where stage = 'enrichment'" `shouldReturn` "ok"
-    queryText c "select count(*)::text from papers where enriched_at is null and looked_up_at is not null" `shouldReturn` "11"
+    queryText c "select count(*)::text from papers where enriched_at is null and looked_up_at is not null" `shouldReturn` "12"
 
   it "embeds papers again whose vector came from another model" $ \c -> do
     prepare c
@@ -102,12 +102,14 @@ spec = around withCitadel $ describe "the hourly run" $ do
   it "updates stored papers from re-harvested records and a changed Anthology dump" $ \c -> do
     prepare c
     runApp' c runStepsOnce
-    exec c "update papers set title = 'Old title', comment = null where arxiv_id = 'cmp-lg/9710001'; update papers set title = 'Old title' where acl_id = '2024.stil-1.1'; update papers set venue = 'Old venue' where acl_id = '2026.trustnlp-main.4'; update source_states set etag = null, checked_at = now() - interval '2 days'"
+    -- Stored with a later version's date, as arXiv's other format reported it.
+    exec c "update papers set title = 'Old title', comment = null, published_on = '2009-11-30' where arxiv_id = 'cmp-lg/9710001'; update papers set title = 'Old title' where acl_id = '2024.stil-1.1'; update papers set venue = 'Old venue' where acl_id = '2026.trustnlp-main.4'; update source_states set etag = null, checked_at = now() - interval '2 days'"
     runApp' c runStepsOnce
     queryText c "select title || ' | ' || comment from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "Use of Weighted Finite State Transducers in Part of Speech Tagging | uses psfig, ipamacs"
+    queryText c "select published_on::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "1997-10-10"
     queryText c "select left(title, 18) from papers where acl_id = '2024.stil-1.1'" `shouldReturn` "A Linguagem em Foc"
     queryText c "select title || ' | ' || venue from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "Hierarchical Low-Rank Reparameterization for Parameter-Efficient Fine-Tuning | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026)"
-    queryText c "select count(*)::text from papers" `shouldReturn` "10"
+    queryText c "select count(*)::text from papers" `shouldReturn` "11"
 
   it "carries the seeds and library marks of a merged paper over to the paper it merges into" $ \c -> do
     prepare c

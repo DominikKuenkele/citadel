@@ -21,7 +21,7 @@ import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
 import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Matching (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
-import Citadel.Domain.Venue (ratedTier, tierValue)
+import Citadel.Domain.Venue (Tier (Workshop), ratedTier, tierValue)
 import Citadel.Pipeline.AppTokens qualified as Pipeline.AppTokens
 import Citadel.Pipeline.BibTeX qualified as Pipeline.BibTeX
 import Citadel.Pipeline.Import (ImportSummary (..))
@@ -48,7 +48,7 @@ import Data.Functor ((<&>))
 import Data.Int (Int64)
 import Data.List (find)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, isNothing, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -407,7 +407,7 @@ tierItem row =
       example = row.example,
       papers = row.papers,
       tier = row.tier,
-      defaultTier = ratedTier Nothing row.inAnthology,
+      defaultTier = Workshop,
       mergeable = not row.inAnthology,
       aliases = [Json.VenueAlias {source = if alias.source == "s2" then Json.SemanticScholar else Json.OpenAlex, sourceId = alias.sourceId, name = alias.name, manual = alias.manual} | alias <- row.aliases]
     }
@@ -449,7 +449,7 @@ paperItem scored paper =
       citationCount = paper.citationCount,
       link = paperUrl paper.ids,
       sourcePdf = pdfUrl paper.ids,
-      tier = ratedTier scored.signals.tier scored.signals.inAnthology,
+      tier = ratedTier scored.signals.tier (isJust scored.signals.venueKey),
       score =
         Json.Score
           { total = scored.total,

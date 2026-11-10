@@ -3,6 +3,7 @@ module Citadel.Sources.Arxiv
     harvest,
     fetchPaper,
     parsePage,
+    authorNames,
   )
 where
 
@@ -22,12 +23,12 @@ import Data.Maybe (catMaybes, isNothing, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
-import Data.Time (Day)
+import Data.Time (Day, defaultTimeLocale, parseTimeM, utctDay)
 import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
 import Network.HTTP.Client (parseRequest)
 import Network.HTTP.Types.URI (urlEncode)
 import Text.XML qualified as XML
-import Text.XML.Cursor (Cursor, attribute, content, element, fromDocument, ($/), ($//), (&/))
+import Text.XML.Cursor (Cursor, attribute, attributeIs, content, element, fromDocument, ($/), ($//), (&/), (>=>))
 import UnliftIO (MonadUnliftIO)
 
 -- `changedUpTo` is the latest change date on the page; records arrive ordered by it,
@@ -44,7 +45,7 @@ data Page = Page
 -- the whole cs.CL set is harvested, with it everything changed since that day.
 -- The handler returns whether to go on with the next page.
 harvest :: (MonadUnliftIO m) => Endpoint -> Maybe Day -> (Page -> m Bool) -> m ()
-harvest endpoint from handle = go ("verb=ListRecords&set=cs:cs:CL&metadataPrefix=arXiv" <> foldMap (("&from=" <>) . Text.pack . iso8601Show) from)
+harvest endpoint from handle = go ("verb=ListRecords&set=cs:cs:CL&metadataPrefix=arXivRaw" <> foldMap (("&from=" <>) . Text.pack . iso8601Show) from)
   where
     go query = do
       page <- liftIO (traced "arxiv.list_records" (request endpoint query))
@@ -56,7 +57,7 @@ harvest endpoint from handle = go ("verb=ListRecords&set=cs:cs:CL&metadataPrefix
 
 fetchPaper :: Endpoint -> ArxivId -> IO (Maybe ArxivPaper)
 fetchPaper endpoint arxivId = traced "arxiv.get_record" $ do
-  page <- request endpoint ("verb=GetRecord&metadataPrefix=arXiv&identifier=oai:arXiv.org:" <> arxivIdText arxivId)
+  page <- request endpoint ("verb=GetRecord&metadataPrefix=arXivRaw&identifier=oai:arXiv.org:" <> arxivIdText arxivId)
   pure (listToMaybe page.papers)
 
 request :: Endpoint -> Text -> IO Page
@@ -87,25 +88,55 @@ parsePage body = do
       t : _ | not (Text.null t) -> Just t
       _ -> Nothing
 
+-- arXivRaw rather than the arXiv format, whose `created` is the latest version's date for
+-- many revised papers; the first version's date is when a paper appeared.
 paper :: Cursor -> Maybe ArxivPaper
 paper record = do
-  metadata <- listToMaybe (record $// element (meta "arXiv"))
+  metadata <- listToMaybe (record $// element (meta "arXivRaw"))
   arxivId <- parseArxivId =<< text metadata "id"
   -- arXiv titles carry LaTeX math like FAC$^2$E; abstracts keep it, as it is mostly real math.
   title <- fromLatex <$> text metadata "title"
   abstract <- normalize <$> text metadata "abstract"
-  publishedOn <- iso8601ParseM . Text.unpack =<< text metadata "created"
+  firstVersion <- listToMaybe (metadata $/ element (meta "version") >=> attributeIs "version" "v1")
+  publishedOn <- utctDay <$> (parseTimeM True defaultTimeLocale "%a, %e %b %Y %H:%M:%S %Z" . Text.unpack =<< text firstVersion "date")
   pure
     ArxivPaper
       { arxivId,
         title,
         abstract,
-        authors = map authorName (metadata $/ element (meta "authors") &/ element (meta "author")),
+        authors = maybe [] authorNames (text metadata "authors"),
         comment = normalize <$> text metadata "comments",
         publishedOn
       }
+
+-- arXivRaw has the authors as submitted: "A, B (Affiliation) and C", in LaTeX. A suffix
+-- after a comma ("Smith, Jr.") belongs to the name before it.
+authorNames :: Text -> [Text]
+authorNames =
+  withSuffixes
+    . filter (\name -> not (Text.null name) && Text.toLower name `notElem` ["et al", "et al."])
+    . map fromLatex
+    . concatMap (Text.splitOn " and ")
+    . Text.splitOn ","
+    . Text.replace ";" ","
+    . Text.unwords
+    . Text.words
+    . withoutParentheses
+
+withSuffixes :: [Text] -> [Text]
+withSuffixes = \case
+  name : suffix : rest | suffix `elem` ["Jr.", "Jr", "Sr.", "Sr", "II", "III", "IV"] -> withSuffixes ((name <> " " <> suffix) : rest)
+  name : rest -> name : withSuffixes rest
+  [] -> []
+
+withoutParentheses :: Text -> Text
+withoutParentheses = Text.pack . go (0 :: Int) . Text.unpack
   where
-    authorName author = Text.unwords (mapMaybe (text author) ["forenames", "keyname", "suffix"])
+    go depth = \case
+      [] -> []
+      '(' : rest -> go (depth + 1) rest
+      ')' : rest -> go (max 0 (depth - 1)) rest
+      c : rest -> if depth > 0 then go depth rest else c : go depth rest
 
 text :: Cursor -> Text -> Maybe Text
 text cursor name = listToMaybe [Text.concat (c $/ content) | c <- cursor $/ element (meta name)]
@@ -117,4 +148,4 @@ oai :: Text -> XML.Name
 oai local = XML.Name local (Just "http://www.openarchives.org/OAI/2.0/") Nothing
 
 meta :: Text -> XML.Name
-meta local = XML.Name local (Just "http://arxiv.org/OAI/arXiv/") Nothing
+meta local = XML.Name local (Just "http://arxiv.org/OAI/arXivRaw/") Nothing

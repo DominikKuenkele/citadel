@@ -167,13 +167,13 @@ data Derived = Derived
 -- count, and per author position the higher h-index. Author lists of different lengths
 -- don't line up by position; then Semantic Scholar's is used, or OpenAlex's if it has none.
 -- An empty list counts as none.
-derive :: Venue.Aliases -> Maybe AclId -> Reported -> Reported -> Derived
-derive aliases aclId s2 oa =
+derive :: Venue.Aliases -> Maybe AclId -> Maybe Text -> Reported -> Reported -> Derived
+derive aliases aclId proceedings s2 oa =
   Derived
     { citationCount = higher s2.citations oa.citations,
       authorHIndexes = hIndexes,
       authorReputation = weightedHIndex <$> hIndexes,
-      venueKey = Venue.venueKey aliases aclId s2.venueName oa.venueId oa.venueName
+      venueKey = Venue.venueKey aliases aclId proceedings s2.venueName oa.venueId oa.venueName
     }
   where
     hIndexes = case (nonEmpty s2.hIndexes, nonEmpty oa.hIndexes) of

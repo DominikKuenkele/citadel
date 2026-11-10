@@ -19,6 +19,7 @@ module Citadel.Db.Papers
     dueForLookup,
     markLookedUp,
     refreshDerived,
+    paperIdsAfter,
     atSourceVenues,
     OpenAlexRow (..),
     countDueForOpenAlex,
@@ -150,7 +151,8 @@ stats currentModel = do
 -- One statement per batch keeps a full backfill at a few hundred round trips.
 -- Author lists travel as one string per paper because arrays of arrays can't be unnested.
 -- Re-harvested records update the stored paper, e.g. a new version's title or a comment
--- like "Accepted at ACL"; the count is of new papers only.
+-- like "Accepted at ACL"; the count is of new papers only. A date only ever moves earlier:
+-- the first version's date stays, and so does an earlier Anthology date.
 insertPapers :: [ArxivPaper] -> Session Int64
 insertPapers batch =
   Session.statement
@@ -168,9 +170,11 @@ insertPapers batch =
         from unnest($1 :: text[], $2 :: text[], $3 :: text[], $4 :: text[], $5 :: text?[], $6 :: date[])
           as batch (arxiv_id, title, abstract, authors, comment, published_on)
         on conflict (arxiv_id) do update
-          set title = excluded.title, abstract = excluded.abstract, authors = excluded.authors, comment = excluded.comment, imported = false
-          where (papers.title, papers.abstract, papers.authors, papers.comment, papers.imported)
-            is distinct from (excluded.title, excluded.abstract, excluded.authors, excluded.comment, false)
+          set title = excluded.title, abstract = excluded.abstract, authors = excluded.authors, comment = excluded.comment, imported = false,
+              published_on = least(papers.published_on, excluded.published_on),
+              date_precision = case when excluded.published_on < papers.published_on then 'day' else papers.date_precision end
+          where (papers.title, papers.abstract, papers.authors, papers.comment, papers.imported, least(papers.published_on, excluded.published_on))
+            is distinct from (excluded.title, excluded.abstract, excluded.authors, excluded.comment, false, papers.published_on)
         returning xmax = 0 as inserted
       )
       select count(*) filter (where inserted) :: int8 from upserted
@@ -180,7 +184,8 @@ authorSeparator :: Text
 authorSeparator = Text.singleton '\x1f'
 
 -- Corrections in the dump update the stored paper. One merged into its arXiv version
--- only takes the Anthology venue, keeping the preprint's title, abstract and date.
+-- only takes the Anthology venue, keeping the preprint's title and abstract, and its date
+-- unless the Anthology's lies wholly before it.
 -- The ids of new and changed papers, and whether each is new.
 insertAnthologyPapers :: [AnthologyPaper] -> Session [(Int64, Bool)]
 insertAnthologyPapers batch =
@@ -208,8 +213,8 @@ insertAnthologyPapers batch =
               title = case when papers.arxiv_id is null then excluded.title else papers.title end,
               abstract = case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
               authors = case when papers.arxiv_id is null then excluded.authors else papers.authors end,
-              published_on = case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
-              date_precision = case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end,
+              published_on = case when papers.arxiv_id is null or wholly_before(excluded.published_on, excluded.date_precision, papers.published_on) then excluded.published_on else papers.published_on end,
+              date_precision = case when papers.arxiv_id is null or wholly_before(excluded.published_on, excluded.date_precision, papers.published_on) then excluded.date_precision else papers.date_precision end,
               venue = excluded.venue
           where (papers.imported, papers.doi, papers.venue, papers.acl_bibtex, papers.title, papers.abstract, papers.authors, papers.published_on, papers.date_precision)
             is distinct from (
@@ -220,8 +225,8 @@ insertAnthologyPapers batch =
               case when papers.arxiv_id is null then excluded.title else papers.title end,
               case when papers.arxiv_id is null then excluded.abstract else papers.abstract end,
               case when papers.arxiv_id is null then excluded.authors else papers.authors end,
-              case when papers.arxiv_id is null then excluded.published_on else papers.published_on end,
-              case when papers.arxiv_id is null then excluded.date_precision else papers.date_precision end
+              case when papers.arxiv_id is null or wholly_before(excluded.published_on, excluded.date_precision, papers.published_on) then excluded.published_on else papers.published_on end,
+              case when papers.arxiv_id is null or wholly_before(excluded.published_on, excluded.date_precision, papers.published_on) then excluded.date_precision else papers.date_precision end
             )
         returning id :: int8, (xmax = 0) :: bool
     |]
@@ -293,7 +298,8 @@ mergeDuplicates =
         select dup_id, keep_id from merge_requests
       ),
       pairs as (
-        select distinct on (matches.dup_id) matches.dup_id, matches.keep_id, dup.acl_id, dup.doi, dup.venue, dup.acl_bibtex, dup.imported
+        select distinct on (matches.dup_id) matches.dup_id, matches.keep_id, dup.acl_id, dup.doi, dup.venue, dup.acl_bibtex, dup.imported,
+               dup.published_on, dup.date_precision
         from matches join papers dup on dup.id = matches.dup_id
         order by matches.dup_id, matches.keep_id
       ),
@@ -347,13 +353,15 @@ mergeDuplicates =
       ),
       removed as (
         delete from papers using pairs where papers.id = pairs.dup_id
-        returning pairs.keep_id, pairs.acl_id, pairs.doi, pairs.venue, pairs.acl_bibtex, pairs.imported
+        returning pairs.keep_id, pairs.acl_id, pairs.doi, pairs.venue, pairs.acl_bibtex, pairs.imported, pairs.published_on, pairs.date_precision
       )
       update papers
       set acl_id = coalesce(papers.acl_id, removed.acl_id),
           doi = coalesce(papers.doi, removed.doi),
           venue = coalesce(removed.venue, papers.venue),
           acl_bibtex = coalesce(removed.acl_bibtex, papers.acl_bibtex),
+          published_on = case when wholly_before(removed.published_on, removed.date_precision, papers.published_on) then removed.published_on else papers.published_on end,
+          date_precision = case when wholly_before(removed.published_on, removed.date_precision, papers.published_on) then removed.date_precision else papers.date_precision end,
           imported = papers.imported and not exists (select from removed r where r.keep_id = papers.id and not r.imported)
       from removed
       where papers.id = removed.keep_id
@@ -468,14 +476,14 @@ refreshDerived ids = Transaction.transaction Transaction.ReadCommitted Transacti
     Transaction.statement
       (Vector.fromList ids)
       [vectorStatement|
-        select id :: int8, acl_id :: text?,
+        select id :: int8, acl_id :: text?, venue :: text?,
                s2_citation_count :: int4?, s2_author_h_indexes :: int4?[]?, s2_venue :: text?,
                oa_citation_count :: int4?, oa_author_h_indexes :: int4?[]?, oa_venue :: text?, oa_source_id :: text?
         from papers where id = any ($1 :: int8[]) order by id for update
       |]
   let derived =
-        [ (paperId, derive aliases (aclId >>= parseAclId) (Reported s2Citations (hIndexList s2HIndexes) s2Venue Nothing) (Reported oaCitations (hIndexList oaHIndexes) oaVenue oaSource))
-        | (paperId, aclId, s2Citations, s2HIndexes, s2Venue, oaCitations, oaHIndexes, oaVenue, oaSource) <- toList rows
+        [ (paperId, derive aliases (aclId >>= parseAclId) proceedings (Reported s2Citations (hIndexList s2HIndexes) s2Venue Nothing) (Reported oaCitations (hIndexList oaHIndexes) oaVenue oaSource))
+        | (paperId, aclId, proceedings, s2Citations, s2HIndexes, s2Venue, oaCitations, oaHIndexes, oaVenue, oaSource) <- toList rows
         ]
   Transaction.statement
     ( Vector.fromList (map fst derived),
@@ -493,7 +501,16 @@ refreshDerived ids = Transaction.transaction Transaction.ReadCommitted Transacti
       from unnest($1 :: int8[], $2 :: int4?[], $3 :: text?[], $4 :: float8?[], $5 :: text?[])
         as d (id, citation_count, author_h_indexes, author_reputation, venue_key)
       where papers.id = d.id
+        and (papers.citation_count, papers.author_h_indexes, papers.author_reputation, papers.venue_key)
+          is distinct from (d.citation_count, d.author_h_indexes :: int4[], d.author_reputation, d.venue_key)
     |]
+
+paperIdsAfter :: Int64 -> Int32 -> Session [Int64]
+paperIdsAfter after limit =
+  toList
+    <$> Session.statement
+      (after, limit)
+      [vectorStatement| select id :: int8 from papers where id > $1 :: int8 order by id limit $2 :: int4 |]
 
 hIndexList :: Maybe (Vector (Maybe Int32)) -> Maybe [Maybe Int32]
 hIndexList = fmap toList
@@ -687,7 +704,7 @@ data Search = NoSearch | WordSearch Text | VectorSearch Text [Float] | FileSearc
 -- shown to those who have them in their library.
 signals :: UserId -> Maybe Int64 -> Search -> Session [Signals]
 signals (UserId userId) topicId search = do
-  (ids, published, cited, reputations, positives, negatives, tiers, inAnthology, venueKeys, textRanks) <-
+  (ids, published, cited, reputations, positives, negatives, tiers, venueKeys, textRanks) <-
     Session.statement
       (userId, titleWords, topicId, Vector.fromList <$> vector, model, fileWords)
       [singletonStatement|
@@ -708,7 +725,7 @@ signals (UserId userId) topicId search = do
         ),
         listed as (
           select p.id, p.published_on, p.citation_count, p.author_reputation, f.positive, f.negative,
-                 vt.tier, p.acl_id is not null as in_anthology, p.venue_key,
+                 vt.tier, p.venue_key,
                  matches.rank as text_rank
           from papers p
           left join matches on matches.id = p.id
@@ -721,7 +738,7 @@ signals (UserId userId) topicId search = do
                coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
                case when $3 :: int8? is null then '{}' else coalesce(array_agg(positive), '{}') end :: float8?[],
                case when $3 :: int8? is null then '{}' else coalesce(array_agg(negative), '{}') end :: float8?[],
-               coalesce(array_agg(tier), '{}') :: text?[], coalesce(array_agg(in_anthology), '{}') :: bool[],
+               coalesce(array_agg(tier), '{}') :: text?[],
                coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(text_rank), '{}') :: float4?[]
         from listed
       |]
@@ -738,7 +755,6 @@ signals (UserId userId) topicId search = do
           verdict = Map.lookup paperId verdictOf,
           entry = Map.lookup paperId entryOf,
           tier = tiers `at` i >>= parseTier,
-          inAnthology = inAnthology `at` i,
           venueKey = venueKeys `at` i,
           textRank = realToFrac <$> textRanks `at` i
         }
@@ -772,7 +788,7 @@ librarySignals (UserId userId) = do
       userId
       [vectorStatement|
         select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
-               vt.tier :: text?, (p.acl_id is not null) :: bool, p.venue_key :: text?
+               vt.tier :: text?, p.venue_key :: text?
         from library_entries le
         join papers p on p.id = le.paper_id
         left join venue_tiers vt on vt.venue = p.venue_key
@@ -788,11 +804,10 @@ librarySignals (UserId userId) = do
           verdict = Nothing,
           entry = Map.lookup paperId entryOf,
           tier = tier >>= parseTier,
-          inAnthology,
           venueKey,
           textRank = Nothing
         }
-    | (paperId, publishedOn, citationCount, authorReputation, tier, inAnthology, venueKey) <- toList rows
+    | (paperId, publishedOn, citationCount, authorReputation, tier, venueKey) <- toList rows
     ]
 
 -- The most citations and the best author reputation among the papers the user's lists show,

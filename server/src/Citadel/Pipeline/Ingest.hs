@@ -1,4 +1,4 @@
-module Citadel.Pipeline.Ingest (Step (..), steps, watchWork, runWorkers, runStepsOnce, backfill, embedBatch, enrichBatch, mergeDuplicates, findOrImport) where
+module Citadel.Pipeline.Ingest (Step (..), steps, watchWork, runWorkers, runStepsOnce, backfill, rederive, embedBatch, enrichBatch, mergeDuplicates, findOrImport) where
 
 import Citadel.App (App, Env (..), runApp)
 import Citadel.Db (inTransaction, runDb)
@@ -124,6 +124,19 @@ backfill :: Maybe Day -> App ()
 backfill modifiedSince = traced "backfill" $ do
   harvest modifiedSince
   logInfo "Backfill done; the server's workers embed and enrich the new papers."
+
+-- Derives the values ranking uses again for every paper, after the rules deriving them
+-- changed, e.g. how venues are named: otherwise only papers a source reports news about
+-- would follow them.
+rederive :: App ()
+rederive = traced "rederive" (go 0 0)
+  where
+    go after done =
+      runDb (Papers.paperIdsAfter after 1000) >>= \case
+        [] -> logInfo ("Derived the values of " <> number done <> " papers again")
+        ids -> do
+          runDb (Papers.refreshDerived ids)
+          go (last ids) (done + length ids)
 
 data HarvestProgress = HarvestProgress
   { pages :: Int,
