@@ -73,6 +73,17 @@ html.dark {
 }
 
 /* After a moment: a quick change needs no sign. */
+/* Fast pages appear without the spinner flashing up first. */
+.loading {
+	animation: appear 150ms ease-out 250ms both;
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+	}
+}
+
 .progress {
 	transform-origin: left;
 	animation: progress 1.5s ease-out 200ms both;

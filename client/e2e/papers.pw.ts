@@ -138,6 +138,28 @@ test('leaving a page drops the search still being typed', async ({ page }) => {
 	await expect(page).toHaveURL(/settings/);
 });
 
+test('goes to another tab at once and loads it there', async ({ page }) => {
+	await fakeApi(page);
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(
+		(url) => url.pathname.startsWith('/api/settings/'),
+		async (route) => {
+			await held;
+			await route.fallback();
+		}
+	);
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Parsing with grammars' })).toBeVisible();
+
+	await page.getByRole('link', { name: 'Settings', exact: true }).locator('visible=true').click();
+	await expect(page.getByRole('heading', { name: 'Parsing with grammars' })).toBeHidden();
+	await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible();
+	release();
+	await expect(page.getByRole('status', { name: 'Loading' })).toBeHidden();
+	await expect(page).toHaveURL(/settings/);
+});
+
 test('a page still loading stays out of a list filtered meanwhile', async ({ page }) => {
 	await fakeApi(page);
 	let release = () => {};

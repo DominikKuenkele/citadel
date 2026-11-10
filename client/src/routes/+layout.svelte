@@ -27,6 +27,9 @@
 	});
 
 	const showsTabs = $derived(!page.url.pathname.startsWith(resolve('/connect')));
+	// Going to another page shows it at once, loading; within a page the list stays until the
+	// next one is there.
+	const leaving = $derived(navigating.to !== null && navigating.to.route.id !== page.route.id);
 
 	// A touch keyboard stays up until told otherwise, also after Enter did what it does.
 	function closeKeyboard(event: KeyboardEvent) {
@@ -121,7 +124,33 @@
 				<SyncNotice />
 			{/await}
 		{/if}
-		{@render children()}
+		{#if leaving}
+			<div role="status" aria-label="Loading" class="loading flex justify-center py-24">
+				<svg
+					viewBox="0 0 24 24"
+					class="h-7 w-7 text-link motion-safe:animate-spin"
+					fill="none"
+					aria-hidden="true"
+				>
+					<circle
+						cx="12"
+						cy="12"
+						r="9.5"
+						stroke="currentColor"
+						stroke-width="2.5"
+						class="opacity-20"
+					/>
+					<path
+						d="M21.5 12A9.5 9.5 0 0 0 12 2.5"
+						stroke="currentColor"
+						stroke-width="2.5"
+						stroke-linecap="round"
+					/>
+				</svg>
+			</div>
+		{:else}
+			{@render children()}
+		{/if}
 	</main>
 </div>
 
@@ -129,4 +158,6 @@
 
 <Toast />
 
-{#if navigating.to}<div class="progress fixed inset-x-0 top-0 z-50 h-0.5 bg-blue-500"></div>{/if}
+{#if navigating.to && !leaving}<div
+		class="progress fixed inset-x-0 top-0 z-50 h-0.5 bg-blue-500"
+	></div>{/if}
