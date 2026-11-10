@@ -44,7 +44,7 @@ libraryPapers :: UserId -> Maybe (Set Int64) -> App [(Scored, StoredPaper)]
 libraryPapers user wanted = traced "library_papers" $ do
   today <- utctDay <$> liftIO getCurrentTime
   weights <- runDb (Weights.loadWeights user)
-  scale <- runDb (Papers.collectionScale user)
+  scale <- runDb (Papers.collectionScale user today)
   library <- runDb (Papers.librarySignals user)
   let chosen = [s | s <- score today weights False scale library, maybe True (Set.member s.signals.paperId) wanted]
   details <- runDb (Papers.papersByIds (map (.signals.paperId) chosen))
@@ -82,7 +82,7 @@ selection user shelf q = do
   everything <- traced "load_signals" (runDb (Papers.signals user q.topicId search))
   groups <- maybe (pure []) (const (runDb (Library.listGroups user))) q.group
   let byMeaning = if isJust q.search && q.matching == MatchMeaning then closest else id
-  traced "score_papers" (forced (byMeaning (filter (selects (selectionFor today shelf groups q)) (score today weights (isJust q.topicId) (scaleOf everything) everything))))
+  traced "score_papers" (forced (byMeaning (filter (selects (selectionFor today shelf groups q)) (score today weights (isJust q.topicId) (scaleOf today everything) everything))))
 
 -- Evaluated within the span that names the work; lazily, it would run inside whatever
 -- needs the result first, like the encoding of the next query's parameters.

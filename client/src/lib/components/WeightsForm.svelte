@@ -10,7 +10,6 @@
 
 	const fields: [keyof RankingWeights, string][] = [
 		['topic', 'Topic fit'],
-		['recency', 'Recency'],
 		['citations', 'Citations'],
 		['authors', 'Author reputation'],
 		['venue', 'Venue tier']
@@ -28,7 +27,7 @@
 
 <Section
 	label="Ranking weights"
-	hint="The total is the weighted mean of the components, so only the ratio between weights matters. A weight of 0 turns a component off."
+	hint="The total is the weighted mean of the components, so only the ratio between weights matters. A weight of 0 turns a component off. Citations count per year, the newer of two papers cited at the same rate higher; the date filters show what is new."
 >
 	<form onsubmit={save} oninput={() => (saved = false)}>
 		{#each fields as [key, label] (key)}

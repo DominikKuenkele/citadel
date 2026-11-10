@@ -9,7 +9,6 @@ import * as zod from 'zod';
 export const RankingWeights = zod.object({
   "authors": zod.number(),
   "citations": zod.number(),
-  "recency": zod.number(),
   "topic": zod.number(),
   "venue": zod.number()
 })

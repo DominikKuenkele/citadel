@@ -55,7 +55,6 @@ export const tierColour: Record<Tier, string> = {
 
 export const factorLabel: Record<Factor, string> = {
 	topicFit: 'Topic fit',
-	recency: 'Recency',
 	citations: 'Citations',
 	authorReputation: 'Author rep.',
 	venueTier: 'Venue'
@@ -63,7 +62,6 @@ export const factorLabel: Record<Factor, string> = {
 
 export const factorColour: Record<Factor, string> = {
 	topicFit: '#8b5cf6',
-	recency: '#0ea5e9',
 	citations: '#f59e0b',
 	authorReputation: '#ec4899',
 	venueTier: '#10b981'
@@ -73,10 +71,8 @@ export function rawLabel(c: ScoreComponent, score: Score, tier: Tier): string {
 	switch (c.factor) {
 		case 'topicFit':
 			return `cosine ${c.raw.toFixed(3)}`;
-		case 'recency':
-			return `${c.raw.toFixed(0)} days old`;
 		case 'citations':
-			return `${c.raw.toFixed(0)} citations`;
+			return `${c.raw.toFixed(0)} citations a year, weighted by age`;
 		case 'authorReputation': {
 			const known = (h: number | undefined) => (h === undefined ? '?' : String(h));
 			const positions =

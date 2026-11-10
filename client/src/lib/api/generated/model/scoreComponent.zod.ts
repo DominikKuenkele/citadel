@@ -7,7 +7,7 @@
 import * as zod from 'zod';
 
 export const ScoreComponent = zod.object({
-  "factor": zod.enum(['topicFit', 'recency', 'citations', 'authorReputation', 'venueTier']),
+  "factor": zod.enum(['topicFit', 'citations', 'authorReputation', 'venueTier']),
   "raw": zod.number(),
   "value": zod.number(),
   "weight": zod.number()

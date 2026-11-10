@@ -23,11 +23,27 @@ spec = do
 
     it "leaves topic fit out when no topic is selected" $
       map (.factor) (concatMap (.components) (scoreAll today weights False [paper 1 Nothing]))
-        `shouldBe` [Recency, Citations, AuthorReputation, VenueTier]
+        `shouldBe` [Citations, AuthorReputation, VenueTier]
 
     it "combines the components as their weighted mean" $
-      map (.total) (scoreAll today Weights {topic = 0, recency = 1, citations = 1, authors = 0, venue = 0} False [paper 1 Nothing])
-        `shouldSatisfy` all (near 0.5)
+      map (.total) (scoreAll today Weights {topic = 0, citations = 1, authors = 0, venue = 1} False [(paper 1 Nothing) {citationCount = Just 9, tier = Just Workshop, venueKey = Just "ws"}])
+        `shouldSatisfy` all (near 0.7)
+
+    it "rates citations per year, the newer of two papers cited at the same rate higher" $
+      map
+        (componentValue Citations)
+        ( scoreAll
+            today
+            weights
+            False
+            [ (paper 1 Nothing) {citationCount = Just 5000, publishedOn = addDays (-730) today},
+              (paper 2 Nothing) {citationCount = Just 20000, publishedOn = addDays (-2922) today},
+              (paper 3 Nothing) {citationCount = Just 40, publishedOn = addDays (-60) today}
+            ]
+        )
+        `shouldSatisfy` \case
+          [recent, old, new] -> recent == 1 && old < recent && new > 0 && new < old
+          _ -> False
 
     it "keeps text match out of the total and scales it relative to the best hit" $ do
       let scored = scoreAll today weights False [(paper 1 Nothing) {textRank = Just 0.4}, (paper 2 Nothing) {textRank = Just 0.1}, paper 3 Nothing]
@@ -45,7 +61,7 @@ spec = do
         `shouldSatisfy` and . zipWith near [1, 0.1, 0.4, 0.1]
 
   describe "sortScored" $
-    it "sorts recency by date in either direction, even where its score has decayed to the same value" $ do
+    it "sorts recency by date in either direction" $ do
       let old = [(paper 1 Nothing) {publishedOn = fromGregorian 1990 1 1}, (paper 2 Nothing) {publishedOn = fromGregorian 1991 1 1}]
           order direction = map (.signals.paperId) (sortScored ByRecency direction (scoreAll today weights False old))
       (order Descending, order Ascending) `shouldBe` ([2, 1], [1, 2])
@@ -94,7 +110,7 @@ spec = do
         `shouldBe` [True, False, True]
   where
     today = fromGregorian 2026 11 1
-    weights = Weights {topic = 0.6, recency = 0.3, citations = 0.1, authors = 0.1, venue = 0.2}
+    weights = defaultWeights
     paper paperId topicFit =
       Signals
         { paperId,
@@ -108,6 +124,6 @@ spec = do
           venueKey = Nothing,
           textRank = Nothing
         }
-    scoreAll day w withTopic papers = score day w withTopic (scaleOf papers) papers
+    scoreAll day w withTopic papers = score day w withTopic (scaleOf day papers) papers
     componentValue factor scored = sum [c.value | c <- scored.components, c.factor == factor]
     near expected actual = abs (expected - actual) < 1e-9

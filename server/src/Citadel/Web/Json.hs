@@ -265,7 +265,6 @@ data TopicsState = TopicsState {topics :: [TopicItem], notice :: Maybe Text}
 -- Only the ratio between the weights matters; 0 turns a component off.
 data RankingWeights = RankingWeights
   { topic :: Double,
-    recency :: Double,
     citations :: Double,
     authors :: Double,
     venue :: Double

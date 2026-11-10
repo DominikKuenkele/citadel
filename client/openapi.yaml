@@ -254,7 +254,6 @@ components:
     Factor:
       enum:
       - topicFit
-      - recency
       - citations
       - authorReputation
       - venueTier
@@ -640,9 +639,6 @@ components:
         citations:
           format: double
           type: number
-        recency:
-          format: double
-          type: number
         topic:
           format: double
           type: number
@@ -651,7 +647,6 @@ components:
           type: number
       required:
       - topic
-      - recency
       - citations
       - authors
       - venue
