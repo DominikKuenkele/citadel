@@ -38,9 +38,9 @@ spec = around withCitadel $ describe "MCP" $ do
     _ <- tool "set_tier" (object ["venue" .= ("bionlp" :: Text), "tier" .= ("tier1" :: Text)])
     get c alice "/api/papers?q=biomedical" >>= (`shouldSatisfy` has "\"tier\":\"tier1\"")
 
-    _ <- sendJson c alice "PUT" "/api/settings/weights" (encode (object [k .= (1 :: Double) | k <- ["topic", "recency", "citations", "authors", "venue"]]))
-    _ <- tool "set_weights" (object ["recency" .= (3 :: Double)])
-    ((.body) <$> get c alice "/api/settings/weights") `shouldReturn` "{\"topic\":1.0,\"recency\":3.0,\"citations\":1.0,\"authors\":1.0,\"venue\":1.0}"
+    _ <- sendJson c alice "PUT" "/api/settings/weights" (encode (object [k .= (1 :: Double) | k <- ["topic", "citations", "authors", "venue"]]))
+    _ <- tool "set_weights" (object ["citations" .= (3 :: Double)])
+    ((.body) <$> get c alice "/api/settings/weights") `shouldReturn` "{\"topic\":1.0,\"citations\":3.0,\"authors\":1.0,\"venue\":1.0}"
 
     rpc "tools/call" (object ["name" .= ("set_star" :: Text), "arguments" .= object []]) >>= (`shouldSatisfy` has "\"isError\":true")
     message (object ["jsonrpc" .= ("2.0" :: Text), "id" .= Null, "method" .= ("ping" :: Text)]) >>= (`shouldSatisfy` has "\"code\":-32600")

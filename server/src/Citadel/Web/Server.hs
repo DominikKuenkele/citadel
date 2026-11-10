@@ -199,7 +199,7 @@ server webDir subject username authorization =
           setWeights = \change -> do
             setHttpRoute "/api/settings/weights"
             User user _ <- signedIn
-            let saved = Weights {topic = max 0 change.topic, recency = max 0 change.recency, citations = max 0 change.citations, authors = max 0 change.authors, venue = max 0 change.venue}
+            let saved = Weights {topic = max 0 change.topic, citations = max 0 change.citations, authors = max 0 change.authors, venue = max 0 change.venue}
             runDb (Weights.saveWeights user saved)
             pure (rankingWeights saved),
           tiers = \search -> do
@@ -398,7 +398,7 @@ topicsState user notice = do
       }
 
 rankingWeights :: Weights -> Json.RankingWeights
-rankingWeights w = Json.RankingWeights {topic = w.topic, recency = w.recency, citations = w.citations, authors = w.authors, venue = w.venue}
+rankingWeights w = Json.RankingWeights {topic = w.topic, citations = w.citations, authors = w.authors, venue = w.venue}
 
 tierItem :: TierRow -> Json.TierItem
 tierItem row =

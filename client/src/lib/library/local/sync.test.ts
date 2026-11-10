@@ -93,7 +93,7 @@ describe('syncing', () => {
 	it('shows a change at once and keeps it while there is no server', async () => {
 		server.pull.mockRejectedValue(new Unreachable());
 		server.push.mockRejectedValue(new Unreachable());
-		disk.set('library.json', { format: 1, revision: 1, papers: [synced(1, false)], groups: [] });
+		disk.set('library.json', { format: 2, revision: 1, papers: [synced(1, false)], groups: [] });
 		const engine = await start();
 		await engine.refresh();
 		expect(engine.syncState.trouble).toBe('offline');

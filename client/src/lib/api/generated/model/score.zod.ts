@@ -15,7 +15,7 @@ export const scoreLastAuthorHIndexMax = 2147483647;
 
 export const Score = zod.object({
   "components": zod.array(zod.object({
-  "factor": zod.enum(['topicFit', 'recency', 'citations', 'authorReputation', 'venueTier']),
+  "factor": zod.enum(['topicFit', 'citations', 'authorReputation', 'venueTier']),
   "raw": zod.number(),
   "value": zod.number(),
   "weight": zod.number()

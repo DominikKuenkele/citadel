@@ -87,7 +87,7 @@ instructions =
     [ "Citadel keeps computational linguistics papers (arXiv cs.CL, the ACL Anthology, chosen venues)",
       "and ranks them for the signed-in user. A paper's score is the weighted mean of factors in [0, 1]:",
       "topicFit (only when ranking by a topic: closeness to its positive seeds, less to its negative ones),",
-      "recency, citations, authorReputation (h-indexes) and venueTier. Only the ratio of the weights matters.",
+      "citations (per year, the newer of two papers cited alike counting more), authorReputation (h-indexes) and venueTier. Only the ratio of the weights matters.",
       "Weights, topics and the library are the user's own; venue tiers and harvested venues are shared",
       "by all users."
     ]
@@ -249,10 +249,9 @@ tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights,
       { name = "set_weights",
         description = "Changes the given weights of the score's factors and keeps the others; 0 turns a factor off. Answers with all weights.",
         effect = Changes,
-        params = [optional factor "number" "" | factor <- ["topic", "recency", "citations", "authors", "venue"]],
+        params = [optional factor "number" "" | factor <- ["topic", "citations", "authors", "venue"]],
         run = \o -> do
           topic <- o .:? "topic"
-          recency <- o .:? "recency"
           citations <- o .:? "citations"
           authors <- o .:? "authors"
           venue <- o .:? "venue"
@@ -263,7 +262,6 @@ tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights,
               <$> setWeights
                 Json.RankingWeights
                   { topic = topic `or'` current.topic,
-                    recency = recency `or'` current.recency,
                     citations = citations `or'` current.citations,
                     authors = authors `or'` current.authors,
                     venue = venue `or'` current.venue

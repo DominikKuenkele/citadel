@@ -47,7 +47,7 @@ import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
 import Citadel.Domain.BibTeX (CitedPaper (..))
 import Citadel.Domain.Library (Entry (..), parseStatus)
 import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive)
-import Citadel.Domain.Scoring (Scale (..), Signals (..), Similarity (..))
+import Citadel.Domain.Scoring (Scale (..), Signals (..), Similarity (..), citationRate)
 import Citadel.Domain.Topic (Polarity, parsePolarity)
 import Citadel.Domain.User (UserId (..))
 import Citadel.Domain.Venue (parseTier)
@@ -810,20 +810,39 @@ librarySignals (UserId userId) = do
     | (paperId, publishedOn, citationCount, authorReputation, tier, venueKey) <- toList rows
     ]
 
--- The most citations and the best author reputation among the papers the user's lists show,
--- which the scores of a library without a topic or a search are scaled by.
-collectionScale :: UserId -> Session Scale
-collectionScale (UserId userId) = do
-  (mostCited, bestReputation) <-
+-- The highest citation rate and the best author reputation among the papers the user's lists
+-- show, which the scores of a library without a topic or a search are scaled by. No paper's rate
+-- exceeds its count, so once the most cited papers give a rate, only papers cited at least that
+-- often can beat it, and those few are read from the index.
+collectionScale :: UserId -> Day -> Session Scale
+collectionScale (UserId userId) today = do
+  mostCited <-
+    Session.statement
+      ()
+      [vectorStatement|
+        select citation_count :: int4, published_on :: date from papers
+        where not imported and citation_count is not null order by citation_count desc limit 100
+      |]
+  let rateOf (cited, day) = citationRate today day (fromIntegral cited)
+      bound = maximum (0 : map rateOf (toList mostCited))
+  candidates <-
+    Session.statement
+      (userId, floor bound)
+      [vectorStatement|
+        select citation_count :: int4, published_on :: date from papers where not imported and citation_count >= $2 :: int4
+        union all
+        select p.citation_count :: int4, p.published_on :: date
+        from library_entries le join papers p on p.id = le.paper_id
+        where le.user_id = $1 :: int8 and p.imported and p.citation_count >= $2 :: int4
+      |]
+  bestReputation <-
     Session.statement
       userId
       [singletonStatement|
-        select greatest(0, (select max(citation_count) from papers where not imported),
-                        (select max(p.citation_count) from library_entries le join papers p on p.id = le.paper_id where le.user_id = $1 :: int8)) :: float8,
-               greatest(0, (select max(author_reputation) from papers where not imported),
+        select greatest(0, (select max(author_reputation) from papers where not imported),
                         (select max(p.author_reputation) from library_entries le join papers p on p.id = le.paper_id where le.user_id = $1 :: int8)) :: float8
       |]
-  pure Scale {lowestFit = 1, highestFit = 0, mostCited, bestReputation, bestRank = 0}
+  pure Scale {lowestFit = 1, highestFit = 0, highestRate = maximum (bound : map rateOf (toList candidates)), bestReputation, bestRank = 0}
 
 libraryEntries :: Int64 -> Session (Map.Map Int64 Entry)
 libraryEntries userId = do

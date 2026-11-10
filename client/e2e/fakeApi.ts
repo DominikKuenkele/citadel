@@ -38,7 +38,7 @@ const paper = (paperId: number, title: string): PaperItem => ({
 	link: `https://aclanthology.org/${paperId}`,
 	score: {
 		total: 0.8,
-		components: [{ factor: 'recency', weight: 1, raw: 0.8, value: 0.8 }]
+		components: [{ factor: 'citations', weight: 1, raw: 12, value: 0.8 }]
 	}
 });
 
@@ -114,8 +114,7 @@ export async function fakeApi(page: Page) {
 				if (path === '/api/settings/weights')
 					return answer<typeof getApiSettingsWeights>(route, {
 						topic: 0.6,
-						recency: 0.3,
-						citations: 0.1,
+						citations: 0.3,
 						authors: 0.1,
 						venue: 0.2
 					});

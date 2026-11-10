@@ -15,6 +15,7 @@ module Citadel.Domain.Scoring
     relevance,
     Scale (..),
     scaleOf,
+    citationRate,
     score,
     selects,
     closest,
@@ -61,7 +62,6 @@ data Signals = Signals
 
 data Weights = Weights
   { topic :: Double,
-    recency :: Double,
     citations :: Double,
     authors :: Double,
     venue :: Double
@@ -69,9 +69,9 @@ data Weights = Weights
   deriving stock (Eq, Show)
 
 defaultWeights :: Weights
-defaultWeights = Weights {topic = 0.6, recency = 0.3, citations = 0.1, authors = 0.1, venue = 0.2}
+defaultWeights = Weights {topic = 0.6, citations = 0.3, authors = 0.1, venue = 0.2}
 
--- `raw` is the underlying measure (cosine, age in days, citation count, weighted h-index, tier index) shown next
+-- `raw` is the underlying measure (cosine, citation rate, weighted h-index, tier index) shown next
 -- to the normalized `value` in [0, 1] that enters the weighted total.
 data Component = Component
   { factor :: Factor,
@@ -82,7 +82,7 @@ data Component = Component
   deriving stock (Eq, Show)
 
 -- What a component of the score measures.
-data Factor = TopicFit | Recency | Citations | AuthorReputation | VenueTier
+data Factor = TopicFit | Citations | AuthorReputation | VenueTier
   deriving stock (Eq, Show, Enum, Bounded, Generic)
 
 -- Text match only orders search results; it is not part of the total, so searching
@@ -159,18 +159,18 @@ relevance s = s.positive - maybe 0 (\n -> max 0 (n - s.positive)) s.negative
 data Scale = Scale
   { lowestFit :: Double,
     highestFit :: Double,
-    mostCited :: Double,
+    highestRate :: Double,
     bestReputation :: Double,
     bestRank :: Double
   }
   deriving stock (Eq, Show)
 
-scaleOf :: [Signals] -> Scale
-scaleOf papers =
+scaleOf :: Day -> [Signals] -> Scale
+scaleOf today papers =
   Scale
     { lowestFit = minimum (1 : fits),
       highestFit = maximum (0 : fits),
-      mostCited = maximum (0 : map citationsOf papers),
+      highestRate = maximum (0 : map (rateOf today) papers),
       bestReputation = maximum (0 : mapMaybe (.authorReputation) papers),
       bestRank = maximum (0 : mapMaybe (.textRank) papers)
     }
@@ -180,13 +180,22 @@ scaleOf papers =
 citationsOf :: Signals -> Double
 citationsOf p = fromIntegral (fromMaybe 0 p.citationCount)
 
--- Counts are log-scaled so a few outliers don't push everyone else towards zero. Recency
--- decays absolutely.
+rateOf :: Day -> Signals -> Double
+rateOf today p = citationRate today p.publishedOn (citationsOf p)
+
+-- Citations per year, discounted further by age: the field moves on, so of two papers cited
+-- at the same rate the newer one matters more now. Papers under a year old count their
+-- citations as they are, so a few early ones don't make a high rate.
+citationRate :: Day -> Day -> Double -> Double
+citationRate today publishedOn cited = cited / max 1 (fromIntegral (diffDays today publishedOn) / 365.25) ** 1.5
+
+-- Counts are log-scaled so a few outliers don't push everyone else towards zero. How recent
+-- a paper is only enters through its citation rate; the date filters show what is new.
 score :: Day -> Weights -> Bool -> Scale -> [Signals] -> [Scored]
-score today weights withTopic Scale {lowestFit, highestFit, mostCited, bestReputation, bestRank} = map scoreOne
+score today weights withTopic Scale {lowestFit, highestFit, highestRate, bestReputation, bestRank} = map scoreOne
   where
     scoreOne p =
-      let components = [topicComponent p | withTopic] <> [recencyComponent p, citationComponent p, authorComponent p, venueComponent p]
+      let components = [topicComponent p | withTopic] <> [citationComponent p, authorComponent p, venueComponent p]
        in Scored
             { signals = p,
               components,
@@ -202,13 +211,9 @@ score today weights withTopic Scale {lowestFit, highestFit, mostCited, bestReput
             | otherwise = (fit - lowestFit) / (highestFit - lowestFit)
        in Component {factor = TopicFit, raw = fit, value, weight = weights.topic}
 
-    recencyComponent p =
-      let age = fromIntegral (max 0 (diffDays today p.publishedOn))
-       in Component {factor = Recency, raw = age, value = exp (-age / 90), weight = weights.recency}
-
     citationComponent p =
-      let cited = citationsOf p
-       in Component {factor = Citations, raw = cited, value = logShare cited mostCited, weight = weights.citations}
+      let rate = rateOf today p
+       in Component {factor = Citations, raw = rate, value = logShare rate highestRate, weight = weights.citations}
 
     authorComponent p =
       let reputation = fromMaybe 0 p.authorReputation
@@ -251,7 +256,7 @@ selects selection scored =
 data Direction = Descending | Ascending
   deriving stock (Eq, Show, Enum, Bounded, Generic)
 
--- Recency sorts by the date itself, since its decayed score can't tell old papers apart.
+-- Sorting by recency goes by the date itself, which no component measures.
 sortScored :: SortBy -> Direction -> [Scored] -> [Scored]
 sortScored by = \case
   Descending -> sortOn (Down . key)

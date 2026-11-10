@@ -6,7 +6,7 @@
  */
 import * as zod from 'zod';
 
-export const Factor = zod.enum(['topicFit', 'recency', 'citations', 'authorReputation', 'venueTier'])
+export const Factor = zod.enum(['topicFit', 'citations', 'authorReputation', 'venueTier'])
 
 export type Factor = zod.input<typeof Factor>;
 export type FactorOutput = zod.output<typeof Factor>;

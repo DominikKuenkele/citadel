@@ -23,7 +23,7 @@ import {
 import { dropPdf, keepPdfs, loadPdfs, pdfToUpload, pdfUploaded } from './pdfs.ts';
 
 // Raised when what is stored changes shape, so that a new version of the app pulls it anew.
-const format = 1;
+const format = 2;
 type Stored = Snapshot & { format: number; wholeAt?: number };
 
 const libraryFile = 'library.json';
