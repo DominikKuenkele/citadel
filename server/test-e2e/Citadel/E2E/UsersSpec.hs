@@ -61,9 +61,10 @@ spec = around withCitadel $ describe "users" $ do
     _ <- sendJson c (Just "alice") "DELETE" ("/api/tokens/" <> tokenId) ""
     (.status) <$> withToken c Nothing token2 "/api/me" `shouldReturn` 401
 
-  it "serves the client app, which routes any of its paths itself" $ \c -> do
+  it "serves the client app, which routes any of its paths itself, but not unknown API paths" $ \c -> do
     get c (Just "alice") "/" >>= (`shouldSatisfy` has "<title>Citadel client</title>")
     get c (Just "alice") "/library/starred" >>= (`shouldSatisfy` has "<title>Citadel client</title>")
+    (.status) <$> get c (Just "alice") "/api/nothing-here" `shouldReturn` 404
     ((.body) <$> get c (Just "alice") "/robots.txt") `shouldReturn` "User-agent: *"
 
   it "hands the data from before there were users to the first user who signs in" $ \c -> do

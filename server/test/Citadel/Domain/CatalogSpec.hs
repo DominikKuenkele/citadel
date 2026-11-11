@@ -1,6 +1,7 @@
 module Citadel.Domain.CatalogSpec (spec) where
 
 import Citadel.Domain.Catalog
+import Data.Map.Strict qualified as Map
 import Data.Time (fromGregorian)
 import Test.Hspec
 import Prelude hiding (lookup)
@@ -25,8 +26,18 @@ spec = do
 
   describe "catalogPaper"
     $ it "lowercases the title and authors for matching"
-    $ (\p -> (p.titleWords, p.authorWords)) (catalogPaper 1 (fromGregorian 2026 1 1) Nothing Nothing Nothing False "BERT for Künkele" ["Ada Lovelace", "Alan Turing"])
-      `shouldBe` ("bert for künkele", "ada lovelace alan turing")
+    $ (\p -> (p.titleWords, p.authorWords)) (catalogPaper (paper 1) {titleWords = "BERT for Künkele", authorWords = "Ada Lovelace"})
+      `shouldBe` ("bert for künkele", "ada lovelace")
+
+  describe "venueSummaries"
+    $ it "counts each venue's papers, whether one is in the Anthology, and names its first proceedings"
+    $ venueSummaries (update [(paper 4) {venueKey = Just "emnlp"}, (paper 5) {venueKey = Just "acl", inAnthology = True, proceedings = Just "ACL 2026"}] [] stored)
+      `shouldBe` Map.fromList [("acl", VenueSummary 4 True (Just "ACL 2026")), ("emnlp", VenueSummary 1 False Nothing)]
+
+  describe "s2VenueCounts"
+    $ it "counts each Semantic Scholar venue's papers and those of them in the Anthology"
+    $ s2VenueCounts (fromList [(paper 1) {s2Venue = Just "ACL"}, (paper 2) {s2Venue = Just "ACL", inAnthology = True}, paper 3])
+      `shouldBe` Map.fromList [("ACL", (2, 1))]
 
   describe "collectionScale"
     $ it "takes the highest rate and reputation of the papers not only an import knows"
@@ -42,6 +53,9 @@ spec = do
           authorReputation = Just 1.5,
           venueKey = Just "acl",
           imported = paperId == 3,
+          inAnthology = False,
+          proceedings = Nothing,
+          s2Venue = Nothing,
           titleWords = "paper " <> show' paperId,
           authorWords = "someone"
         }

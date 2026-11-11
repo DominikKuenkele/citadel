@@ -3,6 +3,7 @@ module Citadel.E2E.Harness
     withCitadel,
     Response (..),
     get,
+    getAccepting,
     putBytes,
     sendJson,
     withToken,
@@ -104,6 +105,9 @@ data Response = Response
 
 get :: Citadel -> Maybe Text -> Text -> IO Response
 get c user path = sendBody c user "GET" path [] (RequestBodyBS "")
+
+getAccepting :: Citadel -> Text -> Text -> IO Response
+getAccepting c path accept = sendBody c Nothing "GET" path [("Accept", encodeUtf8 accept)] (RequestBodyBS "")
 
 putBytes :: Citadel -> Maybe Text -> Text -> LBS.ByteString -> IO Response
 putBytes c user path content = sendBody c user "PUT" path [("Content-Type", "application/octet-stream")] (RequestBodyLBS content)

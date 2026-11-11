@@ -11,8 +11,10 @@ end $$;
 alter table papers add column changed_at timestamptz not null default now();
 create index papers_changed_at_idx on papers (changed_at);
 create trigger papers_changed before update on papers for each row
-when ((old.published_on, old.citation_count, old.author_reputation, old.venue_key, old.imported, old.title, old.authors)
-      is distinct from (new.published_on, new.citation_count, new.author_reputation, new.venue_key, new.imported, new.title, new.authors))
+when ((old.published_on, old.citation_count, old.author_reputation, old.venue_key, old.imported, old.title, old.authors,
+       old.acl_id, old.venue, old.s2_venue)
+      is distinct from (new.published_on, new.citation_count, new.author_reputation, new.venue_key, new.imported, new.title,
+       new.authors, new.acl_id, new.venue, new.s2_venue))
 execute function stamp_change();
 
 alter table paper_embeddings add column changed_at timestamptz not null default now();
@@ -67,7 +69,13 @@ language sql immutable parallel safe
 return to_tsvector('simple', left(text, 500000));
 create index file_texts_words_idx on file_texts using gin (file_words(text));
 
+-- An OpenAlex source's lowest venue name, which names its aliases, comes from the index alone.
+drop index papers_oa_source_id_idx;
+create index papers_oa_source_venue_idx on papers (oa_source_id, oa_venue);
+
 -- migrate:down
+drop index papers_oa_source_venue_idx;
+create index papers_oa_source_id_idx on papers (oa_source_id);
 drop index file_texts_words_idx;
 drop function file_words;
 alter table file_texts add column search tsvector generated always as (to_tsvector('simple', left(text, 500000))) stored;

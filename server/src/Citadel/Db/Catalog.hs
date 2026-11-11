@@ -12,7 +12,7 @@ module Citadel.Db.Catalog
   )
 where
 
-import Citadel.Domain.Catalog (CatalogPaper, catalogPaper)
+import Citadel.Domain.Catalog (CatalogPaper (..), catalogPaper)
 import Citadel.Domain.User (UserId (..))
 import Citadel.Domain.Vectors (Embedding (..))
 import Data.Bits (shiftL, (.|.))
@@ -39,7 +39,7 @@ import Hasql.Transaction.Sessions qualified as Transaction
 catalogSince :: Maybe UTCTime -> Session (UTCTime, [CatalogPaper], [Int64])
 catalogSince since = snapshot $ do
   mark <- syncPoint
-  (ids, published, cited, reputations, venueKeys, importeds, titles, authors) <- case since of
+  (ids, published, cited, reputations, venueKeys, importeds, anthologies, proceedingses, s2Venues, titles, authors) <- case since of
     Nothing ->
       Transaction.statement
         ()
@@ -47,6 +47,8 @@ catalogSince since = snapshot $ do
           select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
                  coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
                  coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(imported), '{}') :: bool[],
+                 coalesce(array_agg(acl_id is not null), '{}') :: bool[], coalesce(array_agg(venue), '{}') :: text?[],
+                 coalesce(array_agg(s2_venue), '{}') :: text?[],
                  coalesce(array_agg(title), '{}') :: text[], coalesce(array_agg(array_to_string(authors, ' ')), '{}') :: text[]
           from papers
         |]
@@ -57,6 +59,8 @@ catalogSince since = snapshot $ do
           select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
                  coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
                  coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(imported), '{}') :: bool[],
+                 coalesce(array_agg(acl_id is not null), '{}') :: bool[], coalesce(array_agg(venue), '{}') :: text?[],
+                 coalesce(array_agg(s2_venue), '{}') :: text?[],
                  coalesce(array_agg(title), '{}') :: text[], coalesce(array_agg(array_to_string(authors, ' ')), '{}') :: text[]
           from papers where changed_at >= $1 :: timestamptz
         |]
@@ -64,7 +68,20 @@ catalogSince since = snapshot $ do
   let at = (Vector.!)
   pure
     ( mark,
-      [ catalogPaper paperId (published `at` i) (cited `at` i) (reputations `at` i) (venueKeys `at` i) (importeds `at` i) (titles `at` i) [authors `at` i]
+      [ catalogPaper
+          CatalogPaper
+            { paperId,
+              publishedOn = published `at` i,
+              citationCount = cited `at` i,
+              authorReputation = reputations `at` i,
+              venueKey = venueKeys `at` i,
+              imported = importeds `at` i,
+              inAnthology = anthologies `at` i,
+              proceedings = proceedingses `at` i,
+              s2Venue = s2Venues `at` i,
+              titleWords = titles `at` i,
+              authorWords = authors `at` i
+            }
       | (i, paperId) <- zip [0 ..] (Vector.toList ids)
       ],
       removed

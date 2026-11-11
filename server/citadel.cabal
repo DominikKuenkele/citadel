@@ -74,6 +74,7 @@ library
     Citadel.Pipeline.Library
     Citadel.Pipeline.Papers
     Citadel.Pipeline.Pdfs
+    Citadel.Pipeline.Status
     Citadel.Pipeline.Sync
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues

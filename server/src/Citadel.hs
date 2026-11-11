@@ -5,6 +5,7 @@ import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
 import Citadel.Pipeline.Ingest (backfill, rederive, runWorkers, watchWork)
 import Citadel.Pipeline.Papers (loadMemory)
+import Citadel.Pipeline.Status (keepStatsFresh)
 import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
@@ -54,7 +55,7 @@ healthcheck = do
 serve :: IO ()
 serve = withEnv $ \config env -> do
   tracing <- newOpenTelemetryWaiMiddleware
-  withAsync (runApp env runWorkers) $ \_ -> withAsync (runApp env loadMemory) $ \_ -> do
+  withAsync (runApp env runWorkers) $ \_ -> withAsync (runApp env loadMemory) $ \_ -> withAsync (runApp env keepStatsFresh) $ \_ -> do
     logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
     watchWork env
     let settings = Warp.setPort config.httpPort (Warp.setOnException failed Warp.defaultSettings)

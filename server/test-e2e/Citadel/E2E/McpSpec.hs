@@ -29,6 +29,8 @@ spec = around withCitadel $ describe "MCP" $ do
         tool name arguments = textOf <$> rpc "tools/call" (object ["name" .= name, "arguments" .= arguments])
 
     (.status) <$> sendJson c Nothing "POST" "/api/mcp" "{}" `shouldReturn` 401
+    -- What clients that would listen for messages ask, which the server sends none of.
+    (.status) <$> getAccepting c "/api/mcp" "text/event-stream" `shouldReturn` 405
     rpc "initialize" (object ["protocolVersion" .= ("2025-06-18" :: Text), "capabilities" .= object [], "clientInfo" .= object ["name" .= ("test" :: Text), "version" .= ("1" :: Text)]])
       >>= (`shouldSatisfy` has "\"protocolVersion\":\"2025-06-18\"")
     (.status) <$> message (object ["jsonrpc" .= ("2.0" :: Text), "method" .= ("notifications/initialized" :: Text)]) `shouldReturn` 202

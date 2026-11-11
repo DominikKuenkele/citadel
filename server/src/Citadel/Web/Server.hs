@@ -6,7 +6,6 @@ import Citadel.Db.AppTokens (AppToken (..))
 import Citadel.Db.AppTokens qualified as AppTokens
 import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers (Progress (..), Readiness (..), Stats (..))
-import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs (Run (..))
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.Topics qualified as Topics
@@ -30,10 +29,10 @@ import Citadel.Pipeline.Ingest (Step (..), steps)
 import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (listPapers, selectedPapers)
 import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
+import Citadel.Pipeline.Status (currentStats)
 import Citadel.Pipeline.Sync qualified as Pipeline.Sync
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
-import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (count, logError, setHttpRoute)
 import Citadel.Web.Api (Api, Routes (..))
 import Citadel.Web.Json (JsonRoutes (..), Me (..))
@@ -43,7 +42,7 @@ import Citadel.Web.Mcp qualified as Mcp
 import Control.Applicative ((<|>))
 import Control.Monad (join, mfilter)
 import Control.Monad.Except (ExceptT (..))
-import Control.Monad.Reader (asks, liftIO)
+import Control.Monad.Reader (asks)
 import Data.Functor ((<&>))
 import Data.Int (Int64)
 import Data.List (find)
@@ -55,12 +54,13 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Data.Time (Day)
+import Network.HTTP.Types (hAllow, methodPost, status404, status405, status415)
 import Network.HTTP.Types.URI (urlEncode)
-import Network.Wai (Application)
+import Network.Wai (Application, pathInfo, requestMethod, responseLBS)
 import Network.Wai.Application.Static (defaultWebAppSettings, staticApp)
-import Servant (Handler (..), NoContent (..), ServerError (..), Tagged (..), WithStatus (..), addHeader, err401, err404, err405, hoistServer, respond, serve)
+import Servant (Handler (..), NoContent (..), ServerError (..), Tagged (..), WithStatus (..), addHeader, err401, err404, hoistServer, respond, serve)
 import Servant.Server.Generic (AsServerT)
-import UnliftIO.Exception (throwIO, try, tryAny)
+import UnliftIO.Exception (throwIO, try)
 import WaiAppStatic.Types (LookupResult (..), MaxAge (..), StaticSettings (..), unsafeToPiece)
 
 application :: Env -> Application
@@ -78,9 +78,12 @@ server webDir subject username authorization =
         -- After the tools, whose handlers name their own routes.
         setHttpRoute "/api/mcp"
         maybe (respond (WithStatus @202 NoContent)) (respond . WithStatus @200) answered,
-      mcpEvents = do
+      mcpEvents = Tagged $ \request answer -> do
         setHttpRoute "/api/mcp"
-        throwIO err405,
+        answer $
+          if requestMethod request == methodPost
+            then responseLBS status415 [] ""
+            else responseLBS status405 [(hAllow, "POST")] "",
       app = Tagged (clientApp webDir)
     }
   where
@@ -134,7 +137,7 @@ server webDir subject username authorization =
           venues = \text -> do
             setHttpRoute "/api/venues"
             _ <- signedIn
-            map (\(venue, example, papers) -> Json.VenueSuggestion {venue, example, papers}) <$> runDb (VenueTiers.venuesMatching text),
+            map (\(venue, example, papers) -> Json.VenueSuggestion {venue, example, papers}) <$> Pipeline.Venues.venuesMatching text,
           setStatus = \paperId change -> do
             setHttpRoute "/api/papers/{paperId}/status"
             User user _ <- signedIn
@@ -242,11 +245,9 @@ server webDir subject username authorization =
             setHttpRoute "/api/status"
             _ <- signedIn
             importLimit <- asks envImportLimit
-            -- Without the embedder, the page still shows, counting vectors of any model.
-            model <- asks envEmbedder >>= fmap (either (const Nothing) Just) . tryAny . liftIO . Embedder.currentModel
-            stats <- runDb (Papers.stats model)
+            (model, stats) <- currentStats
             runs <- runDb Runs.lastRuns
-            venues <- runDb Venues.overview
+            venues <- Pipeline.Venues.venueOverview
             pure
               Json.StatusReport
                 { importLimit,
@@ -351,11 +352,11 @@ server webDir subject username authorization =
     inlineAs name =
       "inline; filename=\"" <> Text.map (\c -> if c < ' ' || c > '~' || c == '"' || c == '\\' then '_' else c) name <> "\"; filename*=UTF-8''" <> decodeUtf8 (urlEncode False (encodeUtf8 name))
     tierTable search notice = do
-      rows <- runDb (VenueTiers.tierRows (mfilter (not . Text.null) (Text.strip <$> search)))
-      mergeTargets <- runDb VenueTiers.mergeTargets
+      rows <- Pipeline.Venues.tierRows (mfilter (not . Text.null) (Text.strip <$> search))
+      mergeTargets <- Pipeline.Venues.mergeTargets
       pure Json.TierTable {tiers = map tierItem rows, tierScores = [Json.TierScore {tier, value = tierValue tier} | tier <- [minBound .. maxBound]], mergeTargets, notice}
     venuesState notice = do
-      venues <- runDb Venues.overview
+      venues <- Pipeline.Venues.venueOverview
       pure Json.VenuesState {venues = map venueItem venues, notice}
     tokenItems user = map (\t -> Json.AppToken {tokenId = t.tokenId, name = t.name, createdAt = t.createdAt, lastSeenAt = t.lastSeenAt}) <$> runDb (AppTokens.list user)
     -- What hands out tokens takes a user signed in through the browser: a token that could get
@@ -424,7 +425,9 @@ progress p = Json.Progress {done = p.done, retryLater = p.retryLater, due = p.du
 
 -- Revalidated every time (max-age 0, by ETag), since index.html names the current build.
 clientApp :: FilePath -> Application
-clientApp dir = staticApp settings {ssLookupFile = lookupOrIndex, ssMaxAge = MaxAgeSeconds 0}
+clientApp dir request answer = case pathInfo request of
+  "api" : _ -> answer (responseLBS status404 [] "")
+  _ -> staticApp settings {ssLookupFile = lookupOrIndex, ssMaxAge = MaxAgeSeconds 0} request answer
   where
     settings = defaultWebAppSettings dir
     lookupOrIndex pieces =

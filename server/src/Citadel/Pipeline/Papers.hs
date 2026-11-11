@@ -5,6 +5,7 @@ module Citadel.Pipeline.Papers
     similarPapers,
     paperDetails,
     loadMemory,
+    currentCatalog,
   )
 where
 

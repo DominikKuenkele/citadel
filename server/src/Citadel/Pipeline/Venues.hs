@@ -1,19 +1,25 @@
-module Citadel.Pipeline.Venues (harvestVenues, includeVenue, addVenue, learnVenueAliases, mergeVenue, unmergeVenue) where
+module Citadel.Pipeline.Venues (harvestVenues, includeVenue, addVenue, learnVenueAliases, mergeVenue, unmergeVenue, tierRows, mergeTargets, venuesMatching, venueOverview) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.VenueAliases qualified as VenueAliases
+import Citadel.Db.VenueTiers (TierRow (..))
 import Citadel.Db.VenueTiers qualified as VenueTiers
+import Citadel.Db.Venues (VenueRow (..))
 import Citadel.Db.Venues qualified as Venues
+import Citadel.Domain.Catalog (VenueSummary (..))
+import Citadel.Domain.Catalog qualified as Catalog
 import Citadel.Domain.Paper (VenuePaper (..))
 import Citadel.Domain.Venue (learnAliases, resolveVenue)
+import Citadel.Pipeline.Papers (currentCatalog)
 import Citadel.Sources.SemanticScholar (VenuePage (..))
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Telemetry (logInfo, traced)
-import Control.Monad (unless, when)
+import Control.Monad (join, unless, when)
 import Control.Monad.Reader (asks, liftIO)
 import Data.Foldable (for_)
+import Data.Int (Int64)
 import Data.List (nub, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, listToMaybe)
@@ -137,3 +143,56 @@ addVenue typed = traced "add_venue" $ do
 
 showText :: (Show a) => a -> Text
 showText = Text.pack . show
+
+-- Rated venues first, then those with the most papers; a search matches the key or the
+-- proceedings title.
+tierRows :: Maybe Text -> App [TierRow]
+tierRows search = do
+  summaries <- Catalog.venueSummaries <$> currentCatalog
+  rated <- runDb VenueTiers.ratedVenues
+  let matches venue example = maybe True (\q -> any (Text.isInfixOf (Text.toCaseFold q) . Text.toCaseFold) (venue : maybe [] pure example)) search
+      rows =
+        take 40 . sortOn (\(venue, summary, tier) -> (null tier, Down (maybe 0 (.papers) summary), venue)) $
+          [ (venue, summary, Map.lookup venue rated)
+          | venue <- Set.toList (Map.keysSet summaries <> Map.keysSet rated),
+            let summary = Map.lookup venue summaries,
+            matches venue (summary >>= (.example))
+          ]
+  aliases <- runDb (VenueTiers.aliasesOf [venue | (venue, _, _) <- rows])
+  pure
+    [ TierRow
+        { venue,
+          example = summary >>= (.example),
+          papers = maybe 0 (.papers) summary,
+          inAnthology = any (.inAnthology) summary,
+          tier,
+          aliases = Map.findWithDefault [] venue aliases
+        }
+    | (venue, summary, tier) <- rows
+    ]
+
+-- The Anthology's venues and the rated ones.
+mergeTargets :: App [Text]
+mergeTargets = do
+  summaries <- Catalog.venueSummaries <$> currentCatalog
+  rated <- runDb VenueTiers.ratedVenues
+  pure (Set.toList (Map.keysSet (Map.filter (.inAnthology) summaries) <> Map.keysSet rated))
+
+-- Those whose key starts with the text first.
+venuesMatching :: Text -> App [(Text, Maybe Text, Int64)]
+venuesMatching text = do
+  summaries <- Catalog.venueSummaries <$> currentCatalog
+  let q = Text.toCaseFold text
+      found = [(venue, s.example, s.papers) | (venue, s) <- Map.toList summaries, any (Text.isInfixOf q . Text.toCaseFold) (venue : maybe [] pure s.example)]
+  pure (take 20 (sortOn (\(venue, _, papers) -> (not (q `Text.isPrefixOf` Text.toCaseFold venue), Down papers)) found))
+
+-- Included venues first, then those Semantic Scholar places the most papers at.
+venueOverview :: App [VenueRow]
+venueOverview = do
+  counts <- Catalog.s2VenueCounts <$> currentCatalog
+  included <- Map.fromList <$> runDb Venues.harvested
+  pure . take 100 . sortOn (\v -> (not v.included, Down v.papers, v.name)) $
+    [ VenueRow {name, papers, viaAnthology, included = Map.member name included, harvestedAt = join (Map.lookup name included)}
+    | name <- Set.toList (Map.keysSet counts <> Map.keysSet included),
+      let (papers, viaAnthology) = Map.findWithDefault (0, 0) name counts
+    ]

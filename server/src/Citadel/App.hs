@@ -1,5 +1,6 @@
 module Citadel.App (Env (..), Cache (..), newCache, App, runApp) where
 
+import Citadel.Db.Papers (Stats)
 import Citadel.Domain.Catalog (Catalog)
 import Citadel.Domain.Fits (Fits)
 import Citadel.Domain.Vectors (Vectors)
@@ -32,11 +33,12 @@ data Env = Env
 data Cache = Cache
   { catalog :: MVar (Maybe (UTCTime, Catalog)),
     vectors :: MVar (Maybe (UTCTime, Vectors)),
-    fits :: MVar (Map Int64 (UTCTime, (Fits, (Double, Double))))
+    fits :: MVar (Map Int64 (UTCTime, (Fits, (Double, Double)))),
+    stats :: MVar (Maybe (UTCTime, (Maybe Text, Stats)))
   }
 
 newCache :: IO Cache
-newCache = Cache <$> newMVar Nothing <*> newMVar Nothing <*> newMVar mempty
+newCache = Cache <$> newMVar Nothing <*> newMVar Nothing <*> newMVar mempty <*> newMVar Nothing
 
 type App = ReaderT Env IO
 
