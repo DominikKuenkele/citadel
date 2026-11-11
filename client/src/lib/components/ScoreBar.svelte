@@ -49,7 +49,7 @@
 			)}
 		{/each}
 		{#if score.textMatch !== undefined}
-			{@render row('Text match', score.textMatch, '#16a34a', 'sort only, not in total')}
+			{@render row('Text match', score.textMatch, '#16a34a', 'orders search results, not in total')}
 		{/if}
 	</div>
 {/if}

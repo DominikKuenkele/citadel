@@ -51,9 +51,8 @@ import System.Environment (lookupEnv, setEnv)
 import System.IO.Unsafe (unsafePerformIO)
 import UnliftIO (MonadUnliftIO, tryAny)
 
--- The SDK reads its configuration only from OTEL_* variables, so the defaults for the service's
--- name and version have to go through the environment as well. CITADEL_VERSION names a build,
--- e.g. by its commit; otherwise the package's version stands in.
+-- The SDK reads its configuration only from OTEL_* variables, so the defaults for the
+-- service's name and version have to go through the environment as well.
 withTelemetry :: IO a -> IO a
 withTelemetry action = do
   lookupEnv "OTEL_SERVICE_NAME" >>= maybe (setEnv "OTEL_SERVICE_NAME" "citadel") (const (pure ()))
@@ -121,8 +120,6 @@ count name labels = liftIO $ do
   counter <- instrument counters name (\m -> meterCreateCounterInt64 m name Nothing Nothing defaultAdvisoryParameters)
   counterAdd counter 1 (attributes labels)
 
--- How long what is timed takes: quick like a request, milliseconds to seconds, or slow like
--- background work, a tenth of a second to an hour.
 data Pace = Quick | Slow
 
 recordSeconds :: (MonadIO m) => Pace -> Text -> Double -> [(Text, Text)] -> m ()
@@ -156,7 +153,6 @@ httpMetrics app request respond = do
       ]
     respond response
 
--- Read whenever metrics are exported. A failing read reports nothing that time.
 gauge :: Text -> IO [([(Text, Text)], Double)] -> IO ()
 gauge name current = do
   m <- meter

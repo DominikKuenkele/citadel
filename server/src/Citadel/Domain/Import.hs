@@ -1,5 +1,3 @@
--- What an imported BibTeX entry says about its paper, read by fixed rules only: a paper is
--- recognised by its Anthology id, arXiv id or DOI, never by its title or authors.
 module Citadel.Domain.Import
   ( ImportedPaper (..),
     importedPaper,
@@ -34,15 +32,12 @@ data ImportedPaper = ImportedPaper
     aclId :: Maybe AclId,
     arxivId :: Maybe ArxivId,
     doi :: Maybe Text,
-    -- JabRef's marks: its read status, its ranking (4 or 5 stars star it), its groups by
-    -- name and its comment.
     status :: Maybe ReadStatus,
     starred :: Bool,
     groups :: [Text]
   }
   deriving stock (Eq, Show)
 
--- Nothing for an entry without a title or a year, which can't be a paper.
 importedPaper :: BibEntry -> Maybe ImportedPaper
 importedPaper e = do
   title <- clean <$> get "title"
@@ -78,16 +73,12 @@ importedPaper e = do
       _ : m : _ -> readMaybe (Text.unpack m)
       _ -> Nothing
 
--- When an entry's identifiers point to several papers, they are one. Like duplicates found
--- otherwise, those without an arXiv id merge into the one with it; without one, the entry
--- joins the first and nothing merges.
 mergeInto :: [(Int64, Bool, Bool)] -> Maybe (Int64, [Int64])
 mergeInto papers = case ([p | (p, True, _) <- papers], papers) of
   (kept : _, _) -> Just (kept, [p | (p, False, _) <- papers])
   ([], (first, _, _) : _) -> Just (first, [])
   ([], []) -> Nothing
 
--- From an Anthology link, or an ACL DOI, 10.18653/v1/<id>.
 anthologyId :: Text -> Maybe AclId
 anthologyId raw = case Text.breakOn "aclanthology.org/" raw of
   (_, rest) | not (Text.null rest) -> parseAclId (Text.dropWhileEnd (== '/') (stripPdf (Text.drop 17 rest)))
@@ -95,8 +86,6 @@ anthologyId raw = case Text.breakOn "aclanthology.org/" raw of
   where
     stripPdf t = maybe t id (Text.stripSuffix ".pdf" t)
 
--- From an arXiv link, an arXiv DOI (10.48550/arXiv.<id>), a mention like "arXiv:2601.08892",
--- or an eprint field; a version (v2) is dropped.
 arxivFrom :: Text -> Maybe ArxivId
 arxivFrom raw = listToMaybe (mapMaybe (>>= candidate) [after "arxiv.org/abs/", after "arxiv.org/pdf/", after "10.48550/arxiv.", after "arxiv:", Just lowered])
   where

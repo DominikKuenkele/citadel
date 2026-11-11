@@ -24,7 +24,6 @@ export function publishedLabel(day: string, precision: DatePrecision): string {
 	}
 }
 
-// In the viewer's time zone.
 export function dateTimeLabel(iso: string): string {
 	const t = new Date(iso);
 	const two = (n: number) => String(n).padStart(2, '0');

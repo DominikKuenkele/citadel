@@ -6,7 +6,6 @@ import { readBytes, readingCopy, readJson, removeFile, writeBytes, writeJson } f
 const versionsFile = 'pdfs.json';
 const fileOf = (paperId: number) => `paper-${paperId}.pdf`;
 
-// The version of each PDF that came from the server.
 let versions: Record<string, string> = {};
 // Linked here and not uploaded yet, so that what the server has must not replace them.
 const linked = new Set<number>();
@@ -30,7 +29,6 @@ export async function dropPdf(paperId: number): Promise<void> {
 
 let keeping = false;
 
-// A copy of every PDF of the library and of those still to upload, and of none other.
 export async function keepPdfs(papers: SyncedPaper[]): Promise<void> {
 	if (keeping) return;
 	keeping = true;

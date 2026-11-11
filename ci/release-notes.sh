@@ -1,6 +1,4 @@
 #!/bin/sh
-# Markdown list of what reached the default branch since the last tag matching $1 (e.g. 'deploy-*'):
-# for merge commits the MR title and reference, for direct commits their subject.
 set -eu
 
 previous=$(git describe --tags --abbrev=0 --match "$1" HEAD^ 2>/dev/null || true)

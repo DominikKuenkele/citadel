@@ -1,9 +1,10 @@
 module Citadel (run) where
 
-import Citadel.App (Env (..), runApp)
+import Citadel.App (Env (..), newCache, runApp)
 import Citadel.Config (Config (..), loadConfig)
 import Citadel.Db (acquirePool)
 import Citadel.Pipeline.Ingest (backfill, rederive, runWorkers, watchWork)
+import Citadel.Pipeline.Papers (loadMemory)
 import Citadel.Sources.Http (Endpoint (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
@@ -37,7 +38,6 @@ run = do
     ["backfill"] -> withEnv $ \_ env -> runApp env (backfill Nothing)
     ["backfill", day] | Just since <- iso8601ParseM day -> withEnv $ \_ env -> runApp env (backfill (Just since))
     ["rederive"] -> withEnv $ \_ env -> runApp env rederive
-    -- The API's OpenAPI description, which the client's types are generated from.
     ["openapi"] -> BS.putStr (Yaml.encode openApi)
     -- For the container's health check, whose image has no HTTP client of its own.
     ["healthcheck"] -> healthcheck
@@ -54,7 +54,7 @@ healthcheck = do
 serve :: IO ()
 serve = withEnv $ \config env -> do
   tracing <- newOpenTelemetryWaiMiddleware
-  withAsync (runApp env runWorkers) $ \_ -> do
+  withAsync (runApp env runWorkers) $ \_ -> withAsync (runApp env loadMemory) $ \_ -> do
     logInfo ("Listening on http://localhost:" <> Text.pack (show config.httpPort))
     watchWork env
     let settings = Warp.setPort config.httpPort (Warp.setOnException failed Warp.defaultSettings)
@@ -71,6 +71,7 @@ withEnv action = do
     bracket (acquirePool config.databaseUrl) Pool.release $ \pool -> do
       http <- newTlsManager
       semanticScholar <- SemanticScholar.newClient http "https://api.semanticscholar.org" config.s2ApiKey
+      cache <- newCache
       action
         config
         Env
@@ -84,5 +85,6 @@ withEnv action = do
             envDevUser = config.devUser,
             envImportLimit = config.importLimit,
             envPdfDir = config.pdfDir,
-            envWebDir = config.webDir
+            envWebDir = config.webDir,
+            envCache = cache
           }

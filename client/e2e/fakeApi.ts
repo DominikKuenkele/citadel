@@ -21,8 +21,6 @@ import type {
 	TopicItem
 } from '../src/lib/api/generated/model/index.ts';
 
-// The client's paths, with the server's answers typed by the API so they can't drift from it. The
-// server's own side is covered in server/test-e2e.
 type ApiCall = (...args: never[]) => Promise<{ status: number; data: unknown }>;
 type Answer<Call extends ApiCall> = Extract<Awaited<ReturnType<Call>>, { status: 200 }>['data'];
 
@@ -83,7 +81,6 @@ const page_ = (items: PaperItem[]): PaperPage => ({
 
 export type Call = { method: string; path: string; query: URLSearchParams; body: unknown };
 
-// Starts answering for the server. `hold`, while set, keeps changes from being answered.
 export async function fakeApi(page: Page) {
 	const calls: Call[] = [];
 	const state = { hold: Promise.resolve() };

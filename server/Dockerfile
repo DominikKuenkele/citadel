@@ -57,5 +57,4 @@ ENV PORT=8080 \
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 CMD ["./citadel", "healthcheck"]
 
-# The migrations of this version, then the server; DATABASE_URL is the same for both.
 CMD ["sh", "-c", "dbmate --wait up && exec ./citadel"]

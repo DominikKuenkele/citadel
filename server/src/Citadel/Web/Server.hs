@@ -18,7 +18,7 @@ import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupCounts, groupPath, groupTree, holdsAnything, withStar, withStatus)
 import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
-import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Matching (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
+import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Matching (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize, sortFor)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (Tier (Workshop), ratedTier, tierValue)
@@ -348,7 +348,6 @@ server webDir subject username authorization =
         Nothing -> refused "There is no such group."
     changed entry = pure (if holdsAnything entry then Json.EntryChanged {entry = libraryEntry entry} else Json.EntryLeft)
     refused reason = pure Json.EntryRefused {reason}
-    -- The name as it is where the browser can take it, in ASCII where it can't.
     inlineAs name =
       "inline; filename=\"" <> Text.map (\c -> if c < ' ' || c > '~' || c == '"' || c == '\\' then '_' else c) name <> "\"; filename*=UTF-8''" <> decodeUtf8 (urlEncode False (encodeUtf8 name))
     tierTable search notice = do
@@ -423,7 +422,6 @@ venueItem v = Json.VenueItem {name = v.name, papers = v.papers, mostlyViaAntholo
 progress :: Progress -> Json.Progress
 progress p = Json.Progress {done = p.done, retryLater = p.retryLater, due = p.due, notApplicable = p.notApplicable}
 
--- The client's files; any other path gets index.html, as the client routes in the browser.
 -- Revalidated every time (max-age 0, by ETag), since index.html names the current build.
 clientApp :: FilePath -> Application
 clientApp dir = staticApp settings {ssLookupFile = lookupOrIndex, ssMaxAge = MaxAgeSeconds 0}
@@ -454,7 +452,7 @@ paperItem scored paper =
         Json.Score
           { total = scored.total,
             components = [Json.ScoreComponent {factor = c.factor, raw = c.raw, value = c.value, weight = c.weight} | c <- scored.components],
-            textMatch = scored.textMatch,
+            textMatch = scored.signals.textMatch,
             firstAuthorHIndex = join (listToMaybe paper.authorHIndexes),
             lastAuthorHIndex = case paper.authorHIndexes of
               _ : _ : _ -> join (lastMaybe paper.authorHIndexes)
@@ -482,12 +480,11 @@ listQuery search match days from to topic minFit venue group sort direction page
       minRelevance = minFit,
       venue = mfilter (not . Text.null) (Text.strip <$> venue),
       group,
-      sortBy = fromMaybe ByTotal sort,
+      sortBy = sortFor search sort,
       direction = fromMaybe Descending direction,
       page = max 1 (fromMaybe 1 page)
     }
 
--- Nothing lists all papers, not just the library's.
 libraryShelf :: Maybe Json.LibraryShelf -> Bool -> Maybe Shelf
 libraryShelf shelf starredOnly
   | isNothing shelf && not starredOnly = Nothing

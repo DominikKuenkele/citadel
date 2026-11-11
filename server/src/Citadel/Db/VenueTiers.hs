@@ -1,6 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 
-module Citadel.Db.VenueTiers (TierRow (..), SourceVenue (..), tierRows, venuesMatching, mergeTargets, isVenue, isAnthologyVenue, setTier) where
+module Citadel.Db.VenueTiers (TierRow (..), SourceVenue (..), tierRows, ratedVenues, venuesMatching, mergeTargets, isVenue, isAnthologyVenue, setTier) where
 
 import Citadel.Domain.Venue (Tier, parseTier, tierText)
 import Data.Foldable (toList)
@@ -12,8 +12,6 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (resultlessStatement, singletonStatement, vectorStatement)
 
--- A venue as rated in Settings, with one of its proceedings titles to tell the
--- Anthology's short keys apart.
 data TierRow = TierRow
   { venue :: Text,
     example :: Maybe Text,
@@ -23,7 +21,6 @@ data TierRow = TierRow
     aliases :: [SourceVenue]
   }
 
--- A source's venue that stands for a rated venue, by the name the source gives it.
 data SourceVenue = SourceVenue
   { source :: Text,
     sourceId :: Text,
@@ -31,8 +28,11 @@ data SourceVenue = SourceVenue
     manual :: Bool
   }
 
--- Rated venues first, then the ones with the most papers; the filter matches the key
--- or the proceedings title.
+ratedVenues :: Session (Map.Map Text Tier)
+ratedVenues = do
+  rows <- Session.statement () [vectorStatement| select venue :: text, tier :: text from venue_tiers |]
+  pure (Map.fromList [(venue, tier) | (venue, raw) <- toList rows, Just tier <- [parseTier raw]])
+
 tierRows :: Maybe Text -> Session [TierRow]
 tierRows search = do
   rows <-
@@ -71,8 +71,6 @@ tierRows search = do
     | (venue, example, papers, inAnthology, tier) <- toList rows
     ]
 
--- The venues with the most papers whose key or proceedings title contains the text, with
--- one title and their number of papers.
 venuesMatching :: Text -> Session [(Text, Maybe Text, Int64)]
 venuesMatching text =
   toList
@@ -87,7 +85,6 @@ venuesMatching text =
         limit 20
       |]
 
--- What a venue can be marked the same as: the Anthology's venues and the rated ones.
 mergeTargets :: Session [Text]
 mergeTargets =
   toList
@@ -100,7 +97,6 @@ mergeTargets =
         ) as targets order by venue
       |]
 
--- Whether some paper is at the venue, or it is rated.
 isVenue :: Text -> Session Bool
 isVenue venue =
   Session.statement

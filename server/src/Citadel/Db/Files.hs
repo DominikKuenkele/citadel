@@ -26,7 +26,6 @@ currentPdf (UserId userId) paperId =
         from paper_files where user_id = $1 :: int8 and paper_id = $2 :: int8 and kind = 'pdf' and not deleted
       |]
 
--- Replaces whatever PDF the paper had, under a new revision.
 savePdf :: UserId -> Int64 -> StoredFile -> Maybe Text -> Session ()
 savePdf (UserId userId) paperId file detail =
   Session.statement
@@ -39,7 +38,7 @@ savePdf (UserId userId) paperId file detail =
           added_at = now(), revision = nextval('paper_file_revisions'), deleted = false
     |]
 
--- Kept as a deleted row, so devices learn it is gone. Whether there was one.
+-- Kept as a deleted row, so devices learn it is gone.
 removePdf :: UserId -> Int64 -> Session Bool
 removePdf (UserId userId) paperId =
   (> 0)
@@ -50,6 +49,5 @@ removePdf (UserId userId) paperId =
         where user_id = $1 :: int8 and paper_id = $2 :: int8 and kind = 'pdf' and not deleted
       |]
 
--- The files some paper still has; a replaced or removed one is no longer needed.
 referencedHashes :: Session [Text]
 referencedHashes = toList <$> Session.statement () [vectorStatement| select distinct sha256 :: text from paper_files where not deleted |]

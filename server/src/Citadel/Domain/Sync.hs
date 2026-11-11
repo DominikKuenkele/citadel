@@ -5,9 +5,8 @@ import Data.Int (Int64)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
--- What a device did offline, in the order it did it. A group it created goes by a temporary,
--- negative id until the server has given it a real one. All of these can be repeated harmlessly,
--- as a device resends them if it never saw the answer.
+-- All of these can be repeated harmlessly, as a device resends them if it never saw the
+-- answer.
 data Change
   = SetStatus {paperId :: Int64, status :: Maybe ReadStatus}
   | SetStar {paperId :: Int64, starred :: Bool}

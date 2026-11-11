@@ -17,8 +17,6 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (resultlessStatement, singletonStatement, vectorStatement)
 
--- The papers with the entry's Anthology id, arXiv id or DOI, in that order, each with
--- whether it has an arXiv id and an Anthology id.
 matchingPapers :: ImportedPaper -> Session [(Int64, Bool, Bool)]
 matchingPapers p =
   toList
@@ -33,14 +31,12 @@ matchingPapers p =
         group by id, arxiv_id, acl_id order by min(rank), id
       |]
 
--- The duplicates are merged into the kept paper with the next merge.
 requestMerge :: Int64 -> [Int64] -> Session ()
 requestMerge keep dups =
   Session.statement
     (keep, Vector.fromList dups)
     [resultlessStatement| insert into merge_requests (dup_id, keep_id) select unnest($2 :: int8[]), $1 :: int8 on conflict do nothing |]
 
--- A paper only the import knows; the workers look it up and embed it like any other.
 insertImported :: ImportedPaper -> Session Int64
 insertImported p =
   Session.statement
@@ -63,7 +59,6 @@ insertImported p =
       returning id :: int8
     |]
 
--- The user's entry, replacing one imported before.
 saveEntry :: UserId -> Int64 -> Text -> Session ()
 saveEntry (UserId userId) paperId bibtex =
   Session.statement

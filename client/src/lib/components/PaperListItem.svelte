@@ -16,14 +16,11 @@
 		paper: PaperItem;
 		compact: boolean;
 		grabbable?: boolean;
-		// Where a paper can be made a seed, of the topic open or of any of these.
 		seeding?: { topicId: number | undefined; topics: TopicItem[] };
 		groups: GroupItem[];
-		// The paper joined or left a group.
 		ongroupschange?: () => void;
 	} = $props();
 
-	// The paper's marks as changed here, until the list loads again.
 	let entry = $derived(paper.entry);
 	let seed = $derived(paper.seed);
 </script>

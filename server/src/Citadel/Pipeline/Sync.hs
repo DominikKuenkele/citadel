@@ -29,8 +29,8 @@ data Pull = Pull
     removed :: [Int64]
   }
 
--- What changed since a device's revision, or the whole library for one that has none yet. The
--- revision is read first: a change arriving meanwhile is then sent again, rather than skipped.
+-- The revision is read first: a change arriving meanwhile is then sent again, rather than
+-- skipped.
 pull :: UserId -> Int64 -> App Pull
 pull user since = traced "sync_pull" $ do
   count "citadel.sync.pulls" [("kind", if since <= 0 then "whole" else "changes")]
@@ -42,7 +42,6 @@ pull user since = traced "sync_pull" $ do
   hashes <- runDb (Library.pdfHashes user (Set.toList present))
   pure Pull {revision, papers = [(s, p, Map.lookup p.paperId hashes) | (s, p) <- papers], removed}
 
--- Each change in turn, with why it was refused, if it was, and the real ids of the new groups.
 apply :: UserId -> [Change] -> App ([Maybe Text], Map Int64 Int64)
 apply user changes = traced "sync_push" $ do
   (results, ids) <- foldM step ([], Map.empty) changes

@@ -13,12 +13,9 @@ data Config = Config
     oaApiKey :: Text,
     -- Stands in for the auth proxy's user locally; never set behind the proxy.
     devUser :: Maybe Text,
-    -- Keeps a local database small: each source imports at most this many papers per run.
     importLimit :: Maybe Int,
     embedderUrl :: Text,
-    -- Where PDFs are kept; back it up with the database.
     pdfDir :: FilePath,
-    -- The client app as built by `task web:build`.
     webDir :: FilePath
   }
 

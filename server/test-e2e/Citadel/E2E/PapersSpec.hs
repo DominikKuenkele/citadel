@@ -28,6 +28,12 @@ spec = around withCitadel $ describe "the paper list" $ do
       page `shouldSatisfy` has "Neural Machine Translation"
       page `shouldNotSatisfy` has "Parsing with Grammars"
 
+  it "orders search results by how well they match: a hit in the title before one among the authors" $ \c -> do
+    _ <- insertPaper c (fixture "Grammar Induction" day)
+    _ <- insertPaper c (fixture "Parsing Text" day) {authors = ["Grace Grammarly"], citations = 900}
+    get c alice "/api/papers?q=gramma" >>= (`shouldSatisfy` appearsBefore "Grammar Induction" "Parsing Text")
+    get c alice "/api/papers?q=gramma&sort=total" >>= (`shouldSatisfy` appearsBefore "Parsing Text" "Grammar Induction")
+
   it "filters by a date range and sorts by date in either direction" $ \c -> do
     _ <- insertPaper c (fixture "January paper" (fromGregorian 2020 1 15))
     _ <- insertPaper c (fixture "June paper" (fromGregorian 2020 6 15))
@@ -61,7 +67,6 @@ spec = around withCitadel $ describe "the paper list" $ do
     -- Its vector matches the seed's exactly, but comes from another model, so it isn't compared.
     filtered `shouldNotSatisfy` has "Other model paper"
 
-    -- A paper is fitted as it gets its vector, and removing the seed takes the fits along.
     late <- insertPaper c (fixture "Late paper" day)
     runApp' c (embedBatch [(late, "Late paper", "Abstract of Late paper")])
     queryText c ("select count(*)::text from topic_fits where paper_id = " <> showText late) `shouldReturn` "1"

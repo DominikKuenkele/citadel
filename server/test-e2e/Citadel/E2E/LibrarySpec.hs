@@ -35,7 +35,6 @@ spec = around withCitadel $
       everything `shouldSatisfy` has "Paper to keep"
       everything `shouldNotSatisfy` has "Paper never marked"
 
-      -- Status and star combine.
       _ <- send c "PUT" (paperUrl keeper "/status") "{\"status\":\"toRead\"}"
       titles <$> shelf c "reading-list&starred" `shouldReturn` ["Paper to keep"]
       _ <- send c "PUT" (paperUrl keeper "/status") "{}"
@@ -43,7 +42,6 @@ spec = around withCitadel $
       (.status) <$> send c "PUT" (paperUrl toRead "/status") "{\"status\":\"Read\"}" `shouldReturn` 400
       shelf c "reading-list" >>= (`shouldSatisfy` has "Paper to read")
 
-      -- Reading it takes it off the reading list.
       _ <- send c "PUT" (paperUrl toRead "/status") "{\"status\":\"haveRead\"}"
       shelf c "reading-list" >>= (`shouldNotSatisfy` has "Paper to read")
       shelf c "read" >>= (`shouldSatisfy` has "Paper to read")
@@ -84,7 +82,6 @@ spec = around withCitadel $
       get c alice "/api/groups" >>= (`shouldSatisfy` has "\"path\":[\"Thesis\",\"Related work\"]")
 
       _ <- send c "PUT" (paperUrl paper ("/groups/" <> related)) ""
-      -- A group counts its subgroups' papers too.
       get c alice "/api/groups" >>= (`shouldSatisfy` has "\"name\":\"Thesis\",\"depth\":0,\"path\":[\"Thesis\"],\"papers\":1")
       byThesis <- shelf c ("library&group=" <> thesis)
       byThesis `shouldSatisfy` has "Grouped paper"
@@ -125,8 +122,6 @@ spec = around withCitadel $
       byGroup `shouldSatisfy` has "@misc{lovelace-2026-parsing,"
       byGroup `shouldNotSatisfy` has "singh-etal"
 
-      -- A key stays once given, even if the paper's data would make another one now, and
-      -- even if the paper leaves the library and comes back.
       exec c ("update papers set title = 'Grammars Revisited' where id = " <> showText preprint)
       _ <- send c "PUT" (paperUrl preprint "/star") "{\"starred\":false}"
       _ <- send c "DELETE" (paperUrl preprint ("/groups/" <> thesis)) ""
@@ -134,7 +129,6 @@ spec = around withCitadel $
       _ <- send c "PUT" (paperUrl preprint "/star") "{\"starred\":true}"
       get c alice (paperUrl preprint "/bibtex") >>= (`shouldSatisfy` has "@misc{lovelace-2026-parsing,")
 
-      -- Until its Anthology entry is imported, an Anthology paper's key isn't kept.
       waiting <- insertPaper c (fixture "Waiting for the Anthology" day) {aclId = Just "2026.acl-long.7"}
       _ <- send c "PUT" (paperUrl waiting "/star") "{\"starred\":true}"
       get c alice (paperUrl waiting "/bibtex") >>= (`shouldSatisfy` has "this key may still change")
@@ -151,7 +145,6 @@ spec = around withCitadel $
       header "Content-Disposition" opened `shouldSatisfy` maybe False (Text.isInfixOf "filename=\"lovelace-2026-hierarchical - Hierarchical Low-Rank Reparameterization.pdf\"")
       -- Opening it reads the key the paper would get, without giving it out.
       queryText c "select count(*)::text from citation_keys" `shouldReturn` "0"
-      -- The PDF alone puts the paper into the library.
       shelf c "library" >>= (`shouldSatisfy` has "Hierarchical Low-Rank Reparameterization")
 
       imported <- queryText c "select revision::text from paper_files"
@@ -160,7 +153,6 @@ spec = around withCitadel $
       ((.body) <$> putBytes c alice (url "") "<html>not a pdf</html>") `shouldReturn` "{\"outcome\":\"refused\",\"reason\":\"That isn't a PDF.\"}"
       queryText c ("select source || ' ' || (revision > " <> imported <> ") || ' ' || deleted from paper_files") `shouldReturn` "upload true false"
 
-      -- A file gone from disk, say after restoring only the database, is not found.
       stored <- listStoredPaths c.env.envPdfDir
       forM_ stored removeFile
       (.status) <$> get c alice (url "") `shouldReturn` 404
@@ -171,12 +163,10 @@ spec = around withCitadel $
       queryText c "select count(*)::text from library_entries" `shouldReturn` "0"
       (.status) <$> get c (Just "bob") (url "") `shouldReturn` 404
 
-      -- A preprint's PDF comes from arXiv, which names the version it served.
       preprint <- insertPaper c (fixture "Only on arXiv" day) {arxivId = Just "2601.08892"}
       _ <- send c "POST" (paperUrl preprint "/pdf/import") ""
       queryText c ("select source || ' ' || detail from paper_files where paper_id = " <> showText preprint) `shouldReturn` "arxiv 2601.08892v2.pdf"
 
-      -- When the Anthology fails, the import goes on to arXiv.
       both <- insertPaper c (fixture "Anthology unavailable" day) {arxivId = Just "2602.00001", aclId = Just "2026.unavailable-1.1"}
       _ <- send c "POST" (paperUrl both "/pdf/import") ""
       queryText c ("select source from paper_files where paper_id = " <> showText both) `shouldReturn` "arxiv"
@@ -217,7 +207,6 @@ send c verb path body = sendJson c alice verb path (LBS.fromStrict (encodeUtf8 b
 shelf :: Citadel -> Text -> IO Response
 shelf c name = get c alice ("/api/papers?shelf=" <> name)
 
--- The new group's id.
 newGroup :: Citadel -> Text -> Maybe Text -> IO Text
 newGroup c name parent = do
   _ <- send c "POST" "/api/groups" ("{\"name\":\"" <> name <> "\"" <> foldMap (",\"parent\":" <>) parent <> "}")

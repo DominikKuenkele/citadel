@@ -1,7 +1,6 @@
 import type { EntryOutcome, LibraryEntry } from '#lib/api/generated/model/index.ts';
 import { showToast } from '#lib/ui/toast.svelte.ts';
 
-// The entry after a change, or undefined once the paper left the library; a refusal is shown.
 export function afterChange(outcome: EntryOutcome, before: LibraryEntry | undefined) {
 	switch (outcome.outcome) {
 		case 'changed':
@@ -14,8 +13,6 @@ export function afterChange(outcome: EntryOutcome, before: LibraryEntry | undefi
 	}
 }
 
-// Shows a change at once, then settles on what `change` answers. If it fails the entry goes back
-// to what it was.
 export async function optimistically(
 	before: LibraryEntry | undefined,
 	next: { [Field in keyof LibraryEntry]?: LibraryEntry[Field] | undefined },

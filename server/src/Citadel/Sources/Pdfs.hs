@@ -11,9 +11,8 @@ import Data.Text.Encoding (decodeUtf8Lenient)
 import Network.HTTP.Client (HttpException, httpLbs, parseRequest, requestHeaders, responseBody, responseHeaders, responseStatus)
 import Network.HTTP.Types (statusCode)
 
--- The PDF at a path of the source, and the file name the source gives it (arXiv's names
--- carry the version, e.g. 2601.08892v2.pdf). Someone is waiting for it, so a failure isn't
--- retried but answered, and the next source can be tried.
+-- Someone is waiting for it, so a failure isn't retried but answered, and the next source
+-- can be tried.
 fetchPdf :: Endpoint -> Text -> IO (Either Text (LBS.ByteString, Maybe Text))
 fetchPdf endpoint path = traced "pdf.fetch" $ do
   request <- parseRequest (Text.unpack (endpoint.baseUrl <> path))

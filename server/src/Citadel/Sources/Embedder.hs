@@ -10,14 +10,13 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Network.HTTP.Client (RequestBody (..), method, parseRequest, requestBody, requestHeaders)
 
--- The vectors of the papers sent, in their order, and the model that made them.
 data Embedded = Embedded
   { model :: Text,
     vectors :: [[Float]]
   }
 
--- Papers go in as title and abstract. A vector count that doesn't match would pair
--- vectors with the wrong papers, so it fails instead.
+-- A vector count that doesn't match would pair vectors with the wrong papers, so it fails
+-- instead.
 embed :: Endpoint -> [(Text, Text)] -> IO Embedded
 embed endpoint papers = traced "embedder.embed" $ do
   embedded <-
@@ -27,7 +26,6 @@ embed endpoint papers = traced "embedder.embed" $ do
     then pure embedded
     else throwIO (userError ("The embedder returned " <> show (length embedded.vectors) <> " vectors for " <> show (length papers) <> " papers"))
 
--- A search query's vector, among the papers' vectors of the model it answers with.
 embedQuery :: Endpoint -> Text -> IO (Text, [Float])
 embedQuery endpoint query =
   traced "embedder.query" . post endpoint "/query" (object ["query" .= query]) $
@@ -46,7 +44,6 @@ post endpoint path content parse = do
         }
   either (throwIO . userError) pure (Aeson.eitherDecode body >>= parseEither parse)
 
--- The model the embedder runs now; vectors made by any other one are made again.
 currentModel :: Endpoint -> IO Text
 currentModel endpoint = traced "embedder.health" $ do
   request <- parseRequest (Text.unpack (endpoint.baseUrl <> "/health"))

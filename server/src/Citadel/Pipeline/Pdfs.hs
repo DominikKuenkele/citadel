@@ -31,8 +31,6 @@ import Data.Time (addUTCTime, getCurrentTime)
 import System.Directory (doesFileExist)
 import UnliftIO.Exception (displayException, tryAny)
 
--- From the first source that has it, the published version first. Answers the paper's
--- entry, which the PDF puts into the library.
 importPdf :: UserId -> Int64 -> App (Either Text Entry)
 importPdf user paperId = traced "import_pdf" $ do
   papers <- runDb (Papers.papersByIds [paperId])
@@ -70,14 +68,11 @@ keep user paperId source detail content = do
   runDb (Files.savePdf user paperId StoredFile {sha256 = hash, size = LBS.length content, source = sourceText source} detail)
   runDb (Library.change user paperId id)
 
--- The paper may leave the library if nothing else keeps it there.
 removePdf :: UserId -> Int64 -> App Entry
 removePdf user paperId = traced "remove_pdf" $ do
   _ <- runDb (Files.removePdf user paperId)
   runDb (Library.change user paperId id)
 
--- The stored PDF and the name to give it; nothing if there is none, or its file is missing
--- (say, a backup restored without its files).
 openPdf :: UserId -> Int64 -> App (Maybe (LBS.ByteString, Text))
 openPdf user paperId = traced "open_pdf" $ do
   stored <- runDb (Files.currentPdf user paperId)
@@ -92,7 +87,6 @@ openPdf user paperId = traced "open_pdf" $ do
         else pure Nothing
     _ -> pure Nothing
 
--- The text of the paper's PDF in the user's library, taken now if the worker hasn't yet.
 paperText :: UserId -> Int64 -> App (Either Text Text)
 paperText user paperId =
   traced "paper_text" $
@@ -102,7 +96,6 @@ paperText user paperId =
         text <- maybe (extracted file.sha256) pure =<< runDb (FileTexts.textOf file.sha256)
         pure (maybe (Left "The PDF has no text to take, as scans don't.") Right text)
 
--- The texts of stored PDFs, for searching them, a batch at a time.
 extractTexts :: App ()
 extractTexts = traced "extract_texts" $ do
   pending <- runDb (FileTexts.unextracted 20)
@@ -121,9 +114,7 @@ extracted hash = do
       logError ("The text of file " <> hash <> " can't be kept: " <> Text.pack (displayException e))
       Nothing <$ runDb (FileTexts.saveText hash Nothing)
 
--- Deletes stored files no PDF refers to any more, and ones left half-written. A file is
--- written before its row is saved, so only files older than an hour go, never one whose
--- row is about to be saved.
+-- A file is written before its row is saved, so only files older than an hour go.
 cleanUpFiles :: App ()
 cleanUpFiles = traced "clean_up_files" $ do
   dir <- asks envPdfDir

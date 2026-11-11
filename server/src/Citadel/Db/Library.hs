@@ -17,10 +17,8 @@ import Hasql.TH (maybeStatement, resultlessStatement, rowsAffectedStatement, sin
 import Hasql.Transaction qualified as Transaction
 import Hasql.Transaction.Sessions qualified as Transaction
 
--- Applies a change to a paper's entry, creating it or removing it when it ends up empty.
--- Returns the entry as it is now. Serializable, since a paper without an entry has no row to
--- lock, and two changes at once would otherwise both start from no entry. Groups must be the
--- user's; the caller checks that.
+-- Serializable, since a paper without an entry has no row to lock, and two changes at once
+-- would otherwise both start from no entry. Groups must be the user's; the caller checks that.
 change :: UserId -> Int64 -> (Entry -> Entry) -> Session Entry
 change (UserId userId) paperId f = Transaction.transaction Transaction.Serializable Transaction.Write $ do
   current <-
@@ -79,7 +77,6 @@ changedSince (UserId userId) revision =
       (userId, revision)
       [vectorStatement| select paper_id :: int8 from library_changes where user_id = $1 :: int8 and revision > $2 :: int8 |]
 
--- The content of the papers' stored PDFs, for telling whether a device has it.
 pdfHashes :: UserId -> [Int64] -> Session (Map.Map Int64 Text)
 pdfHashes (UserId userId) papers =
   Map.fromList . toList
@@ -87,7 +84,6 @@ pdfHashes (UserId userId) papers =
       (userId, Vector.fromList papers)
       [vectorStatement| select paper_id :: int8, sha256 :: text from paper_files where user_id = $1 :: int8 and paper_id = any ($2 :: int8[]) and kind = 'pdf' and not deleted |]
 
--- Pairs of group and paper.
 groupMembers :: UserId -> Session [(Int64, Int64)]
 groupMembers (UserId userId) =
   toList
@@ -100,7 +96,6 @@ listGroups (UserId userId) = do
   rows <- Session.statement userId [vectorStatement| select id :: int8, parent_id :: int8?, name :: text, position :: int4 from library_groups where user_id = $1 :: int8 |]
   pure [Group {groupId, parentId, name, position = fromIntegral position} | (groupId, parentId, name, position) <- toList rows]
 
--- Nothing when a sibling already has the name. A new group comes after its siblings.
 createGroup :: UserId -> Maybe Int64 -> Text -> Session (Maybe Int64)
 createGroup (UserId userId) parent name =
   Session.statement
@@ -118,7 +113,6 @@ renameGroup (UserId userId) groupId name =
     (userId, groupId, name)
     [resultlessStatement| update library_groups set name = $3 :: text where user_id = $1 :: int8 and id = $2 :: int8 |]
 
--- Puts the group under the parent, with the given positions for the parent's groups.
 moveGroup :: UserId -> Int64 -> Maybe Int64 -> [(Int64, Int)] -> Session ()
 moveGroup (UserId userId) groupId parent positions = Transaction.transaction Transaction.ReadCommitted Transaction.Write $ do
   Transaction.statement
@@ -132,7 +126,6 @@ moveGroup (UserId userId) groupId parent positions = Transaction.transaction Tra
       where library_groups.user_id = $1 :: int8 and library_groups.id = placed.id
     |]
 
--- Deletes the groups below it too.
 deleteGroup :: UserId -> Int64 -> Session Bool
 deleteGroup (UserId userId) groupId =
   (> 0) <$> Session.statement (userId, groupId) [rowsAffectedStatement| delete from library_groups where user_id = $1 :: int8 and id = $2 :: int8 |]
@@ -144,10 +137,8 @@ papersInGroups (UserId userId) groups =
       (userId, Vector.fromList (Set.toList groups))
       [vectorStatement| select distinct paper_id :: int8 from entry_groups where user_id = $1 :: int8 and group_id = any ($2 :: int8[]) |]
 
--- Of the given papers, those in the user's library with their citation keys, in the given
--- order. Papers without a key get the ones `choose` picks, given the keys the user already
--- has, and keep them. One serializable transaction, so two requests at once can't hand out
--- keys that aren't the stored ones.
+-- One serializable transaction, so two requests at once can't hand out keys that aren't the
+-- stored ones.
 assignKeys :: UserId -> [Int64] -> (Set Text -> [Int64] -> [(Int64, Text)]) -> Session (Set Text, [(Int64, Maybe Text)])
 assignKeys (UserId userId) papers choose = Transaction.transaction Transaction.Serializable Transaction.Write $ do
   inLibrary <-
@@ -166,7 +157,6 @@ assignKeys (UserId userId) papers choose = Transaction.transaction Transaction.S
     [resultlessStatement| insert into citation_keys (user_id, paper_id, key) select $1 :: int8, paper, key from unnest($2 :: int8[], $3 :: text[]) as given (paper, key) |]
   pure (Set.fromList (Map.elems keys), [(p, Map.lookup p keys) | p <- wanted])
 
--- Like assignKeys, without giving out keys.
 lookUpKeys :: UserId -> [Int64] -> Session (Set Text, [(Int64, Maybe Text)])
 lookUpKeys (UserId userId) papers = do
   inLibrary <-
@@ -177,9 +167,8 @@ lookUpKeys (UserId userId) papers = do
   existing <- Map.fromList . toList <$> Session.statement userId [vectorStatement| select paper_id :: int8, key :: text from citation_keys where user_id = $1 :: int8 |]
   pure (Set.fromList (Map.elems existing), [(p, Map.lookup p existing) | p <- papers, p `Set.member` inLibrary])
 
--- A key the user brought, for a paper that has none yet, if no other paper has it. In a
--- transaction because the key's uniqueness is checked at commit: in autocommit a clash arrives
--- after the insert's own result, which hasql leaves unread on the connection.
+-- In a transaction because the key's uniqueness is checked at commit: in autocommit a clash
+-- arrives after the insert's own result, which hasql leaves unread on the connection.
 adoptKey :: UserId -> Int64 -> Text -> Session ()
 adoptKey (UserId userId) paperId key =
   Transaction.transaction Transaction.Serializable Transaction.Write $

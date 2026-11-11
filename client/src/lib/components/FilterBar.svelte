@@ -5,7 +5,7 @@
 	import DateField from '#lib/components/DateField.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import type { Matching, Sort } from '#lib/library/types.ts';
-	import type { Filters, View } from '#lib/papers.ts';
+	import { sortOf, type Filters, type View } from '#lib/papers.ts';
 
 	let {
 		filters,
@@ -19,7 +19,6 @@
 	}: {
 		filters: Filters;
 		withPeriod: boolean;
-		// The library's own filters.
 		withStatus?: boolean;
 		defaultView?: View;
 		sortable: Sort[];
@@ -85,7 +84,6 @@
 
 	let untilOpen = $state(false);
 
-	// A range is picked in one go, and without its start there is no range.
 	function pickFrom(from: string | undefined) {
 		const hadEnd = filters.to !== undefined;
 		set({ from, days: undefined, ...(from ? {} : { to: undefined }) });
@@ -310,7 +308,7 @@
 			<div class={pill}>
 				<span class="text-muted">Sort</span>
 				<Select
-					value={filters.sort ?? 'total'}
+					value={sortOf(filters)}
 					options={sorts}
 					label="Sort by"
 					onchange={(sort) => set({ sort })}

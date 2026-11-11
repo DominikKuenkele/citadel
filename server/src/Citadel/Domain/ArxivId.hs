@@ -7,9 +7,7 @@ import Data.Text qualified as Text
 newtype ArxivId = ArxivId Text
   deriving stock (Eq, Ord, Show)
 
--- Accepts the YYMM.NNNNN scheme used since 2007 and the older archive/YYMMNNN one
--- (e.g. cmp-lg/9710001). Versions are dropped because a paper is tracked across
--- all of its revisions.
+-- Versions are dropped because a paper is tracked across all of its revisions.
 parseArxivId :: Text -> Maybe ArxivId
 parseArxivId raw
   | modern base || legacy base = Just (ArxivId base)

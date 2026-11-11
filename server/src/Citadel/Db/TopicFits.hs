@@ -1,11 +1,9 @@
 {-# LANGUAGE QuasiQuotes #-}
 
--- How close each embedded paper comes to each topic's seeds: the cosine similarity to its
--- closest positive and closest negative seed. Kept rather than computed per request, since
--- comparing every paper with every seed took seconds. A paper is never compared with
--- itself, so making it a seed doesn't inflate its own score, and only with seeds embedded
--- by the same model, since vectors of different models don't compare. Papers no positive
--- seed reaches have no row.
+-- Kept rather than computed per request, since comparing every paper with every seed took
+-- seconds. A paper is never compared with itself, so making it a seed doesn't inflate its own
+-- score, and only with seeds embedded by the same model, since vectors of different models
+-- don't compare.
 --
 -- Each runs in the transaction of the change it follows, so fits can't fall behind their
 -- seeds or vectors. The topics are locked first: two refits of one topic, each deleting
@@ -14,17 +12,23 @@ module Citadel.Db.TopicFits
   ( refitTopics,
     refitTopicsSeededBy,
     fitPapers,
+    fitsChangedAt,
+    topicFits,
   )
 where
 
+import Citadel.Domain.User (UserId (..))
 import Data.Foldable (toList)
 import Data.Int (Int64)
+import Data.Time (UTCTime)
 import Data.Vector qualified as Vector
-import Hasql.TH (resultlessStatement, vectorStatement)
+import Hasql.Session (Session)
+import Hasql.Session qualified as Session
+import Hasql.TH (maybeStatement, resultlessStatement, singletonStatement, vectorStatement)
 import Hasql.Transaction (Transaction)
 import Hasql.Transaction qualified as Transaction
+import Hasql.Transaction.Sessions qualified as Transaction
 
--- After their seeds changed.
 refitTopics :: [Int64] -> Transaction ()
 refitTopics [] = pure ()
 refitTopics topicIds = do
@@ -52,8 +56,6 @@ refitTopics topicIds = do
   where
     ids = Vector.fromList topicIds
 
--- After papers got a new vector, or became seeds by a merge: the topics they seed compare
--- everything with them anew.
 refitTopicsSeededBy :: [Int64] -> Transaction ()
 refitTopicsSeededBy [] = pure ()
 refitTopicsSeededBy paperIds =
@@ -62,7 +64,6 @@ refitTopicsSeededBy paperIds =
       (Vector.fromList paperIds)
       [vectorStatement| select distinct topic_id :: int8 from topic_seeds where paper_id = any ($1 :: int8[]) |]
 
--- After papers got a new vector: their fits to every topic.
 fitPapers :: [Int64] -> Transaction ()
 fitPapers [] = pure ()
 fitPapers paperIds = do
@@ -88,3 +89,22 @@ fitPapers paperIds = do
     |]
   where
     ids = Vector.fromList paperIds
+
+fitsChangedAt :: UserId -> Int64 -> Session (Maybe UTCTime)
+fitsChangedAt (UserId userId) topicId =
+  Session.statement
+    (userId, topicId)
+    [maybeStatement| select fits_changed_at :: timestamptz from topics where id = $2 :: int8 and user_id = $1 :: int8 |]
+
+topicFits :: Int64 -> Session (Maybe (UTCTime, [(Int64, Double, Maybe Double)]))
+topicFits topicId = Transaction.transaction Transaction.RepeatableRead Transaction.Read $ do
+  changedAt <- Transaction.statement topicId [maybeStatement| select fits_changed_at :: timestamptz from topics where id = $1 :: int8 |]
+  (ids, positives, negatives) <-
+    Transaction.statement
+      topicId
+      [singletonStatement|
+        select coalesce(array_agg(paper_id), '{}') :: int8[], coalesce(array_agg(positive), '{}') :: float8[],
+               coalesce(array_agg(negative), '{}') :: float8?[]
+        from topic_fits where topic_id = $1 :: int8
+      |]
+  pure ((\at -> (at, zip3 (Vector.toList ids) (Vector.toList positives) (Vector.toList negatives))) <$> changedAt)

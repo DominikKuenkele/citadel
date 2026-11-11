@@ -1,17 +1,23 @@
-module Citadel.App (Env (..), App, runApp) where
+module Citadel.App (Env (..), Cache (..), newCache, App, runApp) where
 
+import Citadel.Domain.Catalog (Catalog)
+import Citadel.Domain.Fits (Fits)
+import Citadel.Domain.Vectors (Vectors)
 import Citadel.Sources.Http (Endpoint)
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
+import Control.Concurrent.MVar (MVar, newMVar)
 import Control.Monad.Reader (ReaderT, runReaderT)
+import Data.Int (Int64)
+import Data.Map.Strict (Map)
 import Data.Text (Text)
+import Data.Time (UTCTime)
 import Hasql.Pool (Pool)
 
 data Env = Env
   { envPool :: Pool,
     envArxiv :: Endpoint,
     envAnthology :: Endpoint,
-    -- arXiv serves its PDFs from another host than its OAI interface.
     envArxivPdf :: Endpoint,
     envEmbedder :: Endpoint,
     envSemanticScholar :: SemanticScholar.Client,
@@ -19,8 +25,18 @@ data Env = Env
     envDevUser :: Maybe Text,
     envImportLimit :: Maybe Int,
     envPdfDir :: FilePath,
-    envWebDir :: FilePath
+    envWebDir :: FilePath,
+    envCache :: Cache
   }
+
+data Cache = Cache
+  { catalog :: MVar (Maybe (UTCTime, Catalog)),
+    vectors :: MVar (Maybe (UTCTime, Vectors)),
+    fits :: MVar (Map Int64 (UTCTime, (Fits, (Double, Double))))
+  }
+
+newCache :: IO Cache
+newCache = Cache <$> newMVar Nothing <*> newMVar Nothing <*> newMVar mempty
 
 type App = ReaderT Env IO
 

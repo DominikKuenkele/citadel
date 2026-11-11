@@ -1,5 +1,3 @@
-// The apps' library: the last pull plus the changes not yet sent, kept on the device. Changes apply
-// here at once and go to the server when there is one, which then has the last word.
 import {
 	deleteApiPapersPaperIdPdf,
 	getApiSync,
@@ -40,13 +38,11 @@ export const syncState = $state({
 	refused: [] as string[]
 });
 
-// What the rest of the app does about a sync; the sync itself knows nothing of pages.
 export const on = {
 	libraryChanged: (): void => {},
 	newGroups: async (_ids: Map<number, number>): Promise<void> => {}
 };
 
-// The first time on a device, what it takes for there to be a library at all.
 let firstPull: Promise<void> | undefined;
 
 let base: Stored = { ...emptySnapshot, format };

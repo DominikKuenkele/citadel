@@ -58,7 +58,6 @@ pub fn finish_file(app: AppHandle, name: String) -> Result<(), String> {
     fs::rename(&temporary, &target).map_err(|e| e.to_string())
 }
 
-// What was being written when the app was last stopped, and might never be written again.
 #[tauri::command(async)]
 pub fn remove_partial_files(app: AppHandle) -> Result<(), String> {
     let folder = place(&app, "any")?;
@@ -96,7 +95,6 @@ pub fn remove_file(app: AppHandle, name: String) -> Result<(), String> {
 const COPIES_LAST: Duration = Duration::from_secs(24 * 60 * 60);
 const LONGEST_TITLE: usize = 200;
 
-// What a title may be as a file name on any of the systems the apps run on.
 fn file_name(title: &str) -> String {
     let spaced: String = title
         .chars()

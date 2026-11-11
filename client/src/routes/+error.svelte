@@ -6,7 +6,6 @@
 	const unreachable = $derived(page.error?.unreachable ?? false);
 	const retryEvery = 15 * 1000;
 
-	// The page comes back by itself once the server does.
 	$effect(() => {
 		if (!unreachable) return;
 		const timer = setInterval(invalidateAll, retryEvery);

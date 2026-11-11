@@ -1,5 +1,4 @@
 #!/bin/sh
-# What `task check`, `task test` and `task test:e2e` do locally, against the job's Postgres.
 set -eu
 
 export CABAL_DIR="$CI_PROJECT_DIR/.cabal"

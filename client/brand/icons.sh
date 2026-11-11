@@ -1,5 +1,4 @@
 #!/bin/sh
-# Every icon and logo from brand/emblem.png (no text) and brand/logo.png (with text). Run from client/.
 set -eu
 
 # Square around the emblem's ring, measured by fitting a circle to it: centre (626, 614), radius 506.

@@ -41,9 +41,8 @@ data Page = Page
   }
   deriving stock (Eq, Show)
 
--- OAI-PMH `from` filters on the last modification, not on submission: without it
--- the whole cs.CL set is harvested, with it everything changed since that day.
--- The handler returns whether to go on with the next page.
+-- OAI-PMH `from` filters on the last modification, not on submission: without it the whole
+-- cs.CL set is harvested, with it everything changed since that day.
 harvest :: (MonadUnliftIO m) => Endpoint -> Maybe Day -> (Page -> m Bool) -> m ()
 harvest endpoint from handle = go ("verb=ListRecords&set=cs:cs:CL&metadataPrefix=arXivRaw" <> foldMap (("&from=" <>) . Text.pack . iso8601Show) from)
   where

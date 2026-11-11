@@ -11,7 +11,6 @@ import Data.Text.Encoding (decodeUtf8Lenient)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), Manager, Request, Response, host, httpLbs, requestHeaders, responseBody, responseHeaders, responseStatus)
 import Network.HTTP.Types (Status (..))
 
--- Where a source is reached; the end-to-end tests point it at a local fake.
 data Endpoint = Endpoint
   { manager :: Manager,
     baseUrl :: Text
@@ -44,7 +43,6 @@ unreachable = \case
 send :: Manager -> Request -> IO LBS.ByteString
 send manager request = responseBody <$> sendWithRetry manager request
 
--- Nothing when the resource still has the given ETag; otherwise its new ETag and body.
 sendConditional :: Manager -> Request -> Maybe ByteString -> IO (Maybe (Maybe ByteString, LBS.ByteString))
 sendConditional manager request etag = do
   response <- sendWithRetry manager request {requestHeaders = [("If-None-Match", e) | Just e <- [etag]] <> requestHeaders request}

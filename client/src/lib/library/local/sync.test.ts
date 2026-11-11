@@ -132,7 +132,6 @@ describe('syncing', () => {
 		await change(engine, { change: 'createGroup', groupId: -1, name: 'New' });
 		const syncing = engine.refresh();
 		await vi.waitFor(() => expect(server.push).toHaveBeenCalledOnce());
-		// While the group is on its way, a paper joins it under the temporary id.
 		await change(engine, { change: 'joinGroup', paperId: 1, groupId: -1 });
 		finish(applied([{}], [{ temporary: -1, groupId: 42 }]));
 		await syncing;

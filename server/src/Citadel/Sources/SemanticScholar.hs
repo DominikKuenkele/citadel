@@ -64,9 +64,6 @@ data VenuePage = VenuePage
     token :: Maybe Text
   }
 
--- One page (up to 1000 papers) of a venue's papers, newest first and optionally only
--- from a year on; pass the previous page's token to continue. Newest first lets a
--- limited import keep the most recent papers.
 searchVenue :: Client -> Text -> Maybe Integer -> Maybe Text -> IO VenuePage
 searchVenue client query sinceYear token = traced "semantic_scholar.venue_search" $ do
   let params =
@@ -79,7 +76,6 @@ searchVenue client query sinceYear token = traced "semantic_scholar.venue_search
       send client.manager (setQueryString [(encodeUtf8 k, encodeUtf8 <$> v) | (k, v) <- params] request) {requestHeaders = [("x-api-key", encodeUtf8 client.apiKey)]}
   either (throwIO . userError . Text.unpack) pure (parseVenuePage body)
 
--- The venue's other names, looked up through one of its papers.
 alternateVenueNames :: Client -> Text -> IO [Text]
 alternateVenueNames client ref =
   traced "semantic_scholar.venue_names" $
@@ -98,7 +94,6 @@ parseVenuePage body = first Text.pack $ do
     papers <- page .:? "data" .!= [] >>= traverse (\p -> (Just <$> venuePaper p) <|> pure Nothing)
     pure VenuePage {total, papers, token}
 
--- Papers without a year can't be placed in time, so they are skipped like unreadable ones.
 venuePaper :: Value -> Parser VenuePaper
 venuePaper = withObject "paper" $ \paper -> do
   ids <- paper .: "externalIds"
@@ -127,7 +122,6 @@ venuePaper = withObject "paper" $ \paper -> do
         precision = maybe YearPrecision (const DayPrecision) day
       }
 
--- Papers are referenced as S2 understands them (ARXIV:…, ACL:…, CorpusId:…).
 batch :: Client -> Text -> (Value -> Parser a) -> [Text] -> IO [Maybe a]
 batch _ _ _ [] = pure []
 batch client fields decode refs = do

@@ -1,6 +1,5 @@
--- The Model Context Protocol, for assistants like Claude Code: JSON-RPC over HTTP, answered
--- as plain JSON, without sessions or streams. Its tools call the JSON API's handlers, so they
--- act as the signed-in user and keep the API's rules.
+-- Its tools call the JSON API's handlers, so they act as the signed-in user and keep the
+-- API's rules.
 module Citadel.Web.Mcp (answer) where
 
 import Citadel.App (App)
@@ -36,7 +35,6 @@ import Servant (FromHttpApiData (..), ServerError (..), ToHttpApiData (..))
 import Servant.Server.Generic (AsServerT)
 import UnliftIO.Exception (displayException, fromException, tryAny)
 
--- Nothing for notifications and the client's responses, which get no answer.
 answer :: App User -> JsonRoutes (AsServerT App) -> Value -> App (Maybe Value)
 answer signedIn routes message = do
   -- Before anything else, so a wrong token fails the connection rather than a later call.
@@ -68,7 +66,6 @@ failure :: Value -> Int -> Text -> Value
 failure requestId code message =
   object ["jsonrpc" .= ("2.0" :: Text), "id" .= requestId, "error" .= object ["code" .= code, "message" .= message]]
 
--- The client's version if it is one of ours; otherwise ours, and the client decides.
 initialized :: Object -> Value
 initialized params =
   object
@@ -121,8 +118,6 @@ describe tool =
       "annotations" .= object ["readOnlyHint" .= (tool.effect == Reads), "destructiveHint" .= (tool.effect == Changes)]
     ]
 
--- Refusals the API answers with, like an unknown topic, reach the assistant as the API's
--- outcome; bad arguments and errors as a failed call it can read.
 call :: Tool -> Object -> App Value
 call tool arguments = case parseEither tool.run arguments of
   Left problem -> pure (result True (Text.pack problem))
@@ -144,7 +139,7 @@ tools :: UserId -> JsonRoutes (AsServerT App) -> [Tool]
 tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights, tiers, setTier, mergeVenue, unmergeVenue, harvestedVenues, addVenue, includeVenue, excludeVenue, status, setStatus, setStar, joinGroup, leaveGroup, createTopic, addSeed, setSeed, clearSeed, importBibtex, createGroup, renameGroup, moveGroup, deleteGroup, importPdf} =
   [ Tool
       { name = "search_papers",
-        description = "Ranks papers like Citadel's paper list, 20 a page, best first. Without a shelf it lists all stored papers. Each row has the total score and each factor's value; sorting by `text` orders search results by how well they match.",
+        description = "Ranks papers like Citadel's paper list, 20 a page, best first. Without a shelf it lists all stored papers. Each row has the total score and each factor's value; search results come by how well they match (`text`: a hit in the title counts most, then among the authors, then elsewhere) unless another sort is given.",
         effect = Reads,
         params =
           [ optional "query" "string" "What to search for: by default words that must all occur in the title or abstract, as word prefixes.",
@@ -459,7 +454,6 @@ tools user JsonRoutes {papers = listPapers, topics, groups, weights, setWeights,
     topicId = needed "topicId" "integer" ""
     paperIds = Param {name = "paperIds", required = True, schema = ["type" .= ("array" :: Text), "items" .= object ["type" .= ("integer" :: Text)]]}
 
--- The arguments as the API's request body.
 request :: (FromJSON a) => Object -> Parser a
 request = Aeson.parseJSON . Object
 
@@ -473,7 +467,6 @@ optional name kind about = Param {name, required = False, schema = ("type" .= ki
 choice :: Bool -> Text -> [Text] -> Text -> Param
 choice required name values about = Param {name, required, schema = ["type" .= ("string" :: Text), "enum" .= values] <> ["description" .= about | not (Text.null about)]}
 
--- What ranking shows of a paper, short, since an assistant reads many.
 paperRow :: Json.PaperItem -> Value
 paperRow p =
   fields
@@ -511,7 +504,6 @@ paperDetails p =
       "pdf" .= pdfUrl p.ids
     ]
 
--- The tier table without what only the settings page needs.
 tierTable :: Json.TierTable -> Value
 tierTable t = fields ["tiers" .= t.tiers, "tierScores" .= t.tierScores, "notice" .= t.notice]
 

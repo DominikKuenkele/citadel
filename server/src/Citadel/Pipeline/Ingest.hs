@@ -51,8 +51,6 @@ runWorkers = mapConcurrently_ (\Step {name, pause, work} -> forever (runStep nam
 runStepsOnce :: App ()
 runStepsOnce = for_ steps (\step -> runStep step.name step.work)
 
--- `pause` is the seconds to wait after each pass; the label and rhythm are what the status page
--- says about the step.
 data Step = Step {name :: Text, label :: Text, rhythm :: Text, pause :: Int, work :: App ()}
 
 -- Workers that ask a source what changed run hourly, since the sources change at most daily;
@@ -76,8 +74,6 @@ steps =
     hour = 60 * minute
     day = 24 * hour
 
--- What is waiting for each worker and what the papers are, read when metrics are exported; and
--- how long ago each device was last seen.
 watchWork :: Env -> IO ()
 watchWork env = do
   gauge "citadel.work.due" $ do
@@ -125,9 +121,6 @@ backfill modifiedSince = traced "backfill" $ do
   harvest modifiedSince
   logInfo "Backfill done; the server's workers embed and enrich the new papers."
 
--- Derives the values ranking uses again for every paper, after the rules deriving them
--- changed, e.g. how venues are named: otherwise only papers a source reports news about
--- would follow them.
 rederive :: App ()
 rederive = traced "rederive" (go 0 0)
   where
@@ -189,8 +182,6 @@ syncAnthology = traced "sync_anthology" $ do
         Just snapshot -> importAnthology snapshot.papers >> pure snapshot.etag
     runDb (SourceStates.saveCheck "anthology" (decodeUtf8 <$> etag))
 
--- The dump lists the newest volumes first, so a limited import keeps the newest papers.
--- Unknown arXiv papers are imported; Anthology papers are all imported already.
 findOrImport :: PaperRef -> App (Maybe Int64)
 findOrImport ref =
   runDb (Papers.findPaper ref) >>= \case
@@ -203,6 +194,7 @@ findOrImport ref =
         _ <- runDb (Papers.insertPapers (maybeToList paper))
         runDb (Papers.findPaper ref)
 
+-- The dump lists the newest volumes first, so a limited import keeps the newest papers.
 importAnthology :: [Maybe AnthologyPaper] -> App ()
 importAnthology everything = do
   limit <- asks envImportLimit
@@ -259,15 +251,13 @@ embedBatch papers = do
     TopicFits.fitPapers ids
     TopicFits.refitTopicsSeededBy ids
 
--- Papers S2 doesn't know yet stay pending and are asked about again a day later.
 enrichPending :: App ()
 enrichPending =
   traced "enrich_pending" $
     inBatches "Semantic Scholar lookup" Papers.countDueForLookup Papers.dueForLookup SemanticScholar.batchLimit $ \papers ->
       enrichBatch [(paperId, ids, doi) | (paperId, (ids, doi)) <- papers]
 
--- Papers S2 doesn't know by their arXiv or Anthology id are asked about again by DOI: it
--- links far from every Anthology paper to its Anthology id. Returns how many it knew.
+-- Asked about again by DOI, since S2 links far from every Anthology paper to its Anthology id.
 enrichBatch :: [(Int64, PaperIds, Maybe Text)] -> App Int
 enrichBatch papers = do
   semanticScholar <- asks envSemanticScholar
@@ -285,12 +275,10 @@ enrichBatch papers = do
 
 mergeDuplicates :: App [Int64]
 mergeDuplicates = do
-  -- Seeds of a merged paper move to the kept one, which their topics compare anew.
   kept <- runDb (inTransaction (Papers.mergeDuplicates >>= \kept -> kept <$ TopicFits.refitTopicsSeededBy kept))
   unless (null kept) $ logInfo ("Merged " <> number (length kept) <> " papers into their arXiv versions")
   pure kept
 
--- Papers OpenAlex found are asked about again after a week, unknown ones after a day.
 openAlexPending :: App ()
 openAlexPending =
   traced "openalex_pending" $
@@ -321,8 +309,7 @@ refreshCitations = traced "refresh_citations" $
     runDb (Papers.refreshDerived (map fst papers))
     pure (length (catMaybes results))
 
--- Pages through papers by id, so ones that stay pending can't block those after them.
--- The total is counted up front to report progress and the time left.
+-- By id, so papers that stay pending can't block those after them.
 inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, a)]) -> Int -> ([(Int64, a)] -> App Int) -> App ()
 inBatches label countDue page size process = do
   total <- runDb countDue

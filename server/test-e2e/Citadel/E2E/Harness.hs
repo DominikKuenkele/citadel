@@ -1,6 +1,3 @@
--- Runs the real application against the citadel_test database (see `task test:e2e`)
--- and a fake of its upstream sources, and talks to it over HTTP like a browser behind
--- the auth proxy would.
 module Citadel.E2E.Harness
   ( Citadel (..),
     withCitadel,
@@ -29,7 +26,7 @@ module Citadel.E2E.Harness
   )
 where
 
-import Citadel.App (App, Env (..), runApp)
+import Citadel.App (App, Env (..), newCache, runApp)
 import Citadel.Db (acquirePool)
 import Citadel.Domain.AclId (parseAclId)
 import Citadel.Domain.Venue (venueKey)
@@ -81,19 +78,19 @@ withCitadel test = do
     upstream <- newUpstream
     manager <- newManager defaultManagerSettings
     withSystemTempDirectory "citadel-pdfs" $ \pdfDir -> withSystemTempDirectory "citadel-web" $ \webDir -> do
-      -- Stands in for the built client: its page and one of its files.
       writeFile (webDir </> "index.html") "<!doctype html><title>Citadel client</title>"
       writeFile (webDir </> "robots.txt") "User-agent: *"
       Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
         let base = "http://localhost:" <> Text.pack (show upstreamPort)
         semanticScholar <- SemanticScholar.newClient manager base "test-key"
-        let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envPdfDir = pdfDir, envWebDir = webDir}
+        cache <- newCache
+        let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envPdfDir = pdfDir, envWebDir = webDir, envCache = cache}
         Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
 
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.
 reset :: Text
 reset =
-  "truncate papers, users, topics, topic_seeds, library_entries, library_changes, score_weights, source_states, venues, venue_aliases, pipeline_runs restart identity cascade;\
+  "truncate papers, users, topics, topic_seeds, library_entries, library_changes, score_weights, source_states, venues, venue_aliases, pipeline_runs, removed_papers restart identity cascade;\
   \ alter sequence paper_file_revisions restart;\
   \ delete from venue_tiers where venue not in ('acl', 'emnlp', 'naacl', 'tacl', 'cl', 'eacl', 'aacl', 'coling', 'findings', 'conll');"
 
@@ -105,7 +102,6 @@ data Response = Response
   }
   deriving stock (Show)
 
--- `user` is who the auth proxy says is signed in; Nothing sends no identity at all.
 get :: Citadel -> Maybe Text -> Text -> IO Response
 get c user path = sendBody c user "GET" path [] (RequestBodyBS "")
 
@@ -118,7 +114,6 @@ sendJson c user verb path content = sendBody c user verb path [("Content-Type", 
 header :: Text -> Response -> Maybe Text
 header name response = lookup (Text.toLower name) [(Text.toLower k, v) | (k, v) <- response.headers]
 
--- A GET as an app sends it; `user` is a proxy identity it may try to pass off.
 withToken :: Citadel -> Maybe Text -> Text -> Text -> IO Response
 withToken c user token path = sendBody c user "GET" path [("Authorization", encodeUtf8 ("Bearer " <> token))] (RequestBodyBS "")
 
@@ -126,11 +121,9 @@ sendWithToken :: Citadel -> Text -> Text -> Text -> LBS.ByteString -> IO Respons
 sendWithToken c token verb path content =
   sendBody c Nothing verb path [("Authorization", encodeUtf8 ("Bearer " <> token)), ("Content-Type", "application/json")] (RequestBodyLBS content)
 
--- A JSON object of text fields.
 fields :: [(Aeson.Key, Text)] -> LBS.ByteString
 fields = Aeson.encode . Aeson.object . map (fmap Aeson.String)
 
--- The new topic's id.
 newTopic :: Citadel -> Maybe Text -> Text -> IO Text
 newTopic c user name = do
   _ <- sendJson c user "POST" "/api/topics" (fields [("name", name)])
@@ -160,7 +153,6 @@ sendBody c user verb path contentHeaders content = do
 has :: Text -> Response -> Bool
 has needle response = needle `Text.isInfixOf` response.body
 
--- Whether the first text shows up earlier on the page than the second.
 appearsBefore :: Text -> Text -> Response -> Bool
 appearsBefore first second response = case (offset first, offset second) of
   (Just a, Just b) -> a < b
@@ -168,7 +160,6 @@ appearsBefore first second response = case (offset first, offset second) of
   where
     offset needle = let (prefix, rest) = Text.breakOn needle response.body in if Text.null rest then Nothing else Just (Text.length prefix)
 
--- The titles of the papers a list answered with, in its order.
 titles :: Response -> [Text]
 titles response = case Aeson.decodeStrict (encodeUtf8 response.body) of
   Just (Aeson.Object page) | Just (Aeson.Array papers) <- KeyMap.lookup "papers" page -> [t | Aeson.Object paper <- toList papers, Just (Aeson.String t) <- [KeyMap.lookup "title" paper]]
@@ -177,7 +168,6 @@ titles response = case Aeson.decodeStrict (encodeUtf8 response.body) of
 showText :: (Show a) => a -> Text
 showText = Text.pack . show
 
--- Waits up to ten seconds for work the app does after responding, like a seed's lookup.
 eventually :: IO Bool -> IO ()
 eventually check = go (100 :: Int)
   where
@@ -190,7 +180,6 @@ runApp' c = runApp c.env
 exec :: Citadel -> Text -> IO ()
 exec c sql = use c.env.envPool (Session.script sql)
 
--- The first column of the first row as text, or "" for NULL.
 queryText :: Citadel -> Text -> IO Text
 queryText c sql =
   fromMaybe ""
@@ -201,7 +190,6 @@ queryText c sql =
 use :: Pool -> Session.Session a -> IO a
 use pool session = Pool.use pool session >>= either throwIO pure
 
--- A stored paper as the pipeline would leave it once enriched.
 data Fixture = Fixture
   { arxivId :: Maybe Text,
     aclId :: Maybe Text,

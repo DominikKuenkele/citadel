@@ -27,6 +27,5 @@ runDb session = do
   pool <- asks envPool
   liftIO (Pool.use pool session >>= either throwIO pure)
 
--- For changes that must land together, such as vectors and the topic fits made from them.
 inTransaction :: Transaction a -> Session a
 inTransaction = Transaction.transaction Transaction.ReadCommitted Transaction.Write

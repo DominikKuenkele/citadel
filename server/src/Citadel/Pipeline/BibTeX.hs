@@ -15,7 +15,6 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Hasql.Session (Session)
 
--- The entries of those of the papers that are in the user's library, in the given order.
 bibtexFor :: UserId -> [Int64] -> App [Text]
 bibtexFor user papers = traced "bibtex_for" $ map (\(_, key, paper) -> render key paper) <$> keysFor user papers
   where
@@ -23,17 +22,11 @@ bibtexFor user papers = traced "bibtex_for" $ map (\(_, key, paper) -> render ke
       | key.kept = entryFor key.text (sourceOf paper)
       | otherwise = provisionalEntry key.text (sourceOf paper)
 
--- A citation key, and whether it is kept or only provisional.
 data Key = Key {text :: Text, kept :: Bool}
 
--- Those of the papers that are in the user's library with their citation keys. A paper gets
--- its key the first time it is asked for and keeps it; one still waiting for its Anthology
--- entry gets a provisional key that isn't kept.
 keysFor :: UserId -> [Int64] -> App [(Int64, Key, CitedPaper)]
 keysFor user = keysWith user (Library.assignKeys user)
 
--- The keys papers have, or would get, without giving any out; for reading, like opening a
--- PDF.
 currentKeys :: UserId -> [Int64] -> App [(Int64, Key, CitedPaper)]
 currentKeys user = keysWith user (\papers _ -> Library.lookUpKeys user papers)
 

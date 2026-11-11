@@ -65,9 +65,6 @@ learnVenueAliases = traced "learn_venue_aliases" $ do
   logInfo ("Learned venue aliases: " <> showText (length after) <> ", " <> showText (length changed) <> " changed")
   refreshVenues [key | ("s2", key, _) <- changed] [key | ("openalex", key, _) <- changed]
 
--- For venues outside the Anthology that the sources name differently than each other or
--- than the Anthology, so the aliases can't be learned.
--- A target that is itself a Semantic Scholar name with an alias is merged into what it stands for.
 mergeVenue :: Text -> Text -> App (Either Text ())
 mergeVenue venue typed = traced "merge_venue" $ do
   aliases <- Map.fromList . map (\(source, key, v) -> ((source, key), v)) <$> runDb VenueAliases.current
@@ -86,7 +83,6 @@ mergeVenue venue typed = traced "merge_venue" $ do
       logInfo ("Marked " <> venue <> " the same as " <> target <> " (" <> showText (length merged) <> " source venues)")
       Right <$> refreshVenues [key | ("s2", key) <- merged] [key | ("openalex", key) <- merged]
 
--- The source venue may get a learned alias again.
 unmergeVenue :: Text -> Text -> App ()
 unmergeVenue source sourceId = traced "unmerge_venue" $ do
   removed <- runDb (VenueAliases.removeManual source sourceId)
@@ -94,8 +90,7 @@ unmergeVenue source sourceId = traced "unmerge_venue" $ do
     learnVenueAliases
     refreshVenues [sourceId | source == "s2"] [sourceId | source == "openalex"]
 
--- Recomputes the venue keys of papers at the given source venues, in chunks so a large
--- change doesn't lock many papers at once.
+-- In chunks, so a large change doesn't lock many papers at once.
 refreshVenues :: [Text] -> [Text] -> App ()
 refreshVenues s2Venues oaSources = unless (null s2Venues && null oaSources) $ do
   papers <- runDb (Papers.atSourceVenues (nub s2Venues) (nub oaSources))
@@ -126,7 +121,6 @@ includeBy name
         page <- liftIO (SemanticScholar.searchVenue client candidate Nothing Nothing)
         if page.total > 0 then pure (Just candidate) else firstSearchable client rest
 
--- A venue typed in by hand is kept under the name Semantic Scholar uses for its papers.
 addVenue :: Text -> App (Either Text Text)
 addVenue typed = traced "add_venue" $ do
   client <- asks envSemanticScholar

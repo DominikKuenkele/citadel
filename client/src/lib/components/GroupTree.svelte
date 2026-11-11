@@ -16,10 +16,8 @@
 		groups: GroupItem[];
 		active: number | undefined;
 		href: (group?: number) => string;
-		// Beside the list; in a bottom sheet it goes with the sheet, once a group is picked.
 		hideHref?: string;
 		onpick?: () => void;
-		// After a change the list may show other papers, e.g. once a group is deleted.
 		onchange: (groups: GroupItem[]) => void;
 	} = $props();
 
@@ -62,8 +60,6 @@
 			applied(await library.deleteGroup(group.groupId));
 	}
 
-	// The upper or lower third of a row places the dragged group before or after it, the middle
-	// puts it inside.
 	function placeAt(clientY: number, row: HTMLElement): Place {
 		const { top, height } = row.getBoundingClientRect();
 		const y = (clientY - top) / height;

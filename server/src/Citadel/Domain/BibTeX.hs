@@ -19,7 +19,6 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Normalize (NormalizationMode (NFD), normalize)
 
--- What Citadel knows of a paper to cite it.
 data CitedPaper = CitedPaper
   { -- The user's own entry, if they imported one.
     importedBibtex :: Maybe Text,
@@ -34,8 +33,6 @@ data CitedPaper = CitedPaper
   }
   deriving stock (Eq, Show)
 
--- Where a paper's entry comes from, by preference: the user's own imported entry, the
--- Anthology's, arXiv's form for preprints, or else one built from what Citadel knows.
 sourceOf :: CitedPaper -> Source
 sourceOf p = case p.importedBibtex of
   Just written -> FromImport written
@@ -52,7 +49,6 @@ published p = case (p.aclBibtex, p.arxivId) of
 settled :: CitedPaper -> Bool
 settled p = isJust p.importedBibtex || isNothing p.aclId || isJust p.aclBibtex
 
--- An entry under a key that may still change.
 provisionalEntry :: Text -> Source -> Text
 provisionalEntry key source = "% The Anthology's entry isn't imported yet; this key may still change.\n" <> entryFor key source
 
@@ -63,7 +59,6 @@ data Source
   | FromOwnData {title :: Text, authors :: [Text], year :: Integer, venue :: Maybe Text, doi :: Maybe Text}
   deriving stock (Eq, Show)
 
--- The entry under the paper's citation key.
 entryFor :: Text -> Source -> Text
 entryFor key = \case
   FromImport written -> withKey key written
@@ -107,15 +102,11 @@ escape value = Text.concatMap special (if balanced then value else Text.filter (
       '}' : rest -> depth > 0 && go (depth - 1) rest
       _ : rest -> go depth rest
 
--- An entry written as "@kind{key, ..." under another key.
 withKey :: Text -> Text -> Text
 withKey key written =
   let (kind, rest) = Text.breakOn "{" written
    in kind <> "{" <> key <> snd (Text.breakOn "," rest)
 
--- Keys in the Anthology's style, from the most general to the most specific: the authors'
--- last names (two at most, or the first and "etal"), the year, and the title's first
--- words that say something. The Anthology's own key, where there is one, comes first.
 keyCandidates :: Source -> [Text]
 keyCandidates source = case source of
   FromImport written -> [officialKey written]
@@ -135,8 +126,6 @@ keyCandidates source = case source of
     lastMaybe xs = if null xs then Nothing else Just (last xs)
     titleWords = filter (`notElem` stopwords) . filter (not . Text.null) . map ascii . Text.words . Text.map (\c -> if c == '-' then ' ' else c)
 
--- The first candidate the user has no paper under yet, or else the most specific one
--- numbered.
 uniqueKey :: Set Text -> [Text] -> Text
 uniqueKey taken candidates = case find (`Set.notMember` taken) candidates of
   Just key -> key
@@ -144,7 +133,6 @@ uniqueKey taken candidates = case find (`Set.notMember` taken) candidates of
   where
     base = if null candidates then "paper" else last candidates
 
--- Lower-case letters and digits, with accents dropped and a few letters spelled out.
 ascii :: Text -> Text
 ascii = Text.filter (\c -> isAsciiLower c || isDigit c) . Text.concatMap spell . Text.filter ((/= NonSpacingMark) . generalCategory) . normalize NFD . Text.map toLower
   where

@@ -93,6 +93,11 @@ profiles), and as venue the Anthology's, then Semantic Scholar's, then OpenAlex'
 The Status page shows when each worker last completed or failed, and how far embedding and
 enrichment have got.
 
+Lists rank from memory: the server holds every paper's ranking values, title and authors, and
+every vector (about 1 GB for a quarter of a million papers), loads them when it starts and reads
+only what changed since as lists use them. The database finds the papers with a search's words;
+memory scores how well each matches, searches by meaning and finds similar papers.
+
 The backfill runs alongside the server and only imports from arXiv; the server's workers embed and
 enrich the new papers, so it stays the only client of the Semantic Scholar key:
 

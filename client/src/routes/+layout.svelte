@@ -47,7 +47,6 @@
 		return current < 0 ? undefined : tabs[current + direction];
 	};
 
-	// What each tab last looked like, to show beside the page while swiping towards it.
 	let content: HTMLElement | undefined = $state();
 	const snapshots = new Map<string, HTMLElement>();
 

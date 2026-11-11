@@ -19,8 +19,6 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (maybeStatement, resultlessStatement, vectorStatement)
 
--- A venue as listed in Settings: how many stored papers Semantic Scholar places there,
--- how many of those came through the Anthology anyway, and whether it is harvested.
 data VenueRow = VenueRow
   { name :: Text,
     papers :: Int64,
@@ -60,8 +58,6 @@ exclude :: Text -> Session ()
 exclude name =
   Session.statement name [resultlessStatement| delete from venues where name = $1 :: text |]
 
--- Venues not harvested within the last day, with their search name and whether
--- all their years were imported already.
 due :: Session [(Text, Text, Bool)]
 due =
   toList
@@ -79,7 +75,6 @@ markHarvested name =
     name
     [resultlessStatement| update venues set backfilled = true, harvested_at = now() where name = $1 :: text |]
 
--- The corpus id of one stored paper at the venue, to look up the venue's other names.
 samplePaper :: Text -> Session (Maybe Int64)
 samplePaper name =
   Session.statement

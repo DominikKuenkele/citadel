@@ -12,7 +12,6 @@ spec = do
       let groups = [Group 1 Nothing "Thesis" 0, Group 2 (Just 1) "Related work" 0, Group 3 Nothing "Empty" 1]
       Map.toList (groupCounts groups [(1, 10), (2, 10), (2, 11)]) `shouldBe` [(1, 2), (2, 2), (3, 0)]
 
-  -- Thesis > Related work > Parsing, and Reading group beside Thesis.
   let groups =
         [ Group {groupId = 3, parentId = Just 2, name = "Parsing", position = 0},
           Group {groupId = 1, parentId = Nothing, name = "Thesis", position = 0},

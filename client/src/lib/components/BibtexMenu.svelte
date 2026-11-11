@@ -15,7 +15,6 @@
 		notice = $bindable()
 	}: {
 		filters: Filters;
-		// The open one, which imports go into.
 		group: GroupItem | undefined;
 		notice: string;
 	} = $props();
@@ -79,7 +78,6 @@
 		if (fileInput) fileInput.value = '';
 	}
 
-	// Pasting BibTeX anywhere but a text field imports it, into the open group if there is one.
 	function onpaste(event: ClipboardEvent) {
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, textarea, [contenteditable]')) return;

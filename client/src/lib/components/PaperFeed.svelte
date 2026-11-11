@@ -11,7 +11,6 @@
 	}: {
 		first: PaperPage;
 		loadPage: (page: number) => Promise<PaperPage>;
-		// The list is about to be replaced. It stays readable meanwhile.
 		dimmed?: boolean;
 		paper: Snippet<[PaperItem]>;
 		empty: Snippet;
@@ -19,7 +18,6 @@
 
 	let pages = $derived([first]);
 	let loading = $state(false);
-	// The list that a page could not be loaded for.
 	let failedFor: PaperPage | undefined = $state();
 
 	// Rankings can shift between two pages, which must not show a paper twice.

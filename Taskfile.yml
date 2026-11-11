@@ -1,6 +1,5 @@
 version: "3"
 
-# Not in git: S2_API_KEY=<Semantic Scholar API key>
 dotenv: [".env"]
 
 tasks:

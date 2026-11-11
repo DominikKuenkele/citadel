@@ -12,11 +12,9 @@ type Api = Header "X-authentik-uid" Text :> Header "X-authentik-username" Text :
 
 data Routes mode = Routes
   { api :: mode :- JsonApi,
-    -- The Model Context Protocol (Citadel.Web.Mcp), outside the JSON API's description.
     mcp :: mode :- "api" :> "mcp" :> ReqBody '[JSON] Value :> UVerb 'POST '[JSON] '[WithStatus 200 Value, WithStatus 202 NoContent],
     -- Where a client would listen for messages from the server, which sends none.
     mcpEvents :: mode :- "api" :> "mcp" :> Get '[JSON] NoContent,
-    -- The client app: its files, and index.html for any other path, routed in the browser.
     app :: mode :- Raw
   }
   deriving stock (Generic)

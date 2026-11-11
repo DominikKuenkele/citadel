@@ -14,9 +14,7 @@
 		options: [Value, string][];
 		label: string;
 		onchange: (value: Value) => void;
-		// Shown while the value is none of the options.
 		placeholder?: string;
-		// On its own, not inside a filter bar's box.
 		boxed?: boolean;
 		align?: 'left' | 'right';
 	} = $props();

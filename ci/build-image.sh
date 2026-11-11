@@ -1,7 +1,4 @@
 #!/bin/sh
-# Builds and pushes an image on the CI daemon, whose own build cache persists between jobs.
-# Usage: ci/build-image.sh <context> <dockerfile dir> <image[,image...]> [ARG=value...]
-# With "" as images it only builds, the check on merge requests.
 set -eu
 
 context=$1
