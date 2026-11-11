@@ -17,6 +17,10 @@ spec = do
       fmap (\p -> (p.titleWords, p.authorWords)) (lookup 1 (update [(paper 1) {titleWords = "new title", authorWords = "ada lovelace"}] [] stored))
         `shouldBe` Just ("new title", "ada lovelace")
 
+    it "keeps a paper changed and read again as it is, and ignores a removal read again" $
+      let once = update [(paper 4) {citationCount = Just 7}] [2] stored
+       in map (.paperId) (toList (update [(paper 4) {citationCount = Just 7}] [2] once)) `shouldBe` map (.paperId) (toList once)
+
     it "adds new papers in order and drops removed ones" $
       map (.paperId) (toList (update [paper 4, paper 0] [2] stored)) `shouldBe` [0, 1, 3, 4]
 

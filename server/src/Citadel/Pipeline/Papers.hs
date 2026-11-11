@@ -32,7 +32,7 @@ import Citadel.Domain.Vectors qualified as Vectors
 import Citadel.Domain.Venue (Tier)
 import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (logInfo, traced)
-import Control.Concurrent.MVar (MVar, modifyMVar)
+import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_)
 import Control.Exception (evaluate)
 import Control.Monad.Reader (ask, asks, liftIO)
 import Data.Functor (($>), (<&>))
@@ -199,7 +199,7 @@ topicFits user topicId = traced "topic_fits" $ do
   env <- ask
   changedAt <- runDb (TopicFits.fitsChangedAt user topicId)
   case changedAt of
-    Nothing -> pure Nothing
+    Nothing -> liftIO (modifyMVar_ env.envCache.fits (pure . Map.delete topicId)) $> Nothing
     Just at -> liftIO . modifyMVar env.envCache.fits $ \cached -> case Map.lookup topicId cached of
       Just (seen, held) | seen == at -> pure (cached, Just held)
       _ -> runApp env $ do

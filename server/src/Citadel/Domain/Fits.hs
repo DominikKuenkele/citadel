@@ -1,5 +1,6 @@
 module Citadel.Domain.Fits (Fits, fromList, fitOf, size, toList) where
 
+import Citadel.Domain.Catalog (indexOf)
 import Data.Int (Int64)
 import Data.List (sortOn)
 import Data.Maybe (fromMaybe)
@@ -25,16 +26,7 @@ fromList rows =
     n = length sorted
 
 fitOf :: Int64 -> Fits -> Maybe (Double, Maybe Double)
-fitOf paperId f = at f <$> go 0 (Vector.length f.ids)
-  where
-    go lo hi
-      | lo >= hi = Nothing
-      | otherwise =
-          let mid = (lo + hi) `div` 2
-           in case compare (f.ids Vector.! mid) paperId of
-                LT -> go (mid + 1) hi
-                GT -> go lo mid
-                EQ -> Just mid
+fitOf paperId f = at f <$> indexOf paperId f.ids
 
 size :: Fits -> Int
 size f = Vector.length f.ids

@@ -17,6 +17,7 @@ module Citadel.Domain.Catalog
     VenueSummary (..),
     venueSummaries,
     s2VenueCounts,
+    indexOf,
   )
 where
 
@@ -25,7 +26,7 @@ import Data.IntMap.Strict qualified as IntMap
 import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -123,17 +124,19 @@ slice (Buffer text offsets) i =
    in Unsafe.takeWord8 (offsets Vector.! (i + 1) - start) (Unsafe.dropWord8 start text)
 
 -- Changes to stored papers' numbers, by far the most, are written into copies of the
--- columns; only new or removed papers and changed texts rebuild them.
+-- columns; only new or removed papers and changed texts rebuild them. A sync can read a
+-- change again, so removals already applied are ignored.
 update :: [CatalogPaper] -> [Int64] -> Catalog -> Catalog
-update [] [] c = c
 update changed removed c
-  | null removed,
+  | null changed, null stillThere = c
+  | null stillThere,
     Just positions <- traverse (\p -> (,p) <$> indexOf p.paperId c.ids) changed,
     all (\(i, p) -> slice c.titles i == p.titleWords && slice c.authors i == p.authorWords) positions =
       patch positions c
   | otherwise = fromSorted (merge (toList c) (sortOn (.paperId) changed))
   where
-    gone = Set.fromList removed
+    stillThere = filter (isJust . (`indexOf` c.ids)) removed
+    gone = Set.fromList stillThere
     merge old new = case (old, new) of
       (o : os, n : ns)
         | o.paperId < n.paperId -> keep o (merge os new)

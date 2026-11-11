@@ -474,7 +474,7 @@ lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing
 listQuery :: Maybe Text -> Maybe Matching -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
 listQuery search match days from to topic minFit venue group sort direction page =
   ListQuery
-    { search = mfilter (not . Text.null) (Text.strip <$> search),
+    { search = searched,
       matching = fromMaybe MatchWords match,
       days,
       from,
@@ -483,10 +483,12 @@ listQuery search match days from to topic minFit venue group sort direction page
       minRelevance = minFit,
       venue = mfilter (not . Text.null) (Text.strip <$> venue),
       group,
-      sortBy = sortFor search sort,
+      sortBy = sortFor searched sort,
       direction = fromMaybe Descending direction,
       page = max 1 (fromMaybe 1 page)
     }
+  where
+    searched = mfilter (not . Text.null) (Text.strip <$> search)
 
 libraryShelf :: Maybe Json.LibraryShelf -> Bool -> Maybe Shelf
 libraryShelf shelf starredOnly

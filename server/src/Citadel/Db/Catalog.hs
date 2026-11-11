@@ -37,64 +37,66 @@ import Hasql.Transaction qualified as Transaction
 import Hasql.Transaction.Sessions qualified as Transaction
 
 catalogSince :: Maybe UTCTime -> Session (UTCTime, [CatalogPaper], [Int64])
-catalogSince since = snapshot $ do
+catalogSince since = do
   mark <- syncPoint
-  (ids, published, cited, reputations, venueKeys, importeds, anthologies, proceedingses, s2Venues, titles, authors) <- case since of
-    Nothing ->
-      Transaction.statement
-        ()
-        [singletonStatement|
-          select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
-                 coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
-                 coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(imported), '{}') :: bool[],
-                 coalesce(array_agg(acl_id is not null), '{}') :: bool[], coalesce(array_agg(venue), '{}') :: text?[],
-                 coalesce(array_agg(s2_venue), '{}') :: text?[],
-                 coalesce(array_agg(title), '{}') :: text[], coalesce(array_agg(array_to_string(authors, ' ')), '{}') :: text[]
-          from papers
-        |]
-    Just from ->
-      Transaction.statement
-        from
-        [singletonStatement|
-          select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
-                 coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
-                 coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(imported), '{}') :: bool[],
-                 coalesce(array_agg(acl_id is not null), '{}') :: bool[], coalesce(array_agg(venue), '{}') :: text?[],
-                 coalesce(array_agg(s2_venue), '{}') :: text?[],
-                 coalesce(array_agg(title), '{}') :: text[], coalesce(array_agg(array_to_string(authors, ' ')), '{}') :: text[]
-          from papers where changed_at >= $1 :: timestamptz
-        |]
-  removed <- maybe (pure []) removedSince since
-  let at = (Vector.!)
-  pure
-    ( mark,
-      [ catalogPaper
-          CatalogPaper
-            { paperId,
-              publishedOn = published `at` i,
-              citationCount = cited `at` i,
-              authorReputation = reputations `at` i,
-              venueKey = venueKeys `at` i,
-              imported = importeds `at` i,
-              inAnthology = anthologies `at` i,
-              proceedings = proceedingses `at` i,
-              s2Venue = s2Venues `at` i,
-              titleWords = titles `at` i,
-              authorWords = authors `at` i
-            }
-      | (i, paperId) <- zip [0 ..] (Vector.toList ids)
-      ],
-      removed
-    )
+  snapshot $ do
+    (ids, published, cited, reputations, venueKeys, importeds, anthologies, proceedingses, s2Venues, titles, authors) <- case since of
+      Nothing ->
+        Transaction.statement
+          ()
+          [singletonStatement|
+            select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
+                   coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
+                   coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(imported), '{}') :: bool[],
+                   coalesce(array_agg(acl_id is not null), '{}') :: bool[], coalesce(array_agg(venue), '{}') :: text?[],
+                   coalesce(array_agg(s2_venue), '{}') :: text?[],
+                   coalesce(array_agg(title), '{}') :: text[], coalesce(array_agg(array_to_string(authors, ' ')), '{}') :: text[]
+            from papers
+          |]
+      Just from ->
+        Transaction.statement
+          from
+          [singletonStatement|
+            select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
+                   coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
+                   coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(imported), '{}') :: bool[],
+                   coalesce(array_agg(acl_id is not null), '{}') :: bool[], coalesce(array_agg(venue), '{}') :: text?[],
+                   coalesce(array_agg(s2_venue), '{}') :: text?[],
+                   coalesce(array_agg(title), '{}') :: text[], coalesce(array_agg(array_to_string(authors, ' ')), '{}') :: text[]
+            from papers where changed_at >= $1 :: timestamptz
+          |]
+    removed <- maybe (pure []) removedSince since
+    let at = (Vector.!)
+    pure
+      ( mark,
+        [ catalogPaper
+            CatalogPaper
+              { paperId,
+                publishedOn = published `at` i,
+                citationCount = cited `at` i,
+                authorReputation = reputations `at` i,
+                venueKey = venueKeys `at` i,
+                imported = importeds `at` i,
+                inAnthology = anthologies `at` i,
+                proceedings = proceedingses `at` i,
+                s2Venue = s2Venues `at` i,
+                titleWords = titles `at` i,
+                authorWords = authors `at` i
+              }
+        | (i, paperId) <- zip [0 ..] (Vector.toList ids)
+        ],
+        removed
+      )
 
 -- In vector_send's binary form (the dimension, two unused bytes, then big-endian floats), a
 -- page at a time, so no array grows past what a query should carry.
 vectorsSince :: Maybe UTCTime -> Session (UTCTime, [Embedding], [Int64])
-vectorsSince since = snapshot $ do
+vectorsSince since = do
   mark <- syncPoint
-  embeddings <- pages 0
-  removed <- maybe (pure []) removedSince since
-  pure (mark, embeddings, removed)
+  snapshot $ do
+    embeddings <- pages 0
+    removed <- maybe (pure []) removedSince since
+    pure (mark, embeddings, removed)
   where
     pages after = do
       (ids, models, vectors) <- case since of
@@ -151,12 +153,17 @@ fileMatches (UserId userId) query =
 snapshot :: Transaction a -> Session a
 snapshot = Transaction.transaction Transaction.RepeatableRead Transaction.Read
 
-syncPoint :: Transaction UTCTime
+-- Before the snapshot, so that whatever it doesn't see began at or after this point. Only
+-- client sessions write papers; autovacuum and the like would hold the point back for long.
+syncPoint :: Session UTCTime
 syncPoint =
-  Transaction.statement
+  Session.statement
     ()
     [singletonStatement|
-      select least(now(), (select min(xact_start) from pg_stat_activity where datname = current_database())) :: timestamptz
+      select least(now(), (
+        select min(xact_start) from pg_stat_activity
+        where datname = current_database() and backend_type = 'client backend'
+      )) :: timestamptz
     |]
 
 removedSince :: UTCTime -> Transaction [Int64]

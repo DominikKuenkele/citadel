@@ -4,7 +4,7 @@ export type View = 'cards' | 'compact';
 export type Filters = Omit<GetApiPapersParams, 'page'> & { view?: View; tree?: 'off' };
 
 // Search results come by how well they match, other lists by their total, as on the server.
-export const sortOf = (filters: Filters) => filters.sort ?? (filters.q ? 'text' : 'total');
+export const sortOf = (filters: Filters) => filters.sort ?? (filters.q?.trim() ? 'text' : 'total');
 
 const numeric = new Set(['days', 'topic', 'min', 'group']);
 const keys = (

@@ -9,6 +9,7 @@ import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Control.Concurrent.MVar (MVar, newMVar)
 import Control.Monad.Reader (ReaderT, runReaderT)
+import Data.IORef (IORef, newIORef)
 import Data.Int (Int64)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
@@ -34,11 +35,12 @@ data Cache = Cache
   { catalog :: MVar (Maybe (UTCTime, Catalog)),
     vectors :: MVar (Maybe (UTCTime, Vectors)),
     fits :: MVar (Map Int64 (UTCTime, (Fits, (Double, Double)))),
-    stats :: MVar (Maybe (UTCTime, (Maybe Text, Stats)))
+    stats :: MVar (Maybe (UTCTime, (Maybe Text, Stats))),
+    statsViewed :: IORef (Maybe UTCTime)
   }
 
 newCache :: IO Cache
-newCache = Cache <$> newMVar Nothing <*> newMVar Nothing <*> newMVar mempty <*> newMVar Nothing
+newCache = Cache <$> newMVar Nothing <*> newMVar Nothing <*> newMVar mempty <*> newMVar Nothing <*> newIORef Nothing
 
 type App = ReaderT Env IO
 
