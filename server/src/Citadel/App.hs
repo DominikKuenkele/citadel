@@ -26,6 +26,7 @@ data Env = Env
     envOpenAlex :: OpenAlex.Client,
     envDevUser :: Maybe Text,
     envImportLimit :: Maybe Int,
+    envCitationRefresh :: Bool,
     envPdfDir :: FilePath,
     envWebDir :: FilePath,
     envCache :: Cache

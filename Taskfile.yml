@@ -12,6 +12,7 @@ tasks:
     env:
       DEV_USER: dev
       IMPORT_LIMIT: "1000"
+      CITATION_REFRESH: "off"
 
   up:deps:
     desc: >

@@ -52,22 +52,20 @@ sendConditional manager request etag = do
       else Just (lookup "ETag" (responseHeaders response), responseBody response)
 
 -- Semantic Scholar answers 429 even below its documented rate limit, and arXiv
--- occasionally 503s; both succeed when retried after a pause.
+-- occasionally 503s; both often succeed when retried after a short pause.
 sendWithRetry :: Manager -> Request -> IO (Response LBS.ByteString)
-sendWithRetry manager request = go (0 :: Int)
+sendWithRetry manager request = go (0 :: Int) (0 :: Int)
   where
-    go attempt = do
+    go limited failing = do
       response <- handle (\e -> counted "unreachable" "" >> throwIO (unreachable e)) (httpLbs request {requestHeaders = ("User-Agent", "citadel") : requestHeaders request} manager)
       case statusCode (responseStatus response) of
         code
           | code < 300 || code == 304 -> response <$ counted "ok" (code' code)
-          | retryable code && attempt < 4 -> do
-              counted "retried" (code' code)
-              threadDelay (2 ^ (attempt + 1) * 1000000)
-              go (attempt + 1)
+          | code == 429 && limited < 4 -> retried code limited >> go (limited + 1) failing
+          | code >= 500 && failing < 4 -> retried code failing >> go limited (failing + 1)
           | otherwise -> counted "failed" (code' code) >> throwIO (failure response)
+    retried code attempt = counted "retried" (code' code) >> threadDelay (2 ^ (attempt + 1) * 1000000)
     counted outcome code = count "citadel.source.requests" [("host", decodeUtf8Lenient (host request)), ("outcome", outcome), ("status", code)]
     code' = Text.pack . show
-    retryable code = code == 429 || code >= 500
     failure :: Response LBS.ByteString -> HttpStatusError
     failure response = HttpStatusError (statusCode (responseStatus response)) (responseBody response)

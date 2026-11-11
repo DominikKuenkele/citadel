@@ -53,7 +53,7 @@ import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Time (Day)
+import Data.Time (Day, UTCTime)
 import Data.Vector (Vector)
 import Data.Vector qualified as Vector
 import Hasql.Session (Session)
@@ -108,7 +108,7 @@ stats currentModel = do
                count(oa_work_id) :: int8,
                count(*) filter (where oa_work_id is null and (arxiv_id is not null or doi is not null) and oa_looked_up_at > now() - interval '1 day') :: int8,
                count(*) filter (where oa_work_id is null and arxiv_id is null and doi is null) :: int8,
-               count(*) filter (where enriched_at is not null and coalesce(refreshed_at, enriched_at) >= now() - interval '1 day') :: int8,
+               count(*) filter (where enriched_at is not null and not citations_due(coalesce(refreshed_at, enriched_at), id, now())) :: int8,
                count(*) filter (where enriched_at is null) :: int8,
                count(*) filter (where current_embedding and known) :: int8,
                count(*) filter (where current_embedding and not known) :: int8,
@@ -412,25 +412,25 @@ saveEmbeddings model batch =
 
 -- Paging by id instead of always taking the first pending papers keeps papers S2 doesn't know
 -- from blocking everything behind them.
-countDueForLookup :: Session Int64
-countDueForLookup =
+countDueForLookup :: UTCTime -> Session Int64
+countDueForLookup asOf =
   Session.statement
-    ()
+    asOf
     [singletonStatement|
       select count(*) :: int8 from papers
-      where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
+      where enriched_at is null and (looked_up_at is null or looked_up_at < $1 :: timestamptz - interval '1 day')
     |]
 
-dueForLookup :: Int64 -> Int32 -> Session [(Int64, (PaperIds, Maybe Text))]
-dueForLookup after limit = do
+dueForLookup :: UTCTime -> Int64 -> Int32 -> Session [(Int64, (PaperIds, Maybe Text))]
+dueForLookup asOf after limit = do
   rows <-
     Session.statement
-      (after, limit)
+      (asOf, after, limit)
       [vectorStatement|
         select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, doi :: text? from papers
-        where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
-          and id > $1 :: int8
-        order by id limit $2 :: int4
+        where enriched_at is null and (looked_up_at is null or looked_up_at < $1 :: timestamptz - interval '1 day')
+          and id > $2 :: int8
+        order by id limit $3 :: int4
       |]
   pure [(paperId, (paperIds arxivId aclId corpusId, doi)) | (paperId, arxivId, aclId, corpusId, doi) <- toList rows]
 
@@ -502,29 +502,29 @@ data OpenAlexRow = OpenAlexRow
     doi :: Maybe Text
   }
 
-countDueForOpenAlex :: Session Int64
-countDueForOpenAlex =
+countDueForOpenAlex :: UTCTime -> Session Int64
+countDueForOpenAlex asOf =
   Session.statement
-    ()
+    asOf
     [singletonStatement|
       select count(*) :: int8 from papers
       where (arxiv_id is not null or doi is not null)
         and (oa_looked_up_at is null
-             or oa_looked_up_at < now() - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
+             or oa_looked_up_at < $1 :: timestamptz - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
     |]
 
-dueForOpenAlex :: Int64 -> Int32 -> Session [(Int64, OpenAlexRow)]
-dueForOpenAlex after limit = do
+dueForOpenAlex :: UTCTime -> Int64 -> Int32 -> Session [(Int64, OpenAlexRow)]
+dueForOpenAlex asOf after limit = do
   rows <-
     Session.statement
-      (after, limit)
+      (asOf, after, limit)
       [vectorStatement|
         select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, doi :: text? from papers
         where (arxiv_id is not null or doi is not null)
           and (oa_looked_up_at is null
-               or oa_looked_up_at < now() - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
-          and id > $1 :: int8
-        order by id limit $2 :: int4
+               or oa_looked_up_at < $1 :: timestamptz - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
+          and id > $2 :: int8
+        order by id limit $3 :: int4
       |]
   pure [(paperId, OpenAlexRow {paperId, ids = paperIds arxivId aclId corpusId, doi}) | (paperId, arxivId, aclId, corpusId, doi) <- toList rows]
 
@@ -604,26 +604,26 @@ saveEnrichments batch =
       where papers.id = batch.id
     |]
 
-countDueForRefresh :: Session Int64
-countDueForRefresh =
+countDueForRefresh :: UTCTime -> Session Int64
+countDueForRefresh asOf =
   Session.statement
-    ()
+    asOf
     [singletonStatement|
       select count(*) :: int8 from papers
-      where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
+      where enriched_at is not null and citations_due(coalesce(refreshed_at, enriched_at), id, $1 :: timestamptz)
     |]
 
-dueForRefresh :: Int64 -> Int32 -> Session [(Int64, PaperIds)]
-dueForRefresh after limit = do
+dueForRefresh :: UTCTime -> Int64 -> Int32 -> Session [(Int64, PaperIds)]
+dueForRefresh asOf after limit = do
   rows <-
     Session.statement
-      (after, limit)
+      (asOf, after, limit)
       [vectorStatement|
         select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers
         where enriched_at is not null
-          and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
-          and id > $1 :: int8
-        order by id limit $2 :: int4
+          and citations_due(coalesce(refreshed_at, enriched_at), id, $1 :: timestamptz)
+          and id > $2 :: int8
+        order by id limit $3 :: int4
       |]
   pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
 

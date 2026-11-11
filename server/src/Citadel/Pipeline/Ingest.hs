@@ -33,7 +33,7 @@ import Data.Maybe (catMaybes, isJust, mapMaybe, maybeToList)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
-import Data.Time (Day, addDays, getCurrentTime, utctDay)
+import Data.Time (Day, UTCTime, addDays, getCurrentTime, utctDay)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import GHC.Clock
   ( getMonotonicTime,
@@ -45,7 +45,11 @@ import UnliftIO.Exception (displayException, tryAny)
 -- Every step finds its own work in the database, so each runs in its own loop and none
 -- waits for another; one that keeps failing, like a source that is down, holds up nothing.
 runWorkers :: App ()
-runWorkers = mapConcurrently_ (\Step {name, pause, work} -> forever (runStep name work >> liftIO (threadDelay (pause * 1000000)))) steps
+runWorkers = do
+  refresh <- asks envCitationRefresh
+  mapConcurrently_
+    (\Step {name, pause, work} -> forever (runStep name work >> liftIO (threadDelay (pause * 1000000))))
+    [step | step <- steps, refresh || step.name /= citationRefresh.name]
 
 -- For the tests: every step once, in the order a paper goes through them.
 runStepsOnce :: App ()
@@ -67,12 +71,17 @@ steps =
     Step "embeddings" "Embedding" "continuously, newest papers first" minute embedPending,
     Step "enrichment" "Semantic Scholar lookup" "continuously, unknown papers again a day later" minute enrichPending,
     Step "openalex" "OpenAlex lookup" "continuously, found papers again after a week, unknown ones after a day" minute openAlexPending,
-    Step "citations" "Citation refresh" "continuously, each paper once a day" minute refreshCitations
+    citationRefresh
   ]
   where
-    minute = 60
     hour = 60 * minute
     day = 24 * hour
+
+citationRefresh :: Step
+citationRefresh = Step "citations" "Citation refresh" "continuously, each paper every 20 to 28 hours" minute refreshCitations
+
+minute :: Int
+minute = 60
 
 watchWork :: Env -> IO ()
 watchWork env = do
@@ -310,12 +319,15 @@ refreshCitations = traced "refresh_citations" $
     pure (length (catMaybes results))
 
 -- By id, so papers that stay pending can't block those after them.
-inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, a)]) -> Int -> ([(Int64, a)] -> App Int) -> App ()
+-- What is due as the run starts, so that papers falling due meanwhile wait for the next run
+-- rather than lengthen this one past its count.
+inBatches :: Text -> (UTCTime -> Session Int64) -> (UTCTime -> Int64 -> Int32 -> Session [(Int64, a)]) -> Int -> ([(Int64, a)] -> App Int) -> App ()
 inBatches label countDue page size process = do
-  total <- runDb countDue
+  asOf <- liftIO getCurrentTime
+  total <- runDb (countDue asOf)
   started <- liftIO getMonotonicTime
   let go after done found = do
-        batch <- runDb (page after (fromIntegral size))
+        batch <- runDb (page asOf after (fromIntegral size))
         unless (null batch) $ do
           hits <- process batch
           let done' = done + length batch

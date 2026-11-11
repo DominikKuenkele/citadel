@@ -1,6 +1,8 @@
 module Citadel.Sources.SemanticScholar
   ( Client,
     newClient,
+    Patience (..),
+    Busy (..),
     batchLimit,
     fetchEnrichments,
     fetchCitations,
@@ -20,7 +22,7 @@ import Citadel.Sources.Http (HttpStatusError (..), send)
 import Citadel.Telemetry (traced)
 import Control.Applicative ((<|>))
 import Control.Concurrent (MVar, modifyMVar, newMVar, threadDelay)
-import Control.Exception (throwIO, try)
+import Control.Exception (Exception, throwIO, try)
 import Control.Monad (mfilter, when)
 import Data.Aeson (Value, object, withObject, (.!=), (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
@@ -28,6 +30,7 @@ import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Int (Int32, Int64)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, fromMaybe)
@@ -43,20 +46,29 @@ data Client = Client
   { manager :: Manager,
     baseUrl :: Text,
     apiKey :: Text,
-    lastRequestAt :: MVar Double
+    lastRequestAt :: MVar Double,
+    pausedUntil :: IORef Double
   }
 
 newClient :: Manager -> Text -> Text -> IO Client
-newClient manager baseUrl apiKey = Client manager baseUrl apiKey <$> newMVar 0
+newClient manager baseUrl apiKey = Client manager baseUrl apiKey <$> newMVar 0 <*> newIORef 0
+
+-- Background work waits out Semantic Scholar's rate limit; what someone waits for says so.
+data Patience = Waits | Hurries
+
+data Busy = Busy
+  deriving stock (Show)
+
+instance Exception Busy
 
 batchLimit :: Int
 batchLimit = 500
 
 fetchEnrichments :: Client -> [Text] -> IO [Maybe Enrichment]
-fetchEnrichments client = traced "semantic_scholar.enrich" . batch client "corpusId,venue,citationCount,authors.hIndex" enrichment
+fetchEnrichments client = traced "semantic_scholar.enrich" . batch client Waits "corpusId,venue,citationCount,authors.hIndex" enrichment
 
 fetchCitations :: Client -> [Text] -> IO [Maybe Citations]
-fetchCitations client = traced "semantic_scholar.citations" . batch client "citationCount,venue,authors.hIndex" citations
+fetchCitations client = traced "semantic_scholar.citations" . batch client Waits "citationCount,venue,authors.hIndex" citations
 
 data VenuePage = VenuePage
   { total :: Int,
@@ -64,22 +76,22 @@ data VenuePage = VenuePage
     token :: Maybe Text
   }
 
-searchVenue :: Client -> Text -> Maybe Integer -> Maybe Text -> IO VenuePage
-searchVenue client query sinceYear token = traced "semantic_scholar.venue_search" $ do
+searchVenue :: Client -> Patience -> Text -> Maybe Integer -> Maybe Text -> IO VenuePage
+searchVenue client patience query sinceYear token = traced "semantic_scholar.venue_search" $ do
   let params =
         [("venue", Just query), ("fields", Just "externalIds,title,abstract,authors,year,publicationDate,venue"), ("sort", Just "publicationDate:desc")]
           <> [("year", Just (Text.pack (show y) <> "-")) | Just y <- [sinceYear]]
           <> [("token", Just t) | Just t <- [token]]
   request <- parseRequest (Text.unpack (client.baseUrl <> "/graph/v1/paper/search/bulk"))
   body <-
-    throttled client $
+    throttled client patience $
       send client.manager (setQueryString [(encodeUtf8 k, encodeUtf8 <$> v) | (k, v) <- params] request) {requestHeaders = [("x-api-key", encodeUtf8 client.apiKey)]}
   either (throwIO . userError . Text.unpack) pure (parseVenuePage body)
 
 alternateVenueNames :: Client -> Text -> IO [Text]
 alternateVenueNames client ref =
   traced "semantic_scholar.venue_names" $
-    concat . catMaybes <$> batch client "publicationVenue" alternates [ref]
+    concat . catMaybes <$> batch client Hurries "publicationVenue" alternates [ref]
   where
     alternates = withObject "paper" $ \paper -> do
       venue <- paper .:? "publicationVenue"
@@ -122,13 +134,13 @@ venuePaper = withObject "paper" $ \paper -> do
         precision = maybe YearPrecision (const DayPrecision) day
       }
 
-batch :: Client -> Text -> (Value -> Parser a) -> [Text] -> IO [Maybe a]
-batch _ _ _ [] = pure []
-batch client fields decode refs = do
+batch :: Client -> Patience -> Text -> (Value -> Parser a) -> [Text] -> IO [Maybe a]
+batch _ _ _ _ [] = pure []
+batch client patience fields decode refs = do
   request <- parseRequest (Text.unpack (client.baseUrl <> "/graph/v1/paper/batch?fields=externalIds," <> fields))
   let payload = object ["ids" .= refs]
   answer <-
-    try . throttled client $
+    try . throttled client patience $
       send
         client.manager
         request
@@ -143,14 +155,33 @@ batch client fields decode refs = do
     Right body -> either (throwIO . userError . Text.unpack) pure (decodeBatch decode refs body)
 
 -- The API key allows one request per second across all endpoints. Holding the
--- lock for the whole request also keeps concurrent callers from overlapping.
-throttled :: Client -> IO a -> IO a
-throttled client action = modifyMVar client.lastRequestAt $ \lastAt -> do
-  now <- getMonotonicTime
-  when (now - lastAt < 1.1) $ threadDelay (round ((1.1 - (now - lastAt)) * 1000000))
-  result <- action
-  finishedAt <- getMonotonicTime
-  pure (finishedAt, result)
+-- lock for the whole request also keeps concurrent callers from overlapping. Semantic
+-- Scholar answers 429 below that rate too, for minutes at a time, so a 429 pauses every
+-- caller for a minute; background work waits out up to five such pauses.
+throttled :: Client -> Patience -> IO a -> IO a
+throttled client patience action = go (0 :: Int)
+  where
+    go attempt = do
+      now <- getMonotonicTime
+      until' <- readIORef client.pausedUntil
+      when (until' > now) $ case patience of
+        Hurries -> throwIO Busy
+        Waits -> threadDelay (round ((until' - now) * 1000000))
+      answer <- try $ modifyMVar client.lastRequestAt $ \lastAt -> do
+        started <- getMonotonicTime
+        when (started - lastAt < 1.1) $ threadDelay (round ((1.1 - (started - lastAt)) * 1000000))
+        result <- try action
+        finishedAt <- getMonotonicTime
+        pure (finishedAt, result)
+      case answer >>= id of
+        Left (HttpStatusError 429 _) -> do
+          pausedAt <- getMonotonicTime
+          atomicModifyIORef' client.pausedUntil (\u -> (max u (pausedAt + 60), ()))
+          case patience of
+            Waits | attempt < 5 -> go (attempt + 1)
+            _ -> throwIO Busy
+        Left err -> throwIO err
+        Right result -> pure result
 
 parseEnrichments :: [Text] -> LBS.ByteString -> Either Text [Maybe Enrichment]
 parseEnrichments = decodeBatch enrichment

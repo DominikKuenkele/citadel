@@ -85,6 +85,7 @@ withEnv action = do
             envOpenAlex = OpenAlex.newClient http "https://api.openalex.org" config.oaApiKey,
             envDevUser = config.devUser,
             envImportLimit = config.importLimit,
+            envCitationRefresh = config.citationRefresh,
             envPdfDir = config.pdfDir,
             envWebDir = config.webDir,
             envCache = cache
