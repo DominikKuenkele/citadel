@@ -15,7 +15,6 @@ joined = around withCitadel $
   describe "importing BibTeX" $
     it "joins entries to papers by identifier, adds the rest as new papers, and keeps JabRef's groups and marks" $ \c -> do
       known <- insertPaper c (fixture "Second Workshop on Sign Language Processing" day) {aclId = Just "2026.wslp-1.1"}
-      -- A preprint and its Anthology version, not merged yet.
       preprint <- insertPaper c (fixture "Hierarchical Low-Rank Reparameterization" day) {arxivId = Just "2610.37068"}
       _ <- insertPaper c (fixture "Hierarchical Low-Rank Reparameterization (Anthology)" day) {aclId = Just "2026.trustnlp-main.4"}
       _ <- sendJson c alice "POST" "/api/groups" "{\"name\":\"Inbox\"}"
@@ -25,14 +24,12 @@ joined = around withCitadel $
       summary.body
         `shouldBe` "{\"outcome\":\"done\",\"matched\":2,\"created\":3,\"withoutIdentifier\":1,\"unreadable\":[\"@misc{broken, title = {Never closed\"]}"
 
-      -- JabRef's tree below the open group, the papers in their groups, and JabRef's marks.
       queryText c "select string_agg(coalesce(p.name, '-') || '>' || g.name, ' ' order by g.id) from library_groups g left join library_groups p on p.id = g.parent_id"
         `shouldReturn` "->Inbox Inbox>Thesis Thesis>Related work"
       let entryOf paper = queryText c ("select e.status || ' ' || g.name from library_entries e join entry_groups eg using (user_id, paper_id) join library_groups g on g.id = eg.group_id where e.paper_id = " <> paper)
       entryOf (showText known) `shouldReturn` "read Related work"
       queryText c "select string_agg(title || ':' || imported, ' ' order by title) from papers"
         `shouldReturn` "A Preprint:true Handwritten Notes:true Hierarchical Low-Rank Reparameterization:false Journal Article:true Second Workshop on Sign Language Processing:false"
-      -- The entry named both versions, so they are one paper now, starred from its ranking.
       queryText c ("select acl_id || ' ' || e.starred from papers p join library_entries e on e.paper_id = p.id where p.id = " <> showText preprint)
         `shouldReturn` "2026.trustnlp-main.4 true"
       merged <- get c alice ("/api/papers/" <> showText preprint <> "/bibtex")
@@ -40,11 +37,9 @@ joined = around withCitadel $
       merged `shouldNotSatisfy` has "file ="
       queryText c "select count(*)::text from entry_groups eg join library_groups g on g.id = eg.group_id where g.name = 'Inbox'" `shouldReturn` "4"
 
-      -- The user's own entry and key are what they cite with.
       cited <- get c alice ("/api/papers/" <> showText known <> "/bibtex")
       cited.body `shouldBe` "@inproceedings{singh2026,\n  title = {Second Workshop on Sign Language Processing},\n  year = 2026,\n  url = {https://aclanthology.org/2026.wslp-1.1/},\n  readstatus = {read},\n  groups = {Related work},\n  comment = {Compare with section 3}\n}"
 
-      -- Papers only an import knows show for those who have them, not for everyone.
       alices <- get c alice "/api/papers"
       alices `shouldSatisfy` has "Journal Article"
       alices `shouldSatisfy` has "Cognitive Science"

@@ -26,9 +26,8 @@ addSeed user topicId ref = traced "add_seed" $ do
   for_ paperId $ \p -> seedPaper user topicId p Positive
   pure (isJust paperId)
 
--- Nothing when the topic isn't the user's, since topic ids come from URLs. The topic's
--- fits are redone with the change, so its list ranks by the new seed as soon as it's
--- answered; a seed without a vector yet joins them once it's embedded.
+-- Topic ids come from URLs, so the topic must be the user's. Its fits are redone with the
+-- change, so its list ranks by the new seed as soon as it's answered.
 seedPaper :: UserId -> Int64 -> Int64 -> Polarity -> App (Maybe Topic)
 seedPaper user topicId paperId polarity = traced "seed_paper" $ do
   topic <- ownTopic user topicId

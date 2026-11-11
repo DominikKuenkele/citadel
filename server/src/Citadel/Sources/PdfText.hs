@@ -1,4 +1,3 @@
--- The text of a PDF by poppler's pdftotext, pages separated by form feeds.
 module Citadel.Sources.PdfText (extractText) where
 
 import Citadel.Telemetry (traced)
@@ -11,7 +10,6 @@ import System.IO (hSetBinaryMode)
 import System.Process (CreateProcess (..), StdStream (..), proc, waitForProcess, withCreateProcess)
 import System.Timeout (timeout)
 
--- Nothing for a PDF without text, as a scan is, or one pdftotext can't read in a minute.
 extractText :: FilePath -> IO (Maybe Text)
 extractText path = traced "pdftotext" $ do
   result <- timeout 60_000_000 $

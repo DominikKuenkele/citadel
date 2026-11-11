@@ -35,6 +35,7 @@ library
     Citadel.Db.FileTexts
     Citadel.Db.Imports
     Citadel.Db.AppTokens
+    Citadel.Db.Catalog
     Citadel.Db.Library
     Citadel.Db.Papers
     Citadel.Db.Runs
@@ -51,15 +52,19 @@ library
     Citadel.Domain.ArxivId
     Citadel.Domain.BibFile
     Citadel.Domain.BibTeX
+    Citadel.Domain.Catalog
+    Citadel.Domain.Fits
     Citadel.Domain.Import
     Citadel.Domain.Latex
     Citadel.Domain.Library
     Citadel.Domain.Paper
     Citadel.Domain.Pdf
     Citadel.Domain.Scoring
+    Citadel.Domain.TextMatch
     Citadel.Domain.Topic
     Citadel.Domain.Sync
     Citadel.Domain.User
+    Citadel.Domain.Vectors
     Citadel.Domain.Venue
     Citadel.Files
     Citadel.Pipeline.AppTokens
@@ -69,6 +74,7 @@ library
     Citadel.Pipeline.Library
     Citadel.Pipeline.Papers
     Citadel.Pipeline.Pdfs
+    Citadel.Pipeline.Status
     Citadel.Pipeline.Sync
     Citadel.Pipeline.Topics
     Citadel.Pipeline.Venues
@@ -144,12 +150,15 @@ test-suite citadel-test
     Citadel.Domain.AppLoginSpec
     Citadel.Domain.ArxivIdSpec
     Citadel.Domain.BibTeXSpec
+    Citadel.Domain.CatalogSpec
     Citadel.Domain.ImportSpec
     Citadel.Domain.LatexSpec
     Citadel.Domain.LibrarySpec
     Citadel.Domain.PaperSpec
     Citadel.Domain.PdfSpec
     Citadel.Domain.ScoringSpec
+    Citadel.Domain.TextMatchSpec
+    Citadel.Domain.VectorsSpec
     Citadel.Domain.VenueSpec
     Citadel.Sources.AnthologySpec
     Citadel.Sources.ArxivSpec
@@ -173,6 +182,7 @@ test-suite citadel-test
     , servant-openapi3
     , text
     , time
+    , vector
 
 -- Needs the citadel_test database; `task test:e2e` creates and migrates it.
 test-suite citadel-e2e

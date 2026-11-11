@@ -39,11 +39,9 @@ cooccurrences = do
       |]
   pure [Cooccurrence {source, sourceId, venue, papers = fromIntegral papers} | (source, sourceId, venue, papers) <- toList rows]
 
--- All aliases, as (source, the source's key, venue).
 current :: Session [(Text, Text, Text)]
 current = toList <$> Session.statement () [vectorStatement| select source :: text, source_id :: text, venue :: text from venue_aliases |]
 
--- Manual aliases stay and win over learned ones for the same source venue.
 replaceLearned :: [Alias] -> Session ()
 replaceLearned aliases = Transaction.transaction Transaction.ReadCommitted Transaction.Write $ do
   Transaction.statement () [resultlessStatement| delete from venue_aliases where not manual |]
@@ -60,10 +58,6 @@ replaceLearned aliases = Transaction.transaction Transaction.ReadCommitted Trans
       on conflict (source, source_id) do nothing
     |]
 
--- Everything that makes a paper's venue the given one outside the Anthology stands for the
--- target from now on: Semantic Scholar's name itself, the aliases to it, and the OpenAlex
--- sources of its papers Semantic Scholar has no name for. Other Semantic Scholar names on
--- its papers lost to an OpenAlex alias, so they stay. Returns them as (source, the source's key).
 mergeInto :: Text -> Text -> Session [(Text, Text)]
 mergeInto venue target =
   toList
@@ -88,7 +82,6 @@ mergeInto venue target =
         returning source :: text, source_id :: text
       |]
 
--- Whether there was such a manual alias.
 removeManual :: Text -> Text -> Session Bool
 removeManual source sourceId =
   (> 0)

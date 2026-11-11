@@ -7,7 +7,6 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (maybeStatement, resultlessStatement)
 
--- The last ETag a source delivered and whether it was checked within the last day.
 lastCheck :: Text -> Session (Maybe (Maybe Text, Bool))
 lastCheck source =
   Session.statement

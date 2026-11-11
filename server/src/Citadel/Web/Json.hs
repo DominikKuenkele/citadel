@@ -109,7 +109,6 @@ data JsonRoutes mode = JsonRoutes
     uploadPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> ReqBody '[PDF, OctetStream] PdfFile :> Put '[JSON] EntryOutcome,
     removePdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Delete '[JSON] EntryOutcome,
     bibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text,
-    -- Of the papers the list with these filters shows.
     listBibtex :: mode :- "bibtex" :> PaperQuery (Get '[PlainText] Text),
     importBibtex :: mode :- "import" :> ReqBody '[JSON] ImportRequest :> Post '[JSON] ImportOutcome,
     createGroup :: mode :- "groups" :> ReqBody '[JSON] NewGroup :> Post '[JSON] GroupsOutcome,
@@ -120,7 +119,6 @@ data JsonRoutes mode = JsonRoutes
     addSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "seeds" :> ReqBody '[JSON] NewSeed :> Post '[JSON] TopicsState,
     weights :: mode :- "settings" :> "weights" :> Get '[JSON] RankingWeights,
     setWeights :: mode :- "settings" :> "weights" :> ReqBody '[JSON] RankingWeights :> Put '[JSON] RankingWeights,
-    -- `q` filters the table by venue or proceedings title; the changes answer with it.
     tiers :: mode :- "settings" :> "tiers" :> QueryParam "q" Text :> Get '[JSON] TierTable,
     setTier :: mode :- "settings" :> "tiers" :> QueryParam "q" Text :> ReqBody '[JSON] TierChange :> Put '[JSON] TierTable,
     mergeVenue :: mode :- "settings" :> "tiers" :> "merge" :> QueryParam "q" Text :> ReqBody '[JSON] VenueMerge :> Post '[JSON] TierTable,
@@ -130,19 +128,15 @@ data JsonRoutes mode = JsonRoutes
     includeVenue :: mode :- "settings" :> "venues" :> "include" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
     excludeVenue :: mode :- "settings" :> "venues" :> "exclude" :> ReqBody '[JSON] VenueName :> Post '[JSON] VenuesState,
     status :: mode :- "status" :> Get '[JSON] StatusReport,
-    -- What changed since the revision a device has; 0 for everything.
     syncChanges :: mode :- "sync" :> QueryParam' '[Required, Strict] "since" Int64 :> Get '[JSON] SyncChanges,
     pushChanges :: mode :- "sync" :> ReqBody '[JSON] SyncRequest :> Post '[JSON] SyncAnswer,
     tokens :: mode :- "tokens" :> Get '[JSON] [AppToken],
-    -- For clients that can't sign in through the browser, like assistants using the MCP.
     createToken :: mode :- "tokens" :> ReqBody '[JSON] NewToken :> Post '[JSON] TokenOutcome,
     grantLogin :: mode :- "logins" :> ReqBody '[JSON] LoginRequest :> Post '[JSON] LoginOutcome,
     -- Needs no sign-in: the app has none yet, and proves itself with its secret.
     exchangeLogin :: mode :- "logins" :> "token" :> ReqBody '[JSON] LoginExchange :> Post '[JSON] TokenOutcome,
     deleteToken :: mode :- "tokens" :> Capture "tokenId" Int64 :> Delete '[JSON] [AppToken],
-    -- Needs no sign-in, for whatever checks that the server is up.
     health :: mode :- "health" :> Get '[JSON] Health,
-    -- What went wrong in a client, which otherwise only its own console would know.
     reportClientError :: mode :- "client-errors" :> ReqBody '[JSON] ClientError :> PostNoContent
   }
   deriving stock (Generic)
@@ -183,7 +177,6 @@ data PaperItem = PaperItem
     abstract :: Text,
     comment :: Maybe Text,
     venue :: Maybe Text,
-    -- What the venue filter goes by; `venue` is only the name to show.
     venueKey :: Maybe Text,
     publishedOn :: Day,
     datePrecision :: DatePrecision,
@@ -193,7 +186,6 @@ data PaperItem = PaperItem
     tier :: Tier,
     score :: Score,
     entry :: Maybe LibraryEntry,
-    -- How it seeds the topic the list is ranked by.
     seed :: Maybe Polarity
   }
   deriving stock (Eq, Show, Generic)
@@ -202,7 +194,6 @@ data PaperItem = PaperItem
 data Score = Score
   { total :: Double,
     components :: [ScoreComponent],
-    -- Orders search results only; not part of the total.
     textMatch :: Maybe Double,
     firstAuthorHIndex :: Maybe Int32,
     lastAuthorHIndex :: Maybe Int32
@@ -210,8 +201,6 @@ data Score = Score
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- `raw` is the measure behind the normalized `value` in [0, 1]: cosine, age in days,
--- citations, weighted h-index or tier.
 data ScoreComponent = ScoreComponent
   { factor :: Factor,
     raw :: Double,
@@ -252,17 +241,14 @@ newtype NewTopic = NewTopic {name :: Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
 
--- An arXiv or Anthology id, or a link to the paper there.
 newtype NewSeed = NewSeed {paper :: Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
 
--- What a change left, and what the user should read about it, such as why it was refused.
 data TopicsState = TopicsState {topics :: [TopicItem], notice :: Maybe Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- Only the ratio between the weights matters; 0 turns a component off.
 data RankingWeights = RankingWeights
   { topic :: Double,
     citations :: Double,
@@ -272,7 +258,6 @@ data RankingWeights = RankingWeights
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
 
--- `mergeTargets` are what a venue can be marked the same as.
 data TierTable = TierTable {tiers :: [TierItem], tierScores :: [TierScore], mergeTargets :: [Text], notice :: Maybe Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
@@ -286,16 +271,13 @@ data TierItem = TierItem
     example :: Maybe Text,
     papers :: Int64,
     tier :: Maybe Tier,
-    -- What it counts as without a tier of its own.
     defaultTier :: Tier,
-    -- Anthology venues go by their id, so they can't be marked the same as another.
     mergeable :: Bool,
     aliases :: [VenueAlias]
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- Another source's venue standing for this one; only a manual one can be taken back.
 data VenueAlias = VenueAlias
   { source :: VenueSource,
     sourceId :: Text,
@@ -308,7 +290,6 @@ data VenueAlias = VenueAlias
 data VenueSource = SemanticScholar | OpenAlex
   deriving stock (Eq, Show, Enum, Bounded, Generic)
 
--- No tier leaves the venue to its default.
 data TierChange = TierChange {venue :: Text, tier :: Maybe Tier}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
@@ -329,7 +310,6 @@ data VenuesState = VenuesState {venues :: [VenueItem], notice :: Maybe Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- A venue papers are stored from; included ones are harvested from Semantic Scholar.
 data VenueItem = VenueItem
   { name :: Text,
     papers :: Int64,
@@ -342,7 +322,6 @@ data VenueItem = VenueItem
 
 data StatusReport = StatusReport
   { importLimit :: Maybe Int,
-    -- The embedder's model, if it could be reached.
     model :: Maybe Text,
     papers :: Int64,
     fromArxiv :: Int64,
@@ -355,14 +334,12 @@ data StatusReport = StatusReport
     semanticScholar :: Progress,
     openAlex :: Progress,
     citations :: Progress,
-    -- The last run of each kind of background work, by its stage name.
     workers :: [WorkerItem],
     venues :: [VenueItem]
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- Each adds up to all papers.
 data Readiness = Readiness {ready :: Int64, embeddedOnly :: Int64, knownOnly :: Int64, neither :: Int64}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
@@ -371,7 +348,6 @@ data Progress = Progress {done :: Int64, retryLater :: Int64, due :: Int64, notA
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- Without `finishedAt` the worker has not run yet.
 data WorkerItem = WorkerItem {stage :: Text, label :: Text, rhythm :: Text, finishedAt :: Maybe UTCTime, failure :: Maybe Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
@@ -379,15 +355,12 @@ data WorkerItem = WorkerItem {stage :: Text, label :: Text, rhythm :: Text, fini
 data SyncChanges = SyncChanges
   { revision :: Int64,
     papers :: [SyncedPaper],
-    -- No longer in the library.
     removed :: [Int64],
-    -- The whole tree, which is small.
     groups :: [GroupItem]
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- `pdf` is the SHA-256 of the stored PDF, for telling whether a device has it.
 data SyncedPaper = SyncedPaper {paper :: PaperItem, pdf :: Maybe Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
@@ -396,7 +369,6 @@ newtype SyncRequest = SyncRequest {changes :: [Change]}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
 
--- A result per change, in the same order.
 data SyncAnswer = SyncAnswer {results :: [SyncResult], newGroups :: [NewGroupId]}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
@@ -404,12 +376,10 @@ data SyncAnswer = SyncAnswer {results :: [SyncResult], newGroups :: [NewGroupId]
 data SyncResult = SyncApplied | SyncRefused {reason :: Text}
   deriving stock (Eq, Show, Generic)
 
--- The real id of a group a device created under a temporary one.
 data NewGroupId = NewGroupId {temporary :: Int64, groupId :: Int64}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- A device signed in with a token of its own.
 newtype Health = Health {database :: Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
@@ -426,8 +396,6 @@ newtype NewToken = NewToken {name :: Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
 
--- `challenge` is the SHA-256, in hex, of a secret the app keeps; `returnTo` is where the app
--- waits for the code.
 data LoginRequest = LoginRequest {device :: Text, challenge :: Text, returnTo :: Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
@@ -442,14 +410,12 @@ data LoginExchange = LoginExchange {code :: Text, verifier :: Text}
 data TokenOutcome = TokenIssued {token :: Text} | TokenRefused {reason :: Text}
   deriving stock (Eq, Show, Generic)
 
--- In the tree's order, parents before their children.
 data GroupItem = GroupItem
   { groupId :: Int64,
     parentId :: Maybe Int64,
     name :: Text,
     depth :: Int,
     path :: [Text],
-    -- With those of its subgroups, as the group shows them.
     papers :: Int
   }
   deriving stock (Eq, Show, Generic)
@@ -467,15 +433,12 @@ newtype SeedState = SeedState {seed :: Maybe Polarity}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToSchema)
 
--- A change can be refused for a reason the user should read, e.g. a source without the PDF.
--- Left: the paper is no longer in the library.
 data EntryOutcome = EntryChanged {entry :: LibraryEntry} | EntryLeft | EntryRefused {reason :: Text}
   deriving stock (Eq, Show, Generic)
 
 data SeedOutcome = SeedChanged {seed :: Polarity} | SeedRefused {reason :: Text}
   deriving stock (Eq, Show, Generic)
 
--- No status takes the paper off the reading list and the read papers.
 newtype StatusChange = StatusChange {status :: Maybe ReadStatus}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
@@ -508,13 +471,11 @@ instance MimeUnrender PDF PdfFile where
 instance MimeUnrender OctetStream PdfFile where
   mimeUnrender p = fmap PdfFile . mimeUnrender p
 
--- Without one, a list shows all papers rather than the library's.
 data LibraryShelf = WholeLibrary | ReadingList | ReadPapers
   deriving stock (Eq, Show, Enum, Bounded)
 
 data ImportRequest = ImportRequest
   { bibtex :: Text,
-    -- The group open when importing.
     group :: Maybe Int64
   }
   deriving stock (Eq, Show, Generic)
@@ -525,7 +486,6 @@ data ImportOutcome
       { matched :: Int,
         created :: Int,
         withoutIdentifier :: Int,
-        -- What each entry that couldn't be read starts with, or its key.
         unreadable :: [Text]
       }
   | ImportRefused {reason :: Text}
@@ -539,7 +499,6 @@ newtype GroupName = GroupName {name :: Text}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
 
--- Where a group was dropped: under which parent, at which index among its children.
 data GroupPlace = GroupPlace {parent :: Maybe Int64, position :: Int}
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToSchema)
@@ -685,7 +644,6 @@ instance ToJSON SeedChange where
   toJSON = genericToJSON recordOptions
   toEncoding = genericToEncoding recordOptions
 
--- {"outcome": "changed", ...fields} or {"outcome": "refused", "reason": ...}.
 outcomeOptions :: Options
 outcomeOptions =
   recordOptions
@@ -721,7 +679,6 @@ instance ToJSON TokenOutcome where
   toJSON = genericToJSON outcomeOptions
   toEncoding = genericToEncoding outcomeOptions
 
--- {"change": "setStar", ...fields}, which a device sends as it is.
 changeOptions :: Options
 changeOptions =
   recordOptions

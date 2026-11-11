@@ -14,9 +14,7 @@
 		children
 	}: {
 		paper: PaperItem;
-		// What a closed tile shows of the paper besides its title.
 		preview: boolean;
-		// Can be dragged, onto a group of the tree beside the list.
 		grabbable?: boolean;
 		controls?: Snippet;
 		below?: Snippet;

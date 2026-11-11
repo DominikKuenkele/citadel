@@ -31,12 +31,9 @@ module Citadel.Db.Papers
     countDueForRefresh,
     dueForRefresh,
     saveCitations,
-    Search (..),
-    signals,
-    librarySignals,
-    collectionScale,
+    libraryEntries,
+    topicVerdicts,
     papersByIds,
-    nearestPapers,
     visiblePapers,
     citedPapers,
   )
@@ -47,11 +44,8 @@ import Citadel.Domain.ArxivId (arxivIdText, parseArxivId)
 import Citadel.Domain.BibTeX (CitedPaper (..))
 import Citadel.Domain.Library (Entry (..), parseStatus)
 import Citadel.Domain.Paper (AnthologyPaper (..), ArxivPaper (..), Citations (..), DatePrecision (..), Derived (..), Enrichment (..), PaperIds (..), PaperRef (..), Reported (..), StoredPaper (..), VenuePaper (..), derive)
-import Citadel.Domain.Scoring (Scale (..), Signals (..), Similarity (..), citationRate)
 import Citadel.Domain.Topic (Polarity, parsePolarity)
 import Citadel.Domain.User (UserId (..))
-import Citadel.Domain.Venue (parseTier)
-import Control.Monad (join)
 import Data.Foldable (toList)
 import Data.Int (Int32, Int64)
 import Data.Map.Strict qualified as Map
@@ -59,7 +53,7 @@ import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Time (Day)
+import Data.Time (Day, UTCTime)
 import Data.Vector (Vector)
 import Data.Vector qualified as Vector
 import Hasql.Session (Session)
@@ -82,8 +76,6 @@ data Stats = Stats
     citations :: Progress
   }
 
--- Where every paper stands in one process; the counts add up to all papers. A process
--- uses only the states that apply to it, e.g. embedding retries nothing later.
 data Progress = Progress
   { done :: Int64,
     retryLater :: Int64,
@@ -91,8 +83,6 @@ data Progress = Progress
     notApplicable :: Int64
   }
 
--- What ranking can use of every paper: the embedding for its topic fit, and data from
--- either source for its citations and author reputation. The counts add up to all papers.
 data Readiness = Readiness
   { ready :: Int64,
     embeddedOnly :: Int64,
@@ -100,8 +90,6 @@ data Readiness = Readiness
     neither :: Int64
   }
 
--- An embedding counts as done only if it came from the embedder's current model; without
--- it known, any embedding does.
 stats :: Maybe Text -> Session Stats
 stats currentModel = do
   (papers, fromArxiv, fromAnthology, fromVenuesOnly, latestArxiv, latestAnthology, embedded, s2Found, s2Later, oaFound, oaLater, oaImpossible, refreshed, s2Unknown, ready, embeddedOnly, knownOnly) <-
@@ -120,7 +108,7 @@ stats currentModel = do
                count(oa_work_id) :: int8,
                count(*) filter (where oa_work_id is null and (arxiv_id is not null or doi is not null) and oa_looked_up_at > now() - interval '1 day') :: int8,
                count(*) filter (where oa_work_id is null and arxiv_id is null and doi is null) :: int8,
-               count(*) filter (where enriched_at is not null and coalesce(refreshed_at, enriched_at) >= now() - interval '1 day') :: int8,
+               count(*) filter (where enriched_at is not null and not citations_due(coalesce(refreshed_at, enriched_at), id, now())) :: int8,
                count(*) filter (where enriched_at is null) :: int8,
                count(*) filter (where current_embedding and known) :: int8,
                count(*) filter (where current_embedding and not known) :: int8,
@@ -148,11 +136,8 @@ stats currentModel = do
         citations = progress refreshed 0 s2Unknown
       }
 
--- One statement per batch keeps a full backfill at a few hundred round trips.
--- Author lists travel as one string per paper because arrays of arrays can't be unnested.
--- Re-harvested records update the stored paper, e.g. a new version's title or a comment
--- like "Accepted at ACL"; the count is of new papers only. A date only ever moves earlier:
--- the first version's date stays, and so does an earlier Anthology date.
+-- One statement per batch keeps a full backfill at a few hundred round trips. Author lists
+-- travel as one string per paper because arrays of arrays can't be unnested.
 insertPapers :: [ArxivPaper] -> Session Int64
 insertPapers batch =
   Session.statement
@@ -183,10 +168,6 @@ insertPapers batch =
 authorSeparator :: Text
 authorSeparator = Text.singleton '\x1f'
 
--- Corrections in the dump update the stored paper. One merged into its arXiv version
--- only takes the Anthology venue, keeping the preprint's title and abstract, and its date
--- unless the Anthology's lies wholly before it.
--- The ids of new and changed papers, and whether each is new.
 insertAnthologyPapers :: [AnthologyPaper] -> Session [(Int64, Bool)]
 insertAnthologyPapers batch =
   toList
@@ -231,9 +212,6 @@ insertAnthologyPapers batch =
         returning id :: int8, (xmax = 0) :: bool
     |]
 
--- Matched against everything stored: a paper is new only if neither its corpus id nor
--- its arXiv or Anthology id nor its DOI is known, so venue papers never duplicate imported
--- ones. Returns the ids of the new papers.
 insertVenuePapers :: [VenuePaper] -> Session [Int64]
 insertVenuePapers batch =
   toList
@@ -270,16 +248,11 @@ insertVenuePapers batch =
     |]
 
 -- Semantic Scholar gives a preprint and its published version the same corpus id, so a
--- paper without an arXiv id that shares one with an arXiv paper is the same paper. It is
--- folded into the arXiv paper, which keeps the earlier date and the preprint's abstract
--- but takes over the Anthology id and venue. Seeds, files (a live one winning over a removed
--- one), imported entries and citation keys move along, and a user's library entries for all
--- versions become one, grouped first since several duplicates can merge into
--- one paper at once: read if any version was read, starred if any was, every distinct note,
--- and the kept version's citation key, or else a removed one's, so \cite keeps working.
--- Pairs known otherwise wait in merge_requests and are merged the same way.
--- One statement, so the move and the delete happen together. Pairs are matched by two
--- joins rather than one on either id, since an OR keeps Postgres from hash joining.
+-- paper without an arXiv id that shares one with an arXiv paper is the same paper. Library
+-- entries are grouped first, since several duplicates can merge into one paper at once, and a
+-- removed version's citation key is kept if the paper has none, so \cite keeps working. One
+-- statement, so the move and the delete happen together. Pairs are matched by two joins
+-- rather than one on either id, since an OR keeps Postgres from hash joining.
 mergeDuplicates :: Transaction.Transaction [Int64]
 mergeDuplicates =
   toList
@@ -385,8 +358,6 @@ findPaper = \case
   ByArxiv arxivId -> Session.statement (arxivIdText arxivId) [maybeStatement| select id :: int8 from papers where arxiv_id = $1 :: text |]
   ByAcl aclId -> Session.statement (aclIdText aclId) [maybeStatement| select id :: int8 from papers where acl_id = $1 :: text |]
 
--- How to look a paper up on Semantic Scholar, if it isn't enriched yet.
--- A paper as Semantic Scholar is asked about it, if it isn't enriched yet.
 unenrichedPaper :: Int64 -> Session (Maybe (Int64, PaperIds, Maybe Text))
 unenrichedPaper paperId = do
   row <-
@@ -439,35 +410,33 @@ saveEmbeddings model batch =
       on conflict (paper_id) do update set model = excluded.model, embedding = excluded.embedding
     |]
 
--- Papers not enriched yet that weren't asked about within the last day. Paging by id
--- instead of always taking the first pending papers keeps papers S2 doesn't know from
--- blocking everything behind them.
-countDueForLookup :: Session Int64
-countDueForLookup =
+-- Paging by id instead of always taking the first pending papers keeps papers S2 doesn't know
+-- from blocking everything behind them.
+countDueForLookup :: UTCTime -> Session Int64
+countDueForLookup asOf =
   Session.statement
-    ()
+    asOf
     [singletonStatement|
       select count(*) :: int8 from papers
-      where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
+      where enriched_at is null and (looked_up_at is null or looked_up_at < $1 :: timestamptz - interval '1 day')
     |]
 
-dueForLookup :: Int64 -> Int32 -> Session [(Int64, (PaperIds, Maybe Text))]
-dueForLookup after limit = do
+dueForLookup :: UTCTime -> Int64 -> Int32 -> Session [(Int64, (PaperIds, Maybe Text))]
+dueForLookup asOf after limit = do
   rows <-
     Session.statement
-      (after, limit)
+      (asOf, after, limit)
       [vectorStatement|
         select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, doi :: text? from papers
-        where enriched_at is null and (looked_up_at is null or looked_up_at < now() - interval '1 day')
-          and id > $1 :: int8
-        order by id limit $2 :: int4
+        where enriched_at is null and (looked_up_at is null or looked_up_at < $1 :: timestamptz - interval '1 day')
+          and id > $2 :: int8
+        order by id limit $3 :: int4
       |]
   pure [(paperId, (paperIds arxivId aclId corpusId, doi)) | (paperId, arxivId, aclId, corpusId, doi) <- toList rows]
 
--- Recomputes the values ranking uses from what both sources report, after either changed.
--- The rows stay locked while the derived values are computed, so two sources saving the
--- same papers at once can't overwrite each other's update; locking in id order keeps two
--- refreshes from deadlocking.
+-- The rows stay locked while the derived values are computed, so two sources saving the same
+-- papers at once can't overwrite each other's update; locking in id order keeps two refreshes
+-- from deadlocking.
 refreshDerived :: [Int64] -> Session ()
 refreshDerived [] = pure ()
 refreshDerived ids = Transaction.transaction Transaction.ReadCommitted Transaction.Write $ do
@@ -515,9 +484,6 @@ paperIdsAfter after limit =
 hIndexList :: Maybe (Vector (Maybe Int32)) -> Maybe [Maybe Int32]
 hIndexList = fmap toList
 
--- Papers outside the Anthology placed at any of the given Semantic Scholar venues (by name)
--- or OpenAlex sources, whose venue key follows those venues' aliases; also at OpenAlex
--- sources aliased to one of the names, which follow the name's alias in turn.
 atSourceVenues :: [Text] -> [Text] -> Session [Int64]
 atSourceVenues s2Venues oaSources =
   toList
@@ -530,38 +496,35 @@ atSourceVenues s2Venues oaSources =
                or oa_source_id in (select source_id from venue_aliases where source = 'openalex' and venue = any ($1 :: text[])))
       |]
 
--- A paper as OpenAlex is asked about it.
 data OpenAlexRow = OpenAlexRow
   { paperId :: Int64,
     ids :: PaperIds,
     doi :: Maybe Text
   }
 
--- Papers OpenAlex found are asked about again after a week for their citations, ones it
--- didn't after a day; papers with neither an arXiv id nor a DOI can't be looked up.
-countDueForOpenAlex :: Session Int64
-countDueForOpenAlex =
+countDueForOpenAlex :: UTCTime -> Session Int64
+countDueForOpenAlex asOf =
   Session.statement
-    ()
+    asOf
     [singletonStatement|
       select count(*) :: int8 from papers
       where (arxiv_id is not null or doi is not null)
         and (oa_looked_up_at is null
-             or oa_looked_up_at < now() - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
+             or oa_looked_up_at < $1 :: timestamptz - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
     |]
 
-dueForOpenAlex :: Int64 -> Int32 -> Session [(Int64, OpenAlexRow)]
-dueForOpenAlex after limit = do
+dueForOpenAlex :: UTCTime -> Int64 -> Int32 -> Session [(Int64, OpenAlexRow)]
+dueForOpenAlex asOf after limit = do
   rows <-
     Session.statement
-      (after, limit)
+      (asOf, after, limit)
       [vectorStatement|
         select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, doi :: text? from papers
         where (arxiv_id is not null or doi is not null)
           and (oa_looked_up_at is null
-               or oa_looked_up_at < now() - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
-          and id > $1 :: int8
-        order by id limit $2 :: int4
+               or oa_looked_up_at < $1 :: timestamptz - case when oa_work_id is null then interval '1 day' else interval '7 days' end)
+          and id > $2 :: int8
+        order by id limit $3 :: int4
       |]
   pure [(paperId, OpenAlexRow {paperId, ids = paperIds arxivId aclId corpusId, doi}) | (paperId, arxivId, aclId, corpusId, doi) <- toList rows]
 
@@ -571,7 +534,6 @@ markOpenAlexLookedUp ids =
     (Vector.fromList ids)
     [resultlessStatement| update papers set oa_looked_up_at = now() where id = any ($1 :: int8[]) |]
 
--- Per paper: its OpenAlex work, citation count, venue name and source id, and author h-indexes.
 saveOpenAlex :: [(Int64, Text, Int32, (Maybe Text, Maybe Text), [Maybe Int32])] -> Session ()
 saveOpenAlex batch =
   Session.statement
@@ -591,9 +553,8 @@ saveOpenAlex batch =
       where papers.id = batch.id
     |]
 
--- OpenAlex files a preprint and its published version as one work, so every stored paper
--- the work's locations point to gets its id, and the merge folds them together. Returns the
--- papers that got one.
+-- OpenAlex files a preprint and its published version as one work, so every stored paper the
+-- work's locations point to gets its id, and the merge folds them together.
 linkOpenAlex :: [(Text, Text)] -> [(Text, Text)] -> [(Text, Text)] -> Session [Int64]
 linkOpenAlex arxivIds dois aclIds = do
   byArxiv <- link arxivIds [vectorStatement| update papers set oa_work_id = k.work_id from unnest($1 :: text[], $2 :: text[]) as k (work_id, value) where papers.arxiv_id = k.value and papers.oa_work_id is null returning papers.id :: int8 |]
@@ -643,26 +604,26 @@ saveEnrichments batch =
       where papers.id = batch.id
     |]
 
-countDueForRefresh :: Session Int64
-countDueForRefresh =
+countDueForRefresh :: UTCTime -> Session Int64
+countDueForRefresh asOf =
   Session.statement
-    ()
+    asOf
     [singletonStatement|
       select count(*) :: int8 from papers
-      where enriched_at is not null and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
+      where enriched_at is not null and citations_due(coalesce(refreshed_at, enriched_at), id, $1 :: timestamptz)
     |]
 
-dueForRefresh :: Int64 -> Int32 -> Session [(Int64, PaperIds)]
-dueForRefresh after limit = do
+dueForRefresh :: UTCTime -> Int64 -> Int32 -> Session [(Int64, PaperIds)]
+dueForRefresh asOf after limit = do
   rows <-
     Session.statement
-      (after, limit)
+      (asOf, after, limit)
       [vectorStatement|
         select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers
         where enriched_at is not null
-          and coalesce(refreshed_at, enriched_at) < now() - interval '1 day'
-          and id > $1 :: int8
-        order by id limit $2 :: int4
+          and citations_due(coalesce(refreshed_at, enriched_at), id, $1 :: timestamptz)
+          and id > $2 :: int8
+        order by id limit $3 :: int4
       |]
   pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
 
@@ -688,85 +649,6 @@ saveCitations batch =
       where papers.id = batch.id
     |]
 
--- What a list searches for: papers whose title and abstract have the words, papers by how
--- close their vectors of a model are to a query's, or papers whose PDF in the user's library
--- has the words.
-data Search = NoSearch | WordSearch Text | VectorSearch Text [Float] | FileSearch Text
-
--- Signals are loaded for every paper: scores are scaled against the whole collection,
--- and filtering, sorting and paging happen in Haskell; details are fetched for the
--- visible page only. They come as one row of arrays, since libpq is read through a
--- foreign call per cell, which for over a hundred thousand rows cost seconds. The search
--- query is materialized once, because in a prepared statement it was otherwise parsed
--- again for every paper, and its matches are found through the search index rather than
--- by reading every paper's search vector. Topic fits are read from topic_fits, and only
--- with a topic, since decoding a hundred thousand empty ones took a while too. Papers only someone's import knows are
--- shown to those who have them in their library.
-signals :: UserId -> Maybe Int64 -> Search -> Session [Signals]
-signals (UserId userId) topicId search = do
-  (ids, published, cited, reputations, positives, negatives, tiers, venueKeys, textRanks) <-
-    Session.statement
-      (userId, titleWords, topicId, Vector.fromList <$> vector, model, fileWords)
-      [singletonStatement|
-        with terms as materialized (select paper_search_query($2 :: text?) as query),
-        file_terms as materialized (select paper_search_query($6 :: text?) as query),
-        matches as (
-          select p.id, ts_rank_cd(p.search, terms.query) as rank
-          from papers p, terms where p.search @@ terms.query
-          union all
-          select e.paper_id, (1 - (e.embedding <=> cast($4 :: float4[]? as vector))) :: float4
-          from paper_embeddings e
-          where $4 :: float4[]? is not null and e.model = $5 :: text?
-          union all
-          select f.paper_id, max(ts_rank_cd(t.search, file_terms.query))
-          from paper_files f join file_texts t on t.sha256 = f.sha256, file_terms
-          where f.user_id = $1 :: int8 and not f.deleted and t.search @@ file_terms.query
-          group by f.paper_id
-        ),
-        listed as (
-          select p.id, p.published_on, p.citation_count, p.author_reputation, f.positive, f.negative,
-                 vt.tier, p.venue_key,
-                 matches.rank as text_rank
-          from papers p
-          left join matches on matches.id = p.id
-          left join topic_fits f on f.paper_id = p.id
-            and f.topic_id = (select id from topics where id = $3 :: int8? and user_id = $1 :: int8)
-          left join venue_tiers vt on vt.venue = p.venue_key
-          where not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id)
-        )
-        select coalesce(array_agg(id), '{}') :: int8[], coalesce(array_agg(published_on), '{}') :: date[],
-               coalesce(array_agg(citation_count), '{}') :: int4?[], coalesce(array_agg(author_reputation), '{}') :: float8?[],
-               case when $3 :: int8? is null then '{}' else coalesce(array_agg(positive), '{}') end :: float8?[],
-               case when $3 :: int8? is null then '{}' else coalesce(array_agg(negative), '{}') end :: float8?[],
-               coalesce(array_agg(tier), '{}') :: text?[],
-               coalesce(array_agg(venue_key), '{}') :: text?[], coalesce(array_agg(text_rank), '{}') :: float4?[]
-        from listed
-      |]
-  entryOf <- libraryEntries userId
-  verdictOf <- maybe (pure Map.empty) (topicVerdicts userId) topicId
-  let at = (Vector.!)
-  pure
-    [ Signals
-        { paperId,
-          publishedOn = published `at` i,
-          citationCount = cited `at` i,
-          authorReputation = reputations `at` i,
-          similarity = (\positive -> Similarity {positive, negative = join (negatives Vector.!? i)}) <$> join (positives Vector.!? i),
-          verdict = Map.lookup paperId verdictOf,
-          entry = Map.lookup paperId entryOf,
-          tier = tiers `at` i >>= parseTier,
-          venueKey = venueKeys `at` i,
-          textRank = realToFrac <$> textRanks `at` i
-        }
-    | (i, paperId) <- zip [0 ..] (Vector.toList ids)
-    ]
-  where
-    (titleWords, vector, model, fileWords) = case search of
-      NoSearch -> (Nothing, Nothing, Nothing, Nothing)
-      WordSearch t -> (Just t, Nothing, Nothing, Nothing)
-      VectorSearch m v -> (Nothing, Just v, Just m, Nothing)
-      FileSearch t -> (Nothing, Nothing, Nothing, Just t)
-
 topicVerdicts :: Int64 -> Int64 -> Session (Map.Map Int64 Polarity)
 topicVerdicts userId topicId = do
   verdicts <-
@@ -778,71 +660,6 @@ topicVerdicts userId topicId = do
         where s.topic_id = $2 :: int8 and t.user_id = $1 :: int8
       |]
   pure (Map.fromList [(paperId, polarity) | (paperId, raw) <- toList verdicts, Just polarity <- [parsePolarity raw]])
-
--- The papers of a library without the rest of the collection, so without a topic or a search.
-librarySignals :: UserId -> Session [Signals]
-librarySignals (UserId userId) = do
-  entryOf <- libraryEntries userId
-  rows <-
-    Session.statement
-      userId
-      [vectorStatement|
-        select p.id :: int8, p.published_on :: date, p.citation_count :: int4?, p.author_reputation :: float8?,
-               vt.tier :: text?, p.venue_key :: text?
-        from library_entries le
-        join papers p on p.id = le.paper_id
-        left join venue_tiers vt on vt.venue = p.venue_key
-        where le.user_id = $1 :: int8
-      |]
-  pure
-    [ Signals
-        { paperId,
-          publishedOn,
-          citationCount,
-          authorReputation,
-          similarity = Nothing,
-          verdict = Nothing,
-          entry = Map.lookup paperId entryOf,
-          tier = tier >>= parseTier,
-          venueKey,
-          textRank = Nothing
-        }
-    | (paperId, publishedOn, citationCount, authorReputation, tier, venueKey) <- toList rows
-    ]
-
--- The highest citation rate and the best author reputation among the papers the user's lists
--- show, which the scores of a library without a topic or a search are scaled by. No paper's rate
--- exceeds its count, so once the most cited papers give a rate, only papers cited at least that
--- often can beat it, and those few are read from the index.
-collectionScale :: UserId -> Day -> Session Scale
-collectionScale (UserId userId) today = do
-  mostCited <-
-    Session.statement
-      ()
-      [vectorStatement|
-        select citation_count :: int4, published_on :: date from papers
-        where not imported and citation_count is not null order by citation_count desc limit 100
-      |]
-  let rateOf (cited, day) = citationRate today day (fromIntegral cited)
-      bound = maximum (0 : map rateOf (toList mostCited))
-  candidates <-
-    Session.statement
-      (userId, floor bound)
-      [vectorStatement|
-        select citation_count :: int4, published_on :: date from papers where not imported and citation_count >= $2 :: int4
-        union all
-        select p.citation_count :: int4, p.published_on :: date
-        from library_entries le join papers p on p.id = le.paper_id
-        where le.user_id = $1 :: int8 and p.imported and p.citation_count >= $2 :: int4
-      |]
-  bestReputation <-
-    Session.statement
-      userId
-      [singletonStatement|
-        select greatest(0, (select max(author_reputation) from papers where not imported),
-                        (select max(p.author_reputation) from library_entries le join papers p on p.id = le.paper_id where le.user_id = $1 :: int8)) :: float8
-      |]
-  pure Scale {lowestFit = 1, highestFit = 0, highestRate = maximum (bound : map rateOf (toList candidates)), bestReputation, bestRank = 0}
 
 libraryEntries :: Int64 -> Session (Map.Map Int64 Entry)
 libraryEntries userId = do
@@ -871,26 +688,6 @@ papersByIds ids = do
       |]
   pure (map storedPaper (toList rows))
 
--- By the cosine similarity of their vectors, among those of the paper's model and those the
--- user may see, as in `visiblePapers`.
-nearestPapers :: UserId -> Int64 -> Int -> Session [(Int64, Double)]
-nearestPapers (UserId userId) paperId limit =
-  toList
-    <$> Session.statement
-      (userId, paperId, fromIntegral limit)
-      [vectorStatement|
-        select other.paper_id :: int8, (1 - (other.embedding <=> e.embedding)) :: float8
-        from paper_embeddings e
-        join paper_embeddings other on other.model = e.model and other.paper_id <> e.paper_id
-        join papers p on p.id = other.paper_id
-        where e.paper_id = $2 :: int8
-          and (not p.imported or exists (select from library_entries le where le.user_id = $1 :: int8 and le.paper_id = p.id))
-        order by other.embedding <=> e.embedding
-        limit $3 :: int4
-      |]
-
--- Those of the papers the user may see: a paper only imported from someone's BibTeX is
--- theirs alone while it is in their library.
 visiblePapers :: UserId -> [Int64] -> Session [Int64]
 visiblePapers (UserId userId) ids =
   toList
@@ -927,7 +724,6 @@ intArrayLiteral values = "{" <> Text.intercalate "," (map (maybe "NULL" (Text.pa
 vectorLiteral :: [Float] -> Text
 vectorLiteral values = "[" <> Text.intercalate "," (map (Text.pack . show) values) <> "]"
 
--- What Citadel and the user know of each paper to cite it.
 citedPapers :: UserId -> [Int64] -> Session [(Int64, CitedPaper)]
 citedPapers (UserId userId) ids = do
   rows <-

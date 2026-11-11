@@ -4,8 +4,6 @@ import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
 import Data.Text (Text)
 import Data.Text qualified as Text
 
--- An ACL Anthology identifier, either the current scheme (2024.acl-long.1) or the
--- older one (P19-1001, W12-3903).
 newtype AclId = AclId Text
   deriving stock (Eq, Ord, Show)
 

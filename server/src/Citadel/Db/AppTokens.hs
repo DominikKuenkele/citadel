@@ -24,7 +24,6 @@ data Login = Login
     challenge :: Text
   }
 
--- Under a device's name, so that signing it in again leaves one entry, not an old one beside it.
 insert :: UserId -> Text -> Text -> Session ()
 insert (UserId userId) name hash =
   Session.statement
@@ -34,7 +33,6 @@ insert (UserId userId) name hash =
       insert into app_tokens (user_id, name, hash) values ($1 :: int8, $2 :: text, $3 :: text)
     |]
 
--- An assistant's, which no device signing in replaces.
 insertAssistant :: UserId -> Text -> Text -> Session ()
 insertAssistant (UserId userId) name hash =
   Session.statement
@@ -54,7 +52,6 @@ remove (UserId userId) tokenId =
     (userId, tokenId)
     [resultlessStatement| delete from app_tokens where user_id = $1 :: int8 and id = $2 :: int8 |]
 
--- Logins nobody picked up are cleared along the way.
 saveLogin :: Text -> UserId -> Text -> Text -> Session ()
 saveLogin codeHash (UserId userId) device challenge = do
   Session.statement () [resultlessStatement| delete from app_logins where created_at <= now() - interval '5 minutes' |]
@@ -86,7 +83,6 @@ seen hash =
       where hash = $1 :: text and (last_seen_at is null or last_seen_at < now() - interval '5 minutes')
     |]
 
--- Seconds since each device was last seen, by its name.
 lastSeen :: Session [(Text, Double)]
 lastSeen =
   toList

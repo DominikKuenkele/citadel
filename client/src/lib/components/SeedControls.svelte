@@ -44,7 +44,6 @@
 		}
 	}
 
-	// Without a topic open, a paper can still be made a positive seed of any topic.
 	async function seedOf(topic: TopicItem) {
 		const r = ok(
 			await putApiTopicsTopicIdPapersPaperIdSeed(topic.topicId, paperId, { polarity: 'positive' })

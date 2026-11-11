@@ -25,7 +25,6 @@
 		waiting = false;
 		if (problem) return;
 		await library.signedInAs(ok(await getApiMe()).name);
-		// Loads the app anew, signed in.
 		location.assign('/');
 	}
 </script>

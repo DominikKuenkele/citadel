@@ -29,7 +29,6 @@ spec = around withCitadel $
       nothing <- pullSince c (revisionOf first)
       paperIds nothing `shouldBe` []
 
-      -- A change, a paper leaving, and a change made through the group tree.
       _ <- sendJson c alice "PUT" (paperUrl kept "/status") "{\"status\":\"toRead\"}"
       _ <- star c alice leaving False
       next <- pullSince c (revisionOf first)
@@ -44,7 +43,6 @@ spec = around withCitadel $
       paperIds afterGroup `shouldBe` [kept]
       afterGroup `shouldSatisfy` has "\"name\":\"Thesis\""
 
-      -- Deleting the group takes the membership along, which devices have to hear about.
       _ <- sendJson c alice "DELETE" ("/api/groups/" <> thesis) ""
       afterDelete <- pullSince c (revisionOf afterGroup)
       paperIds afterDelete `shouldBe` [kept]

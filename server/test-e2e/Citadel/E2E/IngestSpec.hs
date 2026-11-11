@@ -29,15 +29,12 @@ spec = around withCitadel $ describe "the hourly run" $ do
     -- S2 doesn't know it by its Anthology id, but by its DOI.
     queryText c "select s2_corpus_id::text from papers where acl_id = '2026.surgellm-1.17'" `shouldReturn` "1005"
 
-    -- One row for the preprint and its Anthology version, rated by the Anthology venue.
     queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
     paper "2610.37068" "acl_id || ' | ' || venue || ' | ' || venue_key" `shouldReturn` "2026.trustnlp-main.4 | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) | trustnlp"
-    -- The Anthology's entry, for citing, comes along too.
     paper "2610.37068" "split_part(acl_bibtex, chr(10), 1)" `shouldReturn` "@inproceedings{chen-etal-2026-uncertainty-aware-proxy,"
 
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
       `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok file-cleanup=ok openalex=ok texts=ok venue-aliases=ok venues=ok"
-    -- Every paper gets our own vector, whether Semantic Scholar knows it or not.
     queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "11 fake-embedder"
 
   it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
@@ -148,7 +145,6 @@ prepare c = do
   writeIORef c.upstream.s2LeftOut ["ARXIV:cmp-lg/9710001"]
   writeIORef c.upstream.s2Papers (knownPapers True)
 
--- Whether S2 already knows the TrustNLP paper as the Anthology version of 2610.37068.
 knownPapers :: Bool -> [S2Paper]
 knownPapers linked =
   [ s2 1001 (Just "2610.37068") (if linked then Just "2026.trustnlp-main.4" else Nothing) 5 "TrustNLP",
@@ -156,7 +152,6 @@ knownPapers linked =
     s2 1003 Nothing (Just "2026.wslp-1.1") 2 "WSLP",
     s2 1004 (Just "cmp-lg/9710001") Nothing 30 "arXiv.org",
     s2 278905343 (Just "2505.19437") Nothing 3 "Interspeech",
-    -- Known to S2 only by its DOI, not by its Anthology id.
     (s2 1005 Nothing Nothing 4 "SURGeLLM") {doi = Just "10.18653/V1/2026.surgellm-1.17"}
   ]
   where

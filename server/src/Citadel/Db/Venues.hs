@@ -2,7 +2,7 @@
 
 module Citadel.Db.Venues
   ( VenueRow (..),
-    overview,
+    harvested,
     include,
     exclude,
     due,
@@ -19,8 +19,6 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (maybeStatement, resultlessStatement, vectorStatement)
 
--- A venue as listed in Settings: how many stored papers Semantic Scholar places there,
--- how many of those came through the Anthology anyway, and whether it is harvested.
 data VenueRow = VenueRow
   { name :: Text,
     papers :: Int64,
@@ -29,23 +27,9 @@ data VenueRow = VenueRow
     harvestedAt :: Maybe UTCTime
   }
 
-overview :: Session [VenueRow]
-overview = do
-  rows <-
-    Session.statement
-      ()
-      [vectorStatement|
-        with counts as (
-          select s2_venue as name, count(*) as papers, count(*) filter (where acl_id is not null) as via_anthology
-          from papers where s2_venue is not null group by s2_venue
-        )
-        select coalesce(v.name, c.name) :: text, coalesce(c.papers, 0) :: int8, coalesce(c.via_anthology, 0) :: int8,
-               (v.name is not null) :: bool, v.harvested_at :: timestamptz?
-        from counts c full outer join venues v on v.name = c.name
-        order by (v.name is not null) desc, coalesce(c.papers, 0) desc
-        limit 100
-      |]
-  pure [VenueRow {name, papers, viaAnthology, included, harvestedAt} | (name, papers, viaAnthology, included, harvestedAt) <- toList rows]
+-- The venues included for harvesting, with when each was harvested last.
+harvested :: Session [(Text, Maybe UTCTime)]
+harvested = toList <$> Session.statement () [vectorStatement| select name :: text, harvested_at :: timestamptz? from venues |]
 
 include :: Text -> Text -> Session ()
 include name query =
@@ -60,8 +44,6 @@ exclude :: Text -> Session ()
 exclude name =
   Session.statement name [resultlessStatement| delete from venues where name = $1 :: text |]
 
--- Venues not harvested within the last day, with their search name and whether
--- all their years were imported already.
 due :: Session [(Text, Text, Bool)]
 due =
   toList
@@ -79,7 +61,6 @@ markHarvested name =
     name
     [resultlessStatement| update venues set backfilled = true, harvested_at = now() where name = $1 :: text |]
 
--- The corpus id of one stored paper at the venue, to look up the venue's other names.
 samplePaper :: Text -> Session (Maybe Int64)
 samplePaper name =
   Session.statement

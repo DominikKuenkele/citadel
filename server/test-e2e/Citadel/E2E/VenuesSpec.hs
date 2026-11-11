@@ -18,7 +18,6 @@ spec = around withCitadel $
       queryText c ("select venue_key from papers where id = " <> showText outside) `shouldReturn` "acl"
       table <- get c alice "/api/settings/tiers?q=acl"
       table `shouldSatisfy` has "\"source\":\"semanticScholar\",\"sourceId\":\"Annual Meeting of the ACL\""
-      -- Anthology venues go by their id.
       table `shouldSatisfy` has "\"mergeable\":false"
 
     it "rates a venue by another one marked the same in Settings, until that is undone" $ \c -> do

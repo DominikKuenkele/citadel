@@ -86,7 +86,6 @@
 <span class="flex gap-1.5 max-sm:gap-2.5">
 	<Menu title="PDF" place="md:right-0 md:mt-1 md:w-56 md:p-1 md:text-xs" bind:open={menuOpen}>
 		{#snippet trigger()}
-			<!-- With a PDF, a click opens it and the menu is a right-click (a long press) away. -->
 			<button
 				type="button"
 				onclick={() => (entry?.hasPdf ? library.openPdf(paperId) : (menuOpen = !menuOpen))}

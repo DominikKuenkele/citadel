@@ -40,11 +40,9 @@ data ArxivPaper = ArxivPaper
   }
   deriving stock (Eq, Show)
 
--- The Anthology often knows only the month or the year a paper appeared.
 data DatePrecision = DayPrecision | MonthPrecision | YearPrecision
   deriving stock (Eq, Show, Generic)
 
--- `publishedOn` is the first day of the known month or year, see `precision`.
 data AnthologyPaper = AnthologyPaper
   { aclId :: AclId,
     doi :: Maybe Text,
@@ -54,13 +52,10 @@ data AnthologyPaper = AnthologyPaper
     venue :: Maybe Text,
     publishedOn :: Day,
     precision :: DatePrecision,
-    -- The entry as the Anthology publishes it, for citing, without the abstract.
     bibtex :: Text
   }
   deriving stock (Eq, Show)
 
--- A paper found through Semantic Scholar's venue search; it may also be on arXiv or in
--- the Anthology, which is how it is matched against papers already stored.
 data VenuePaper = VenuePaper
   { corpusId :: Int64,
     arxivId :: Maybe ArxivId,
@@ -75,7 +70,6 @@ data VenuePaper = VenuePaper
   }
   deriving stock (Eq, Show)
 
--- Every paper has at least one of these; a paper on arXiv and in the Anthology has both.
 data PaperIds = PaperIds
   { arxivId :: Maybe ArxivId,
     aclId :: Maybe AclId,
@@ -84,8 +78,7 @@ data PaperIds = PaperIds
   deriving stock (Eq, Show)
 
 -- Semantic Scholar's own corpus id comes first once a lookup found it, since it resolves
--- whichever id the paper was found by (an Anthology paper S2 only knows by its DOI, say);
--- before that, the source ids.
+-- whichever id the paper was found by (an Anthology paper S2 only knows by its DOI, say).
 semanticScholarRef :: PaperIds -> Maybe Text
 semanticScholarRef ids
   | Just c <- ids.corpusId = Just ("CorpusId:" <> Text.pack (show c))
@@ -93,7 +86,6 @@ semanticScholarRef ids
   | Just a <- ids.aclId = Just ("ACL:" <> aclIdText a)
   | otherwise = Nothing
 
--- A paper as someone refers to it: by its arXiv or Anthology id, or a link to either.
 data PaperRef = ByArxiv ArxivId | ByAcl AclId
   deriving stock (Eq, Show)
 
@@ -112,7 +104,6 @@ parsePaperRef raw = (ByArxiv <$> parseArxivId arxivPart) <|> (ByAcl <$> parseAcl
 
 data Enrichment = Enrichment
   { corpusId :: Int64,
-    -- The Anthology version Semantic Scholar knows the paper as, if any.
     aclId :: Maybe AclId,
     venue :: Maybe Text,
     citationCount :: Int32,
@@ -120,7 +111,6 @@ data Enrichment = Enrichment
   }
   deriving stock (Eq, Show)
 
--- What changes about a paper after it was first enriched.
 data Citations = Citations
   { citationCount :: Int32,
     venue :: Maybe Text,
@@ -143,17 +133,14 @@ data StoredPaper = StoredPaper
   }
   deriving stock (Eq, Show)
 
--- What one source reports about a paper's impact and venue.
 data Reported = Reported
   { citations :: Maybe Int32,
     hIndexes :: Maybe [Maybe Int32],
     venueName :: Maybe Text,
-    -- The source's stable id of the venue, where it has one besides the name.
     venueId :: Maybe Text
   }
   deriving stock (Eq, Show)
 
--- The values ranking uses, derived from both sources.
 data Derived = Derived
   { citationCount :: Maybe Int32,
     authorHIndexes :: Maybe [Maybe Int32],
@@ -187,8 +174,6 @@ derive aliases aclId proceedings s2 oa =
       (Just x, Just y) -> Just (max x y)
       _ -> maybe b Just a
 
--- Weighted like the old project: the first author counts most, the last (usually the
--- senior author) a bit less, everyone in between little. Unknown h-indexes count as 0.
 weightedHIndex :: [Maybe Int32] -> Double
 weightedHIndex [] = 0
 weightedHIndex hIndexes =

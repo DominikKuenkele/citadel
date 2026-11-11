@@ -1,5 +1,3 @@
--- Stands in for arXiv, the ACL Anthology and Semantic Scholar, serving the same
--- fixtures as the parser tests. Tests change its state to shape the answers.
 module Citadel.E2E.Upstream
   ( Upstream (..),
     S2Paper (..),
@@ -35,7 +33,6 @@ data S2Paper = S2Paper
     hIndexes :: [Int]
   }
 
--- A work as OpenAlex files it: under its primary DOI, possibly with an arXiv version.
 data OAWork = OAWork
   { oaId :: Text,
     oaDoi :: Text,
@@ -49,7 +46,6 @@ data OAWork = OAWork
 data Upstream = Upstream
   { s2Papers :: IORef [S2Paper],
     oaWorks :: IORef [OAWork],
-    -- Refs S2 leaves out of a batch answer altogether instead of answering null.
     s2LeftOut :: IORef [Text],
     s2Down :: IORef Bool,
     anthologyDownloads :: IORef Int
@@ -99,7 +95,6 @@ upstreamApp upstream request respond = case pathInfo request of
     works <- readIORef upstream.oaWorks
     let asked = maybe [] (Text.splitOn "|") (param "filter" >>= Text.stripPrefix "ids.openalex:")
     json (object ["results" .= [object ["id" .= ("https://openalex.org/" <> a), "summary_stats" .= object ["h_index" .= h]] | w <- works, (a, h) <- w.oaAuthors, a `elem` asked]])
-  -- PDFs as the Anthology and arXiv serve them; arXiv names the file with its version.
   ["pdf", arxivId] -> respond (responseLBS status200 [(hContentType, "application/pdf"), ("Content-Disposition", "inline; filename=\"" <> encodeUtf8 arxivId <> "v2.pdf\"")] ("%PDF-1.7 arXiv " <> LBS.fromStrict (encodeUtf8 arxivId)))
   [file]
     | Just aclId <- Text.stripSuffix ".pdf" file, "unavailable" `Text.isInfixOf` aclId -> respond (responseLBS status503 [] "")
@@ -111,7 +106,6 @@ upstreamApp upstream request respond = case pathInfo request of
     let titles = maybe [] (mapMaybe (\p -> lookupKey' "title" p >>= asText)) (Aeson.decode body >>= lookupKey "papers")
     respond . responseLBS status200 [(hContentType, "application/json")] $
       Aeson.encode (object ["model" .= ("fake-embedder" :: Text), "vectors" .= [embeddingAlong [(sum (map fromEnum (Text.unpack t)) `mod` 768, 1)] | t <- titles]])
-  -- A query in the direction of the title it repeats.
   ["query"] -> do
     body <- strictRequestBody request
     let query = fromMaybe "" (Aeson.decode body >>= lookupKey' "query" >>= asText)

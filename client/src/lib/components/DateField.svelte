@@ -18,7 +18,6 @@
 		// As YYYY-MM-DD, like the value, so they compare as text.
 		min?: string | undefined;
 		max?: string | undefined;
-		// For leaving it empty, when it was opened without being asked for.
 		skip?: string;
 		open?: boolean;
 		onchange: (value: string | undefined) => void;
@@ -51,7 +50,6 @@
 	const blanks = $derived((new Date(year, month, 1).getDay() + 6) % 7);
 	const days = $derived(new Date(year, month + 1, 0).getDate());
 
-	// Where a range goes on is nearer than today.
 	$effect.pre(() => {
 		if (!open) return;
 		const [y, m] = (value ?? min ?? today).split('-').map(Number);

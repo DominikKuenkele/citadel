@@ -45,10 +45,9 @@ spec = do
           [recent, old, new] -> recent == 1 && old < recent && new > 0 && new < old
           _ -> False
 
-    it "keeps text match out of the total and scales it relative to the best hit" $ do
-      let scored = scoreAll today weights False [(paper 1 Nothing) {textRank = Just 0.4}, (paper 2 Nothing) {textRank = Just 0.1}, paper 3 Nothing]
-      map (.textMatch) scored `shouldBe` [Just 1, Just 0.25, Nothing]
-      map (.total) scored `shouldSatisfy` \totals -> and (zipWith (==) totals (drop 1 totals))
+    it "keeps text match out of the total" $
+      map (.total) (scoreAll today weights False [(paper 1 Nothing) {textMatch = Just 1}, (paper 2 Nothing) {textMatch = Just 0.1}, paper 3 Nothing])
+        `shouldSatisfy` \totals -> and (zipWith (==) totals (drop 1 totals))
 
     it "log-scales author reputation relative to the highest in the collection" $
       map (componentValue AuthorReputation) (scoreAll today weights False [(paper 1 Nothing) {authorReputation = Just 99}, (paper 2 Nothing) {authorReputation = Just 9}, paper 3 Nothing])
@@ -59,6 +58,10 @@ spec = do
         (componentValue VenueTier)
         (scoreAll today weights False [(paper 1 Nothing) {tier = Just Tier1, venueKey = Just "acl"}, (paper 2 Nothing) {tier = Just Preprint, venueKey = Just "Qeios"}, (paper 3 Nothing) {venueKey = Just "Interspeech"}, paper 4 Nothing])
         `shouldSatisfy` and . zipWith near [1, 0.1, 0.4, 0.1]
+
+  describe "sortFor"
+    $ it "orders search results by how well they match, unless another order is asked for"
+    $ [sortFor (Just "bert") Nothing, sortFor Nothing Nothing, sortFor (Just "bert") (Just ByRecency)] `shouldBe` [ByText, ByTotal, ByRecency]
 
   describe "sortScored" $
     it "sorts recency by date in either direction" $ do
@@ -81,19 +84,17 @@ spec = do
         `shouldBe` [Nothing, Just 0.5]
 
   describe "selects" $ do
-    let scored = scoreAll today weights True
-        withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, searching = False, minFit = minimum', inVenue = Nothing, inGroups = Nothing}
+    let withMinimum minimum' = Selection {publishedFrom = Nothing, publishedTo = Nothing, shelf = Nothing, minFit = minimum', inVenue = Nothing, inGroups = Nothing}
         everything = withMinimum Nothing
 
     it "filters by publication date, shelf, search hits and venue, whatever its case" $
       map
-        (\(selection, p) -> any (selects selection) (scored [p]))
+        (\(selection, p) -> selects selection p)
         [ (everything {publishedFrom = Just today}, (paper 1 Nothing) {publishedOn = addDays (-1) today}),
           (everything {publishedTo = Just (addDays (-2) today)}, (paper 6 Nothing) {publishedOn = addDays (-1) today}),
           (everything {shelf = Just (Shelf (Just ToRead) False)}, (paper 2 Nothing) {entry = Just noEntry {status = Just ToRead}}),
           (everything {shelf = Just (Shelf Nothing True)}, (paper 3 Nothing) {entry = Just noEntry {status = Just ToRead}}),
           (everything {shelf = Just (Shelf Nothing True)}, (paper 4 Nothing) {entry = Just noEntry {starred = True}}),
-          (everything {searching = True}, paper 5 Nothing),
           (everything {inVenue = Just "EMNLP"}, (paper 7 Nothing) {venueKey = Just "emnlp"}),
           (everything {inVenue = Just "emnlp"}, (paper 8 Nothing) {venueKey = Just "acl"}),
           (everything {shelf = Just (Shelf Nothing False)}, (paper 9 Nothing) {entry = Just noEntry {hasPdf = True}}),
@@ -101,11 +102,11 @@ spec = do
           (everything {shelf = Just (Shelf (Just ToRead) True)}, (paper 11 Nothing) {entry = Just noEntry {status = Just ToRead, starred = True}}),
           (everything {shelf = Just (Shelf (Just ToRead) True)}, (paper 12 Nothing) {entry = Just noEntry {status = Just ToRead}})
         ]
-        `shouldBe` [False, False, True, False, True, False, True, False, True, False, True, False]
+        `shouldBe` [False, False, True, False, True, True, False, True, False, True, False]
 
     it "requires the minimum topic fit, except for positive seeds" $
       map
-        (any (selects (withMinimum (Just 0.9))) . scored . pure)
+        (selects (withMinimum (Just 0.9)))
         [paper 1 (Just 0.95), paper 2 (Just 0.85), (paper 3 (Just 0.5)) {verdict = Just Positive}]
         `shouldBe` [True, False, True]
   where
@@ -122,8 +123,10 @@ spec = do
           entry = Nothing,
           tier = Nothing,
           venueKey = Nothing,
-          textRank = Nothing
+          textMatch = Nothing
         }
-    scoreAll day w withTopic papers = score day w withTopic (scaleOf day papers) papers
+    scoreAll day w withTopic papers =
+      let (lowestFit, highestFit) = fitRange [f | Just f <- map (.similarity) papers]
+       in score day w withTopic Scale {lowestFit, highestFit, highestRate = maximum (0 : [citationRate day p.publishedOn (maybe 0 fromIntegral p.citationCount) | p <- papers]), bestReputation = maximum (0 : [r | Just r <- map (.authorReputation) papers])} papers
     componentValue factor scored = sum [c.value | c <- scored.components, c.factor == factor]
     near expected actual = abs (expected - actual) < 1e-9

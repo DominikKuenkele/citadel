@@ -8,8 +8,6 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (singletonStatement)
 
--- A new user takes over the rows from before there were users, if nobody has yet. The
--- name is refreshed on every sign-in, since it can change at the auth proxy.
 signIn :: Text -> Text -> Session User
 signIn subject name =
   (\(userId, signedInAs) -> User {userId = UserId userId, name = signedInAs})

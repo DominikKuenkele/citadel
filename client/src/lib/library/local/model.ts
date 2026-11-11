@@ -11,7 +11,7 @@ import type {
 	SyncedPaper,
 	VenueSuggestion
 } from '#lib/api/generated/model/index.ts';
-import type { Filters } from '#lib/papers.ts';
+import { sortOf, type Filters } from '#lib/papers.ts';
 
 export type Snapshot = { revision: number; papers: SyncedPaper[]; groups: GroupItem[] };
 
@@ -19,7 +19,6 @@ export type Snapshot = { revision: number; papers: SyncedPaper[]; groups: GroupI
 export type Queued =
 	Change | { change: 'linkPdf'; paperId: number } | { change: 'removePdf'; paperId: number };
 
-// The entry is what the paper has afterwards, if it is still in the library.
 export type Applied = { snapshot: Snapshot; entry?: LibraryEntry; refused?: string };
 
 export const emptySnapshot: Snapshot = { revision: 0, papers: [], groups: [] };
@@ -37,7 +36,6 @@ const subgroups = (groups: GroupItem[], root: number): Set<number> => {
 	return found;
 };
 
-// Depth, path and counts follow from the parents; siblings keep their order.
 function rebuilt(groups: GroupItem[], papers: SyncedPaper[]): GroupItem[] {
 	const tree: GroupItem[] = [];
 	const visit = (parentId: number | undefined, depth: number, path: string[]) => {
@@ -169,8 +167,39 @@ function matchesSearch(paper: PaperItem, words: string[]): boolean {
 	return words.every((word) => known.some((w) => w.startsWith(word)));
 }
 
+// As Citadel.Domain.TextMatch.
+export function matchScore(words: string[], title: string, authors: string[]): number {
+	if (words.length === 0) return 0;
+	const inTitle = wordsOf(title);
+	const byAuthors = wordsOf(authors.join(' '));
+	const wordScore = (word: string) =>
+		inTitle.includes(word)
+			? 1
+			: inTitle.some((w) => w.startsWith(word))
+				? 0.75
+				: byAuthors.includes(word)
+					? 0.8
+					: byAuthors.some((w) => w.startsWith(word))
+						? 0.6
+						: 0.25;
+	const inOrder = inTitle.some(
+		(_, start) =>
+			start + words.length <= inTitle.length &&
+			words.every((word, i) => inTitle[start + i]!.startsWith(word))
+	);
+	const mean = words.map(wordScore).reduce((a, b) => a + b, 0) / words.length;
+	return 0.8 * mean + (inOrder ? 0.2 : 0);
+}
+
 function filtered(snapshot: Snapshot, filters: Filters): PaperItem[] {
 	const words = wordsOf(filters.q ?? '');
+	const scored = (paper: PaperItem): PaperItem =>
+		filters.q === undefined
+			? paper
+			: {
+					...paper,
+					score: { ...paper.score, textMatch: matchScore(words, paper.title, paper.authors) }
+				};
 	const inGroups =
 		filters.group === undefined ? undefined : subgroups(snapshot.groups, filters.group);
 	const venue = filters.venue?.toLowerCase();
@@ -186,12 +215,14 @@ function filtered(snapshot: Snapshot, filters: Filters): PaperItem[] {
 				(!filters.to || paper.publishedOn <= filters.to) &&
 				(!venue || paper.venueKey?.toLowerCase() === venue) &&
 				matchesSearch(paper, words)
-		);
+		)
+		.map(scored);
 }
 
 const sortKeys: Partial<
 	Record<NonNullable<Filters['sort']>, (paper: PaperItem) => number | string>
 > = {
+	text: (p) => p.score.textMatch ?? 0,
 	recency: (p) => p.publishedOn,
 	citations: (p) => factorValue(p, 'citations'),
 	authors: (p) => factorValue(p, 'authorReputation'),
@@ -199,7 +230,7 @@ const sortKeys: Partial<
 };
 
 export function listPage(snapshot: Snapshot, filters: Filters, page = 1): PaperPage {
-	const key = sortKeys[filters.sort ?? 'total'] ?? ((paper) => paper.score.total);
+	const key = sortKeys[sortOf(filters)] ?? ((paper) => paper.score.total);
 	const direction = filters.dir === 'asc' ? 1 : -1;
 	const papers = filtered(snapshot, filters).sort((a, b) => {
 		const [x, y] = [key(a), key(b)];
@@ -212,7 +243,6 @@ export function listPage(snapshot: Snapshot, filters: Filters, page = 1): PaperP
 	};
 }
 
-// What a pull says goes on top of the last one, or replaces it if it is the whole library.
 export function pulled(snapshot: Snapshot, answer: SyncChanges, whole: boolean): Snapshot {
 	const replaced = new Set([...answer.removed, ...answer.papers.map((p) => p.paper.paperId)]);
 	const kept = whole ? [] : snapshot.papers.filter((p) => !replaced.has(p.paper.paperId));
@@ -242,7 +272,6 @@ export function venueSuggestions(snapshot: Snapshot, query: string): VenueSugges
 export const temporaryGroupId = ({ groups }: Snapshot): number =>
 	Math.min(0, ...groups.map((g) => g.groupId)) - 1;
 
-// The temporary ids of new groups in the changes still to send, once they have real ones.
 export function withRealIds(changes: Queued[], ids: Map<number, number>): Queued[] {
 	const real = (id: number) => ids.get(id) ?? id;
 	return changes.map((change) => {

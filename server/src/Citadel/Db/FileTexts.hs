@@ -8,7 +8,6 @@ import Hasql.Session (Session)
 import Hasql.Session qualified as Session
 import Hasql.TH (maybeStatement, resultlessStatement, vectorStatement)
 
--- Stored PDFs no text was taken from yet.
 unextracted :: Int -> Session [Text]
 unextracted limit =
   toList
@@ -20,7 +19,6 @@ unextracted limit =
         limit $1 :: int4
       |]
 
--- Nothing for a file without a text layer, which isn't tried again.
 saveText :: Text -> Maybe Text -> Session ()
 saveText sha256 text =
   Session.statement
@@ -30,7 +28,6 @@ saveText sha256 text =
       on conflict (sha256) do update set text = excluded.text, failed = excluded.failed, extracted_at = now()
     |]
 
--- Just Nothing for a file whose text couldn't be taken.
 textOf :: Text -> Session (Maybe (Maybe Text))
 textOf sha256 =
   fmap (\(text, failed) -> if failed then Nothing else Just text)

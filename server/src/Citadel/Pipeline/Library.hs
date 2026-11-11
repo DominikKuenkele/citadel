@@ -16,8 +16,6 @@ import Data.Text (Text)
 changeEntry :: UserId -> Int64 -> (Entry -> Entry) -> App Entry
 changeEntry user paperId f = traced "change_library_entry" (runDb (Library.change user paperId f))
 
--- By its arXiv or Anthology id, importing it from arXiv if Citadel doesn't have it yet, with a
--- status and in a group of the user's. The paper's id and its entry, or why it can't be added.
 addPaper :: UserId -> PaperRef -> ReadStatus -> Maybe Int64 -> App (Either Text (Int64, Entry))
 addPaper user ref status group = traced "add_paper" $ do
   groups <- runDb (Library.listGroups user)
@@ -28,7 +26,6 @@ addPaper user ref status group = traced "add_paper" $ do
         Nothing -> pure (Left "Neither Citadel nor arXiv has this paper.")
         Just paperId -> Right . (paperId,) <$> runDb (Library.change user paperId (withStatus (Just status) . maybe id (`inGroup` True) group))
 
--- Nothing when the group isn't the user's.
 setMembership :: UserId -> Int64 -> Int64 -> Bool -> App (Maybe Entry)
 setMembership user paperId group member = traced "set_group_membership" $ do
   groups <- runDb (Library.listGroups user)
@@ -52,7 +49,6 @@ renameGroup user group typed = traced "rename_group" $ do
       Left problem -> pure (Left problem)
       Right name -> Right <$> runDb (Library.renameGroup user group name)
 
--- Dropping a group among others under a parent, at an index among them.
 moveGroup :: UserId -> Int64 -> Maybe Int64 -> Int -> App (Either Text ())
 moveGroup user group parent index = traced "move_group" $ do
   groups <- runDb (Library.listGroups user)
@@ -64,7 +60,6 @@ moveGroup user group parent index = traced "move_group" $ do
         | not (canMoveUnder groups group parent) -> pure (Left "A group can't move below itself.")
         | otherwise -> Right <$> runDb (Library.moveGroup user group parent (placeAt groups group parent index))
 
--- Papers that were only in the library through the deleted groups leave it.
 deleteGroup :: UserId -> Int64 -> App ()
 deleteGroup user group = traced "delete_group" $ do
   groups <- runDb (Library.listGroups user)
@@ -72,8 +67,6 @@ deleteGroup user group = traced "delete_group" $ do
   deleted <- runDb (Library.deleteGroup user group)
   when deleted $ for_ papers (\paper -> runDb (Library.change user paper id))
 
--- The name a group gets under the parent, if the parent is the user's and no other group
--- there has it.
 checked :: [Group] -> Maybe Int64 -> Maybe Int64 -> Text -> Either Text Text
 checked groups self parent typed
   | Just p <- parent, p `notElem` map (.groupId) groups = Left "There is no such parent group."

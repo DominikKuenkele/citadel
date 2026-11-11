@@ -33,7 +33,7 @@ import Data.Maybe (catMaybes, isJust, mapMaybe, maybeToList)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
-import Data.Time (Day, addDays, getCurrentTime, utctDay)
+import Data.Time (Day, UTCTime, addDays, getCurrentTime, utctDay)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import GHC.Clock
   ( getMonotonicTime,
@@ -45,14 +45,16 @@ import UnliftIO.Exception (displayException, tryAny)
 -- Every step finds its own work in the database, so each runs in its own loop and none
 -- waits for another; one that keeps failing, like a source that is down, holds up nothing.
 runWorkers :: App ()
-runWorkers = mapConcurrently_ (\Step {name, pause, work} -> forever (runStep name work >> liftIO (threadDelay (pause * 1000000)))) steps
+runWorkers = do
+  refresh <- asks envCitationRefresh
+  mapConcurrently_
+    (\Step {name, pause, work} -> forever (runStep name work >> liftIO (threadDelay (pause * 1000000))))
+    [step | step <- steps, refresh || step.name /= citationRefresh.name]
 
 -- For the tests: every step once, in the order a paper goes through them.
 runStepsOnce :: App ()
 runStepsOnce = for_ steps (\step -> runStep step.name step.work)
 
--- `pause` is the seconds to wait after each pass; the label and rhythm are what the status page
--- says about the step.
 data Step = Step {name :: Text, label :: Text, rhythm :: Text, pause :: Int, work :: App ()}
 
 -- Workers that ask a source what changed run hourly, since the sources change at most daily;
@@ -69,15 +71,18 @@ steps =
     Step "embeddings" "Embedding" "continuously, newest papers first" minute embedPending,
     Step "enrichment" "Semantic Scholar lookup" "continuously, unknown papers again a day later" minute enrichPending,
     Step "openalex" "OpenAlex lookup" "continuously, found papers again after a week, unknown ones after a day" minute openAlexPending,
-    Step "citations" "Citation refresh" "continuously, each paper once a day" minute refreshCitations
+    citationRefresh
   ]
   where
-    minute = 60
     hour = 60 * minute
     day = 24 * hour
 
--- What is waiting for each worker and what the papers are, read when metrics are exported; and
--- how long ago each device was last seen.
+citationRefresh :: Step
+citationRefresh = Step "citations" "Citation refresh" "continuously, each paper every 20 to 28 hours" minute refreshCitations
+
+minute :: Int
+minute = 60
+
 watchWork :: Env -> IO ()
 watchWork env = do
   gauge "citadel.work.due" $ do
@@ -125,9 +130,6 @@ backfill modifiedSince = traced "backfill" $ do
   harvest modifiedSince
   logInfo "Backfill done; the server's workers embed and enrich the new papers."
 
--- Derives the values ranking uses again for every paper, after the rules deriving them
--- changed, e.g. how venues are named: otherwise only papers a source reports news about
--- would follow them.
 rederive :: App ()
 rederive = traced "rederive" (go 0 0)
   where
@@ -189,8 +191,6 @@ syncAnthology = traced "sync_anthology" $ do
         Just snapshot -> importAnthology snapshot.papers >> pure snapshot.etag
     runDb (SourceStates.saveCheck "anthology" (decodeUtf8 <$> etag))
 
--- The dump lists the newest volumes first, so a limited import keeps the newest papers.
--- Unknown arXiv papers are imported; Anthology papers are all imported already.
 findOrImport :: PaperRef -> App (Maybe Int64)
 findOrImport ref =
   runDb (Papers.findPaper ref) >>= \case
@@ -203,6 +203,7 @@ findOrImport ref =
         _ <- runDb (Papers.insertPapers (maybeToList paper))
         runDb (Papers.findPaper ref)
 
+-- The dump lists the newest volumes first, so a limited import keeps the newest papers.
 importAnthology :: [Maybe AnthologyPaper] -> App ()
 importAnthology everything = do
   limit <- asks envImportLimit
@@ -259,15 +260,13 @@ embedBatch papers = do
     TopicFits.fitPapers ids
     TopicFits.refitTopicsSeededBy ids
 
--- Papers S2 doesn't know yet stay pending and are asked about again a day later.
 enrichPending :: App ()
 enrichPending =
   traced "enrich_pending" $
     inBatches "Semantic Scholar lookup" Papers.countDueForLookup Papers.dueForLookup SemanticScholar.batchLimit $ \papers ->
       enrichBatch [(paperId, ids, doi) | (paperId, (ids, doi)) <- papers]
 
--- Papers S2 doesn't know by their arXiv or Anthology id are asked about again by DOI: it
--- links far from every Anthology paper to its Anthology id. Returns how many it knew.
+-- Asked about again by DOI, since S2 links far from every Anthology paper to its Anthology id.
 enrichBatch :: [(Int64, PaperIds, Maybe Text)] -> App Int
 enrichBatch papers = do
   semanticScholar <- asks envSemanticScholar
@@ -285,12 +284,10 @@ enrichBatch papers = do
 
 mergeDuplicates :: App [Int64]
 mergeDuplicates = do
-  -- Seeds of a merged paper move to the kept one, which their topics compare anew.
   kept <- runDb (inTransaction (Papers.mergeDuplicates >>= \kept -> kept <$ TopicFits.refitTopicsSeededBy kept))
   unless (null kept) $ logInfo ("Merged " <> number (length kept) <> " papers into their arXiv versions")
   pure kept
 
--- Papers OpenAlex found are asked about again after a week, unknown ones after a day.
 openAlexPending :: App ()
 openAlexPending =
   traced "openalex_pending" $
@@ -321,14 +318,16 @@ refreshCitations = traced "refresh_citations" $
     runDb (Papers.refreshDerived (map fst papers))
     pure (length (catMaybes results))
 
--- Pages through papers by id, so ones that stay pending can't block those after them.
--- The total is counted up front to report progress and the time left.
-inBatches :: Text -> Session Int64 -> (Int64 -> Int32 -> Session [(Int64, a)]) -> Int -> ([(Int64, a)] -> App Int) -> App ()
+-- By id, so papers that stay pending can't block those after them.
+-- What is due as the run starts, so that papers falling due meanwhile wait for the next run
+-- rather than lengthen this one past its count.
+inBatches :: Text -> (UTCTime -> Session Int64) -> (UTCTime -> Int64 -> Int32 -> Session [(Int64, a)]) -> Int -> ([(Int64, a)] -> App Int) -> App ()
 inBatches label countDue page size process = do
-  total <- runDb countDue
+  asOf <- liftIO getCurrentTime
+  total <- runDb (countDue asOf)
   started <- liftIO getMonotonicTime
   let go after done found = do
-        batch <- runDb (page after (fromIntegral size))
+        batch <- runDb (page asOf after (fromIntegral size))
         unless (null batch) $ do
           hits <- process batch
           let done' = done + length batch

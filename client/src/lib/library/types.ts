@@ -11,11 +11,8 @@ import type { Filters } from '#lib/papers.ts';
 export type Sort = NonNullable<Filters['sort']>;
 export type Matching = NonNullable<Filters['match']>;
 
-// What the pages do with the library, wherever it is kept.
 export interface Library {
-	// What the list can be ordered by.
 	sorts: Sort[];
-	// How a search can find papers.
 	matchings: Matching[];
 	libraryPage(filters: Filters, page?: number): Promise<PaperPage>;
 	groups(): Promise<GroupItem[]>;
@@ -32,7 +29,6 @@ export interface Library {
 	linkPdf(paperId: number, file: File): Promise<EntryOutcome>;
 	removePdf(paperId: number): Promise<EntryOutcome>;
 	openPdf(paperId: number): void;
-	// Brings it up to date with the server, for what changes there behind its back.
 	refresh(): Promise<void>;
 	// Before anything else: a library kept for someone else must not reach this account.
 	signedInAs(user: string): Promise<void>;

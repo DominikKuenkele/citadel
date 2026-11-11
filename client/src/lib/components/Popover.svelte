@@ -10,7 +10,6 @@
 	}: {
 		title: string;
 		onclose: () => void;
-		// `md:` classes, for where it sits beside its button; narrow screens get a bottom sheet.
 		place: string;
 		children: Snippet;
 	} = $props();

@@ -7,7 +7,6 @@
 		segments
 	}: { title: string; total: number; segments: [number, string, string][] } = $props();
 
-	// Segments without papers are left out of both the bar and the legend.
 	const shown = $derived(segments.filter(([n]) => n > 0));
 	const share = (n: number) => (total > 0 ? (n * 100) / total : 0);
 </script>

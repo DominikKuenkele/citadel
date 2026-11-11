@@ -6,10 +6,6 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Normalize (NormalizationMode (NFC), normalize)
 
--- Turns the LaTeX found in BibTeX and arXiv titles, author names and abstracts into
--- plain Unicode, so names like {\v{Z}}elezn{\'y} display and match a search for
--- "Železný". Formatting commands keep their content; braces and math delimiters are
--- dropped, and in math, scripts become Unicode ones where those exist (FAC$^2$E is FAC²E).
 fromLatex :: Text -> Text
 fromLatex = normalize NFC . Text.unwords . Text.words . Text.pack . go False . Text.unpack
   where
@@ -40,7 +36,6 @@ fromLatex = normalize NFC . Text.unwords . Text.words . Text.pack . go False . T
                 | Just letter <- lookup name letters -> letter <> go math (dropEmptyGroup after)
                 | otherwise -> go math after
 
-    -- A script without a Unicode form for every character keeps its marker: X_{NLG}.
     script math marker table rest =
       let (inner, after) = case rest of
             '{' : more | (group, '}' : afterGroup) <- break (== '}') more -> (group, afterGroup)
@@ -48,9 +43,8 @@ fromLatex = normalize NFC . Text.unwords . Text.words . Text.pack . go False . T
             [] -> ([], [])
        in fromMaybe (marker : inner) (traverse (`lookup` table) inner) <> go math after
 
-    -- An accent applies to the next character, which may be braced or itself a
-    -- command. LaTeX puts accents on the dotless \i and \j so the accent replaces
-    -- the dot; in Unicode that is the plain letter plus the accent.
+    -- LaTeX puts accents on the dotless \i and \j so the accent replaces the dot; in Unicode
+    -- that is the plain letter plus the accent.
     accented math mark = \case
       '{' : '\\' : rest | (name, '}' : after) <- span isAlpha rest, Just base <- accentBase name -> base <> [mark] <> go math after
       '{' : c : '}' : rest -> c : mark : go math rest

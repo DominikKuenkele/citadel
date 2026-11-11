@@ -32,9 +32,8 @@ fetchIfChanged endpoint lastEtag = traced "anthology.fetch" $ do
   fmap (\(etag, body) -> Snapshot {etag, papers = parseBibTeX (Lazy.Text.decodeUtf8 (GZip.decompress body))})
     <$> sendConditional endpoint.manager request lastEtag
 
--- Entries are parsed lazily one at a time, so the whole dump never has to be in memory.
--- Volumes (@proceedings, @book) are skipped; entries that can't be read become
--- Nothing so they can be counted.
+-- Parsed lazily one at a time, so the whole dump never has to be in memory; entries that
+-- can't be read become Nothing so they can be counted.
 parseBibTeX :: Lazy.Text.Text -> [Maybe AnthologyPaper]
 parseBibTeX input = case Lazy.parse (A.skipSpace *> entryParser) input of
   Lazy.Done rest parsed

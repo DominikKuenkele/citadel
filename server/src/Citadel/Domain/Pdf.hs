@@ -23,22 +23,17 @@ sourceText = \case
   ArxivPdf -> "arxiv"
   Upload -> "upload"
 
--- Where a paper's PDF can be imported from, the published version first, each with its
--- path at that source.
 importFrom :: Maybe AclId -> Maybe ArxivId -> [(PdfSource, Text)]
 importFrom aclId arxivId =
   [(AnthologyPdf, "/" <> aclIdText a <> ".pdf") | Just a <- [aclId]]
     <> [(ArxivPdf, "/pdf/" <> arxivIdText a) | Just a <- [arxivId]]
 
--- Every PDF starts so; anything else, like an error page served instead, is refused.
 looksLikePdf :: LBS.ByteString -> Bool
 looksLikePdf = LBS.isPrefixOf "%PDF-"
 
 maxPdfBytes :: Int
 maxPdfBytes = 50 * 1024 * 1024
 
--- "<key> - <title>.pdf", like JabRef names them: characters file systems don't allow
--- become "_", and long titles are cut so the name stays within 150 characters.
 pdfFileName :: Text -> Text -> Text
 pdfFileName key title = key <> " - " <> shortened <> ".pdf"
   where

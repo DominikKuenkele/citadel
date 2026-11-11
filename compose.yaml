@@ -37,7 +37,6 @@ services:
       timeout: 3s
       retries: 30
 
-  # Local stand-in for the server's Alloy/Tempo/Loki/Prometheus/Grafana stack.
   otel:
     image: grafana/otel-lgtm:0.40.0
     ports:
@@ -47,7 +46,6 @@ services:
       - ./server/observability/grafana/dashboards:/otel-lgtm/citadel-dashboards:ro
       - ./server/observability/grafana/provisioning/dashboards/citadel.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/citadel.yaml:ro
 
-  # `task up:auth`: production's sign-in, on http://localhost:8081.
   authentik-db:
     profiles: ["auth"]
     image: postgres:18-alpine

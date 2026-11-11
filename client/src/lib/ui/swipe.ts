@@ -4,8 +4,6 @@ import type { Attachment } from 'svelte/attachments';
 const edge = 28;
 const slide = 'transform 170ms ease-out';
 
-// Horizontal swipes anywhere on the screen, unless they start on something that uses one itself.
-// The element follows the finger with `preview` beside it, which stands in for the next page.
 export function swipeable(
 	canGo: (direction: 1 | -1) => boolean,
 	preview: (direction: 1 | -1) => HTMLElement,
@@ -84,7 +82,6 @@ export function swipeable(
 			}
 			const direction = dx < 0 ? 1 : -1;
 			show(direction);
-			// With nowhere to go, it gives a little and no more.
 			move(canGo(direction) ? dx : dx / 4);
 		};
 

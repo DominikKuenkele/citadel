@@ -7,7 +7,6 @@ stages:
 variables:
   CHECK_IMAGE: $CI_REGISTRY_IMAGE/ci/check:ghc-9.14.1-node-26.13.0
   ANDROID_IMAGE: $CI_REGISTRY_IMAGE/ci/android:rust-1.98.1-node-26.13.0
-  # What the Android app is built for.
   SERVER_URL: https://citadel.dominik-kuenkele.de
 
 # Jobs run only when what they build changed, and all of them when the pipeline did. Pipelines
@@ -21,8 +20,6 @@ variables:
   android: &android_paths [client/**/*, ci/android/**/*, .gitlab-ci.yml]
   dashboards: &dashboard_paths [server/observability/grafana/dashboards/*, .gitlab-ci.yml]
 
-# The server, the embedder and the Android app are delivered on merges to main; the desktop app is
-# installed from a clone (task install:desktop).
 .delivery:
   before_script:
     # From the pipeline's creation time, so all its jobs agree even across midnight. The apps take
@@ -31,7 +28,6 @@ variables:
     - export VERSION="$(echo "$day" | tr - .)-$CI_PIPELINE_IID"
     - export APP_VERSION="${day%%-*}.$(echo "$day" | cut -d- -f2 | sed 's/^0//').$CI_PIPELINE_IID"
 
-# The runner mounts the socket of its own rootless daemon, which only runs CI.
 .docker:
   image: docker:29.9.3-cli@sha256:2357639ad1ea7d0194134bf3292622fd4e562483966ed674e5d7c945b5f3b28d
 
@@ -132,8 +128,7 @@ build_embedder:
   script:
     - ci/build-image.sh services/embedder services/embedder "$CI_REGISTRY_IMAGE/embedder:$VERSION,$CI_REGISTRY_IMAGE/embedder:latest"
 
-# Only this job gets the signing key: its variables are scoped to this environment. ANDROID_KEYSTORE
-# is the keystore in base64 and ANDROID_KEY_PROPERTIES its key.properties, both File variables.
+# Only this job gets the signing key: its variables are scoped to this environment.
 build_android:
   extends: .delivery
   stage: build
@@ -191,7 +186,6 @@ publish_dashboards:
           || { echo "Pushing $dashboard failed" >&2; exit 1; }
       done
 
-# The release of this delivery, with what it brought and the Android app built for it.
 deliver:
   extends: .delivery
   stage: publish

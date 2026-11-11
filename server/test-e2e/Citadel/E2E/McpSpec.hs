@@ -29,6 +29,8 @@ spec = around withCitadel $ describe "MCP" $ do
         tool name arguments = textOf <$> rpc "tools/call" (object ["name" .= name, "arguments" .= arguments])
 
     (.status) <$> sendJson c Nothing "POST" "/api/mcp" "{}" `shouldReturn` 401
+    -- What clients that would listen for messages ask, which the server sends none of.
+    (.status) <$> getAccepting c "/api/mcp" "text/event-stream" `shouldReturn` 405
     rpc "initialize" (object ["protocolVersion" .= ("2025-06-18" :: Text), "capabilities" .= object [], "clientInfo" .= object ["name" .= ("test" :: Text), "version" .= ("1" :: Text)]])
       >>= (`shouldSatisfy` has "\"protocolVersion\":\"2025-06-18\"")
     (.status) <$> message (object ["jsonrpc" .= ("2.0" :: Text), "method" .= ("notifications/initialized" :: Text)]) `shouldReturn` 202
@@ -45,7 +47,6 @@ spec = around withCitadel $ describe "MCP" $ do
     rpc "tools/call" (object ["name" .= ("set_star" :: Text), "arguments" .= object []]) >>= (`shouldSatisfy` has "\"isError\":true")
     message (object ["jsonrpc" .= ("2.0" :: Text), "id" .= Null, "method" .= ("ping" :: Text)]) >>= (`shouldSatisfy` has "\"code\":-32600")
 
-    -- Papers only someone else imported stay theirs.
     seed <- insertPaper c (fixture "Seed paper" (fromGregorian 2026 3 1)) {embedding = Just (embeddingAlong [(0, 1)])}
     _ <- insertPaper c (fixture "Public neighbour" (fromGregorian 2026 3 1)) {embedding = Just (embeddingAlong [(0, 0.9), (1, 0.1)])}
     private <- insertPaper c (fixture "Private neighbour" (fromGregorian 2026 3 1)) {embedding = Just (embeddingAlong [(0, 0.95), (1, 0.05)])}
@@ -62,7 +63,6 @@ spec = around withCitadel $ describe "MCP" $ do
     tool "read_paper" (object ["paperId" .= seed, "fromPage" .= (2 :: Int)]) >>= (`shouldSatisfy` Text.isInfixOf "[page 2]\nResults on the wombat benchmark")
     tool "add_to_library" (object ["paper" .= ("https://arxiv.org/abs/cmp-lg/9710001" :: Text)]) >>= (`shouldSatisfy` Text.isInfixOf "\"status\":\"toRead\"")
 
--- The text a tool answered with.
 textOf :: Response -> Text
 textOf = textAt ["result", "content", "0", "text"]
 

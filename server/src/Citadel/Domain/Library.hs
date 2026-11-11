@@ -31,7 +31,6 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import GHC.Generics (Generic)
 
--- A paper in a user's library, with the user's marks on it.
 data Entry = Entry
   { status :: Maybe ReadStatus,
     starred :: Bool,
@@ -44,16 +43,12 @@ data Entry = Entry
 data ReadStatus = ToRead | HaveRead
   deriving stock (Eq, Show, Enum, Bounded, Generic)
 
--- What a paper outside the library is marked with.
 noEntry :: Entry
 noEntry = Entry {status = Nothing, starred = False, groups = Set.empty, hasPdf = False}
 
--- An entry that holds nothing is removed, so clearing the last mark takes a paper out of
--- the library.
 holdsAnything :: Entry -> Bool
 holdsAnything entry = entry /= noEntry
 
--- Which part of the library a list shows.
 data Shelf = Shelf {wanted :: Maybe ReadStatus, starredOnly :: Bool}
   deriving stock (Eq, Show)
 
@@ -79,7 +74,6 @@ withStar starred entry = entry {starred}
 inGroup :: Int64 -> Bool -> Entry -> Entry
 inGroup group member entry = entry {groups = (if member then Set.insert else Set.delete) group entry.groups}
 
--- A user's group of library papers; groups nest like folders.
 data Group = Group
   { groupId :: Int64,
     parentId :: Maybe Int64,
@@ -88,7 +82,6 @@ data Group = Group
   }
   deriving stock (Eq, Show)
 
--- A group together with all groups below it, which is what filtering by a group shows.
 withSubgroups :: [Group] -> Int64 -> Set Int64
 withSubgroups groups root = go (Set.singleton root) [root]
   where
@@ -98,20 +91,15 @@ withSubgroups groups root = go (Set.singleton root) [root]
         let new = [g.groupId | g <- groups, g.parentId == Just parent, g.groupId `Set.notMember` seen]
          in go (foldr Set.insert seen new) (new <> rest)
 
--- How many papers each group shows, which includes its subgroups' and counts a paper in several
--- of them once. From pairs of group and paper.
 groupCounts :: [Group] -> [(Int64, Int64)] -> Map Int64 Int
 groupCounts groups members =
   Map.fromList [(g.groupId, Set.size (Set.unions [Map.findWithDefault Set.empty sub papers | sub <- Set.toList (withSubgroups groups g.groupId)])) | g <- groups]
   where
     papers = Map.fromListWith Set.union [(group, Set.singleton paper) | (group, paper) <- members]
 
--- A group can't move below itself or one of its own subgroups.
 canMoveUnder :: [Group] -> Int64 -> Maybe Int64 -> Bool
 canMoveUnder groups group = maybe True (`Set.notMember` withSubgroups groups group)
 
--- The positions the siblings under a parent get when a group is put among them at an index,
--- the group included.
 placeAt :: [Group] -> Int64 -> Maybe Int64 -> Int -> [(Int64, Int)]
 placeAt groups group parent index = zip (before <> [group] <> after) [0 ..]
   where
@@ -121,15 +109,12 @@ placeAt groups group parent index = zip (before <> [group] <> after) [0 ..]
 order :: Group -> (Int, Text)
 order g = (g.position, Text.toCaseFold g.name)
 
--- The groups as a tree, parents before their children and siblings in their order, with
--- each group's depth.
 groupTree :: [Group] -> [(Int, Group)]
 groupTree groups = below Nothing 0
   where
     below parent depth =
       concat [(depth, g) : below (Just g.groupId) (depth + 1) | g <- sortOn order groups, g.parentId == parent]
 
--- The names from the top group down to the given one.
 groupPath :: [Group] -> Int64 -> [Text]
 groupPath groups = go Set.empty
   where

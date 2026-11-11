@@ -12,7 +12,6 @@
 		children
 	}: {
 		title: string;
-		// See Popover.
 		place: string;
 		open?: boolean;
 		class?: string;

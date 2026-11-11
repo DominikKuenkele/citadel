@@ -1,6 +1,5 @@
 import { defineConfig } from 'orval';
 
-// Responses are checked against their Zod schemas, so a mismatch fails at the boundary.
 export default defineConfig({
 	citadel: {
 		input: { target: './openapi.yaml' },

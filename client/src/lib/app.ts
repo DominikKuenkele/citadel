@@ -1,5 +1,3 @@
-// The Tauri apps run the same client from their own files, built for one server. They sign in
-// once through the browser and then send a token of the device.
 import { ok } from '#lib/api/ok.ts';
 import { showToast } from '#lib/ui/toast.svelte.ts';
 
@@ -12,7 +10,6 @@ const connectTimeout = 10 * 1000;
 // simply take long, and asking again later costs nothing.
 const answerTimeout = 2 * 60 * 1000;
 
-// The server didn't answer at all, as opposed to answering that something is wrong.
 export class Unreachable extends Error {}
 
 export function signedIn(): boolean {
@@ -49,7 +46,6 @@ export async function setUpApp(): Promise<void> {
 		return response;
 	};
 
-	// Whatever only the server can do, tried without one.
 	addEventListener('unhandledrejection', (event) => {
 		if (event.reason instanceof Unreachable) showToast('That needs a connection.');
 	});
@@ -84,7 +80,6 @@ async function deviceName(): Promise<string> {
 
 let stopWaiting: (() => void) | undefined;
 
-// Where the browser brings the login's code back to, and the code once it has.
 async function codeReturn(): Promise<{ returnTo: string; code: Promise<string> }> {
 	stopWaiting?.();
 	if (isAndroid()) {
@@ -106,7 +101,6 @@ async function codeReturn(): Promise<{ returnTo: string; code: Promise<string> }
 	return { returnTo: `http://127.0.0.1:${port}/callback`, code };
 }
 
-// Waits for the login in the system browser. Answers why it failed, if it did.
 export async function signInThroughBrowser(): Promise<string | undefined> {
 	const { openUrl } = await import('@tauri-apps/plugin-opener');
 	const { postApiLoginsToken } = await import('#lib/api/generated/client.ts');

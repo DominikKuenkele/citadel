@@ -1,6 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
 
-// Closes a menu on a click outside it or on Escape.
 export function dismissible(close: () => void): Attachment<HTMLElement> {
 	return (element) => {
 		const outside = (event: Event) => {

@@ -2,8 +2,6 @@ import type { Attachment } from 'svelte/attachments';
 
 const slide = 'transform 160ms ease-out';
 
-// On narrow screens a sheet follows the finger down, always from its handle and from its content
-// once that is scrolled to its start, and closes once it has gone far enough or was flicked.
 export function draggableDown(onclose: () => void): Attachment<HTMLElement> {
 	return (sheet) => {
 		let start: { y: number; time: number; onHandle: boolean } | undefined;

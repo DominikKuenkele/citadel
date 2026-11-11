@@ -223,9 +223,21 @@ describe('listing the library', () => {
 	});
 
 	it('finds word prefixes in title, abstract and authors, all of them', () => {
-		expect(titles({ q: 'gramm love' })).toEqual([3, 2, 1]);
+		expect(titles({ q: 'gramm love', sort: 'total' })).toEqual([3, 2, 1]);
 		expect(titles({ q: 'paper 2' })).toEqual([2]);
 		expect(titles({ q: 'ammars' })).toEqual([]);
+	});
+
+	it('orders search results by how well they match, as the server does', () => {
+		const found = {
+			...library,
+			papers: [paper(1, { title: 'Grammar induction' }), paper(2, { authors: ['Grace Grammarly'] })]
+		};
+		const order = (filters: Parameters<typeof listPage>[1]) =>
+			listPage(found, filters).papers.map((p) => p.paperId);
+		expect(order({ q: 'gramma' })).toEqual([1, 2]);
+		expect(order({ q: 'gramma', sort: 'total' })).toEqual([2, 1]);
+		expect(listPage(found, { q: 'grammar induction' }).papers[0]?.score.textMatch).toBe(1);
 	});
 
 	it('finds words joined by punctuation, as the text is split there too', () => {

@@ -1,6 +1,5 @@
 version: "3"
 
-# Not in git: S2_API_KEY=<Semantic Scholar API key>
 dotenv: [".env"]
 
 tasks:
@@ -13,6 +12,7 @@ tasks:
     env:
       DEV_USER: dev
       IMPORT_LIMIT: "1000"
+      CITATION_REFRESH: "off"
 
   up:deps:
     desc: >

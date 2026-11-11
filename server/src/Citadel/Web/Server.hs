@@ -6,7 +6,6 @@ import Citadel.Db.AppTokens (AppToken (..))
 import Citadel.Db.AppTokens qualified as AppTokens
 import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers (Progress (..), Readiness (..), Stats (..))
-import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs (Run (..))
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.Topics qualified as Topics
@@ -18,7 +17,7 @@ import Citadel.Db.Venues qualified as Venues
 import Citadel.Db.Weights qualified as Weights
 import Citadel.Domain.Library (Entry (..), Group (..), ReadStatus (..), Shelf (..), groupCounts, groupPath, groupTree, holdsAnything, withStar, withStatus)
 import Citadel.Domain.Paper (PaperRef (..), StoredPaper (..), parsePaperRef)
-import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Matching (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize)
+import Citadel.Domain.Scoring (Component (..), Direction (..), ListQuery (..), Matching (..), Scored (..), Signals (..), SortBy (..), Weights (..), pageSize, sortFor)
 import Citadel.Domain.Topic (Seed (..), Topic (..))
 import Citadel.Domain.User (User (..), UserId)
 import Citadel.Domain.Venue (Tier (Workshop), ratedTier, tierValue)
@@ -30,10 +29,10 @@ import Citadel.Pipeline.Ingest (Step (..), steps)
 import Citadel.Pipeline.Library qualified as Pipeline.Library
 import Citadel.Pipeline.Papers (listPapers, selectedPapers)
 import Citadel.Pipeline.Pdfs qualified as Pipeline.Pdfs
+import Citadel.Pipeline.Status (currentStats)
 import Citadel.Pipeline.Sync qualified as Pipeline.Sync
 import Citadel.Pipeline.Topics qualified as Pipeline
 import Citadel.Pipeline.Venues qualified as Pipeline.Venues
-import Citadel.Sources.Embedder qualified as Embedder
 import Citadel.Telemetry (count, logError, setHttpRoute)
 import Citadel.Web.Api (Api, Routes (..))
 import Citadel.Web.Json (JsonRoutes (..), Me (..))
@@ -43,7 +42,7 @@ import Citadel.Web.Mcp qualified as Mcp
 import Control.Applicative ((<|>))
 import Control.Monad (join, mfilter)
 import Control.Monad.Except (ExceptT (..))
-import Control.Monad.Reader (asks, liftIO)
+import Control.Monad.Reader (asks)
 import Data.Functor ((<&>))
 import Data.Int (Int64)
 import Data.List (find)
@@ -55,12 +54,13 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Data.Time (Day)
+import Network.HTTP.Types (hAllow, methodPost, status404, status405, status415)
 import Network.HTTP.Types.URI (urlEncode)
-import Network.Wai (Application)
+import Network.Wai (Application, pathInfo, requestMethod, responseLBS)
 import Network.Wai.Application.Static (defaultWebAppSettings, staticApp)
-import Servant (Handler (..), NoContent (..), ServerError (..), Tagged (..), WithStatus (..), addHeader, err401, err404, err405, hoistServer, respond, serve)
+import Servant (Handler (..), NoContent (..), ServerError (..), Tagged (..), WithStatus (..), addHeader, err401, err404, hoistServer, respond, serve)
 import Servant.Server.Generic (AsServerT)
-import UnliftIO.Exception (throwIO, try, tryAny)
+import UnliftIO.Exception (throwIO, try)
 import WaiAppStatic.Types (LookupResult (..), MaxAge (..), StaticSettings (..), unsafeToPiece)
 
 application :: Env -> Application
@@ -78,9 +78,12 @@ server webDir subject username authorization =
         -- After the tools, whose handlers name their own routes.
         setHttpRoute "/api/mcp"
         maybe (respond (WithStatus @202 NoContent)) (respond . WithStatus @200) answered,
-      mcpEvents = do
+      mcpEvents = Tagged $ \request answer -> do
         setHttpRoute "/api/mcp"
-        throwIO err405,
+        answer $
+          if requestMethod request == methodPost
+            then responseLBS status415 [] ""
+            else responseLBS status405 [(hAllow, "POST")] "",
       app = Tagged (clientApp webDir)
     }
   where
@@ -134,7 +137,7 @@ server webDir subject username authorization =
           venues = \text -> do
             setHttpRoute "/api/venues"
             _ <- signedIn
-            map (\(venue, example, papers) -> Json.VenueSuggestion {venue, example, papers}) <$> runDb (VenueTiers.venuesMatching text),
+            map (\(venue, example, papers) -> Json.VenueSuggestion {venue, example, papers}) <$> Pipeline.Venues.venuesMatching text,
           setStatus = \paperId change -> do
             setHttpRoute "/api/papers/{paperId}/status"
             User user _ <- signedIn
@@ -242,11 +245,9 @@ server webDir subject username authorization =
             setHttpRoute "/api/status"
             _ <- signedIn
             importLimit <- asks envImportLimit
-            -- Without the embedder, the page still shows, counting vectors of any model.
-            model <- asks envEmbedder >>= fmap (either (const Nothing) Just) . tryAny . liftIO . Embedder.currentModel
-            stats <- runDb (Papers.stats model)
+            (model, stats) <- currentStats
             runs <- runDb Runs.lastRuns
-            venues <- runDb Venues.overview
+            venues <- Pipeline.Venues.venueOverview
             pure
               Json.StatusReport
                 { importLimit,
@@ -348,15 +349,14 @@ server webDir subject username authorization =
         Nothing -> refused "There is no such group."
     changed entry = pure (if holdsAnything entry then Json.EntryChanged {entry = libraryEntry entry} else Json.EntryLeft)
     refused reason = pure Json.EntryRefused {reason}
-    -- The name as it is where the browser can take it, in ASCII where it can't.
     inlineAs name =
       "inline; filename=\"" <> Text.map (\c -> if c < ' ' || c > '~' || c == '"' || c == '\\' then '_' else c) name <> "\"; filename*=UTF-8''" <> decodeUtf8 (urlEncode False (encodeUtf8 name))
     tierTable search notice = do
-      rows <- runDb (VenueTiers.tierRows (mfilter (not . Text.null) (Text.strip <$> search)))
-      mergeTargets <- runDb VenueTiers.mergeTargets
+      rows <- Pipeline.Venues.tierRows (mfilter (not . Text.null) (Text.strip <$> search))
+      mergeTargets <- Pipeline.Venues.mergeTargets
       pure Json.TierTable {tiers = map tierItem rows, tierScores = [Json.TierScore {tier, value = tierValue tier} | tier <- [minBound .. maxBound]], mergeTargets, notice}
     venuesState notice = do
-      venues <- runDb Venues.overview
+      venues <- Pipeline.Venues.venueOverview
       pure Json.VenuesState {venues = map venueItem venues, notice}
     tokenItems user = map (\t -> Json.AppToken {tokenId = t.tokenId, name = t.name, createdAt = t.createdAt, lastSeenAt = t.lastSeenAt}) <$> runDb (AppTokens.list user)
     -- What hands out tokens takes a user signed in through the browser: a token that could get
@@ -423,10 +423,11 @@ venueItem v = Json.VenueItem {name = v.name, papers = v.papers, mostlyViaAntholo
 progress :: Progress -> Json.Progress
 progress p = Json.Progress {done = p.done, retryLater = p.retryLater, due = p.due, notApplicable = p.notApplicable}
 
--- The client's files; any other path gets index.html, as the client routes in the browser.
 -- Revalidated every time (max-age 0, by ETag), since index.html names the current build.
 clientApp :: FilePath -> Application
-clientApp dir = staticApp settings {ssLookupFile = lookupOrIndex, ssMaxAge = MaxAgeSeconds 0}
+clientApp dir request answer = case pathInfo request of
+  "api" : _ -> answer (responseLBS status404 [] "")
+  _ -> staticApp settings {ssLookupFile = lookupOrIndex, ssMaxAge = MaxAgeSeconds 0} request answer
   where
     settings = defaultWebAppSettings dir
     lookupOrIndex pieces =
@@ -454,7 +455,7 @@ paperItem scored paper =
         Json.Score
           { total = scored.total,
             components = [Json.ScoreComponent {factor = c.factor, raw = c.raw, value = c.value, weight = c.weight} | c <- scored.components],
-            textMatch = scored.textMatch,
+            textMatch = scored.signals.textMatch,
             firstAuthorHIndex = join (listToMaybe paper.authorHIndexes),
             lastAuthorHIndex = case paper.authorHIndexes of
               _ : _ : _ -> join (lastMaybe paper.authorHIndexes)
@@ -473,7 +474,7 @@ lastMaybe = foldr (\x rest -> Just (fromMaybe x rest)) Nothing
 listQuery :: Maybe Text -> Maybe Matching -> Maybe Integer -> Maybe Day -> Maybe Day -> Maybe Int64 -> Maybe Double -> Maybe Text -> Maybe Int64 -> Maybe SortBy -> Maybe Direction -> Maybe Int -> ListQuery
 listQuery search match days from to topic minFit venue group sort direction page =
   ListQuery
-    { search = mfilter (not . Text.null) (Text.strip <$> search),
+    { search = searched,
       matching = fromMaybe MatchWords match,
       days,
       from,
@@ -482,12 +483,13 @@ listQuery search match days from to topic minFit venue group sort direction page
       minRelevance = minFit,
       venue = mfilter (not . Text.null) (Text.strip <$> venue),
       group,
-      sortBy = fromMaybe ByTotal sort,
+      sortBy = sortFor searched sort,
       direction = fromMaybe Descending direction,
       page = max 1 (fromMaybe 1 page)
     }
+  where
+    searched = mfilter (not . Text.null) (Text.strip <$> search)
 
--- Nothing lists all papers, not just the library's.
 libraryShelf :: Maybe Json.LibraryShelf -> Bool -> Maybe Shelf
 libraryShelf shelf starredOnly
   | isNothing shelf && not starredOnly = Nothing

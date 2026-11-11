@@ -45,23 +45,19 @@ newClient = Client
 batchLimit :: Int
 batchLimit = 100
 
--- `refs` are the identifiers the work answers to: its DOI, and the arXiv, Anthology and DOI
--- links among its locations, as "arxiv:…", "acl:…" and "doi:…".
 data Work = Work
   { workId :: Text,
     refs :: [Text],
     citationCount :: Int32,
     venue :: Maybe Text,
-    -- OpenAlex's stable id of the venue (its source), which names don't have across years.
     sourceId :: Maybe Text,
     authorIds :: [Maybe Text]
   }
   deriving stock (Eq, Show)
 
--- How a paper is asked about, and the refs an answer must carry to be this paper. arXiv
--- papers are asked by their arXiv DOI, others by their DOI; OpenAlex files a preprint under
--- its published version's DOI once there is one, so the answer is matched by refs, not by
--- the DOI asked for. DOIs with a separator of the filter syntax in them can't be asked for.
+-- OpenAlex files a preprint under its published version's DOI once there is one, so the
+-- answer is matched by refs, not by the DOI asked for. DOIs with a separator of the filter
+-- syntax in them can't be asked for.
 refsFor :: PaperIds -> Maybe Text -> Maybe (Text, [Text])
 refsFor ids doi = case (ids.arxivId, doi) of
   (Just arxivId, _) -> Just ("10.48550/arxiv." <> Text.toLower (arxivIdText arxivId), keys)
@@ -79,7 +75,6 @@ fetchWorks client dois = traced "openalex.works" $ do
   body <- get client "/works" [("filter", "doi:" <> Text.intercalate "|" dois), ("per-page", "100"), ("select", "id,doi,cited_by_count,primary_location,locations,authorships")]
   either (throwIO . userError . Text.unpack) pure (parseWorks body)
 
--- The h-index of each author id OpenAlex knows, in requests of at most 100 authors.
 fetchHIndexes :: Client -> [Text] -> IO [(Text, Int32)]
 fetchHIndexes client authorIds = traced "openalex.authors" $ concat <$> traverse fetchChunk (chunks (nub authorIds))
   where
@@ -126,7 +121,6 @@ work = withObject "work" $ \w -> do
             then pure (Nothing, Nothing)
             else (,) <$> s .:? "display_name" <*> (fmap shortId <$> s .:? "id")
 
--- The ref a location URL or DOI stands for.
 refOf :: Text -> Maybe Text
 refOf url
   | Just d <- stripAny ["https://doi.org/", "http://doi.org/", "https://dx.doi.org/"] url =

@@ -82,7 +82,7 @@ whatever is due and run continuously:
 | Embedding | continuously | embeds papers from title and abstract with SPECTER2 (`services/embedder`, at a pinned model revision), newest first, so new papers rank by topic as soon as they arrive |
 | Semantic Scholar lookup | continuously | fetches citations, venue and author h-indexes (asking by DOI for papers it doesn't know by their arXiv or Anthology id), and merges an Anthology or venue paper into its arXiv version once both share a corpus id; papers it doesn't know yet are asked about again a day later |
 | OpenAlex lookup | continuously | fetches citations, venue and author h-indexes by DOI (arXiv papers by their arXiv DOI), and merges papers OpenAlex files as one work; found papers are asked about again after a week, unknown ones after a day |
-| Citation refresh | continuously, each paper daily | refreshes Semantic Scholar's citation counts and venues |
+| Citation refresh | continuously, each paper every 20 to 28 hours | refreshes Semantic Scholar's citation counts and venues |
 | Text extraction | continuously | takes the text of PDFs added to libraries (`pdftotext`), so the library can be searched by it and assistants can read the papers |
 
 Semantic Scholar and OpenAlex each keep their own values; ranking uses the higher citation count,
@@ -92,6 +92,11 @@ profiles), and as venue the Anthology's, then Semantic Scholar's, then OpenAlex'
 
 The Status page shows when each worker last completed or failed, and how far embedding and
 enrichment have got.
+
+Lists rank from memory: the server holds every paper's ranking values, title and authors, and
+every vector (about 1 GB for a quarter of a million papers), loads them when it starts and reads
+only what changed since as lists use them. The database finds the papers with a search's words;
+memory scores how well each matches, searches by meaning and finds similar papers.
 
 The backfill runs alongside the server and only imports from arXiv; the server's workers embed and
 enrich the new papers, so it stays the only client of the Semantic Scholar key:
@@ -123,6 +128,7 @@ OpenAlex keys.
 | `PORT`                        | `8080`                                              |
 | `DEV_USER`                    | unset (`task up` sets `dev`)                        |
 | `IMPORT_LIMIT`                | unset, i.e. no limit (`task up` sets `1000`)        |
+| `CITATION_REFRESH`            | on; `off` skips the daily citation refresh (`task up` sets `off`) |
 | `EMBEDDER_URL`                | `http://localhost:8000` (prod: `http://embedder:8000`) |
 | `PDF_DIR`                     | `data/pdfs`                                         |
 | `WEB_DIR`                     | `../client/build`                                   |

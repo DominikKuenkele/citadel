@@ -29,7 +29,6 @@ spec = around withCitadel $ describe "users" $ do
     login "https://evil.example/callback" (hashed "secret") >>= (`shouldSatisfy` has "\"outcome\":\"refused\"")
     (.status) <$> sendJson c Nothing "POST" "/api/logins" (fields [("device", "Phone"), ("challenge", "x"), ("returnTo", "citadel://login")]) `shouldReturn` 401
 
-    -- A code works once, with the secret of the app that asked for it, and not for long.
     stolen <- login "citadel://login" (hashed "secret")
     exchange (codeIn stolen) "another secret" >>= (`shouldSatisfy` has expired)
     exchange (codeIn stolen) "secret" >>= (`shouldSatisfy` has expired)
@@ -49,13 +48,11 @@ spec = around withCitadel $ describe "users" $ do
     get c (Just "alice") "/api/tokens" >>= (`shouldSatisfy` has "\"name\":\"Phone\"")
     queryText c ("select count(*)::text from app_tokens where hash like '%' || " <> lit token <> " || '%'") `shouldReturn` "0"
 
-    -- Signing the same device in again leaves one entry, and only the newest token works.
     again <- login "citadel://login" (hashed "secret")
     token2 <- field "token" <$> exchange (codeIn again) "secret"
     queryText c "select count(*)::text from app_tokens" `shouldReturn` "1"
     (.status) <$> withToken c Nothing token "/api/me" `shouldReturn` 401
     (.status) <$> withToken c Nothing token2 "/api/me" `shouldReturn` 200
-    -- Using it shows when the device was last seen.
     get c (Just "alice") "/api/tokens" >>= (`shouldSatisfy` has "\"lastSeenAt\"")
 
     tokenId <- queryText c "select id::text from app_tokens"
@@ -64,9 +61,10 @@ spec = around withCitadel $ describe "users" $ do
     _ <- sendJson c (Just "alice") "DELETE" ("/api/tokens/" <> tokenId) ""
     (.status) <$> withToken c Nothing token2 "/api/me" `shouldReturn` 401
 
-  it "serves the client app, which routes any of its paths itself" $ \c -> do
+  it "serves the client app, which routes any of its paths itself, but not unknown API paths" $ \c -> do
     get c (Just "alice") "/" >>= (`shouldSatisfy` has "<title>Citadel client</title>")
     get c (Just "alice") "/library/starred" >>= (`shouldSatisfy` has "<title>Citadel client</title>")
+    (.status) <$> get c (Just "alice") "/api/nothing-here" `shouldReturn` 404
     ((.body) <$> get c (Just "alice") "/robots.txt") `shouldReturn` "User-agent: *"
 
   it "hands the data from before there were users to the first user who signs in" $ \c -> do

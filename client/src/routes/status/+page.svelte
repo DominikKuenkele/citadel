@@ -122,7 +122,7 @@
 				title="Citations from Semantic Scholar"
 				total={status.papers}
 				segments={[
-					[status.citations.done, 'refreshed within a day', done],
+					[status.citations.done, 'refreshed, not due yet', done],
 					[status.citations.due, 'to refresh', soon],
 					[status.citations.notApplicable, 'not known to Semantic Scholar', none]
 				]}
