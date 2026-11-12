@@ -117,11 +117,15 @@ spec = around withCitadel $ describe "the hourly run" $ do
     writeIORef c.upstream.s2Papers (knownPapers False)
     runApp' c runStepsOnce
     anthologyPaper <- queryText c "select id::text from papers where acl_id = '2026.trustnlp-main.4' and arxiv_id is null"
+    let lookedUpAt = queryText c ("select looked_up_at::text from papers where id = " <> anthologyPaper)
+    beforeSeeding <- lookedUpAt
     topicId <- newTopic c alice "Topic"
     _ <- addSeed c alice topicId "2026.trustnlp-main.4"
     _ <- sendJson c alice "PUT" ("/api/papers/" <> anthologyPaper <> "/status") "{\"status\":\"toRead\"}"
     _ <- sendJson c alice "PUT" ("/api/papers/" <> anthologyPaper <> "/star") "{\"starred\":true}"
-    eventually (("" /=) <$> queryText c ("select looked_up_at::text from papers where id = " <> anthologyPaper))
+    -- The seed's own lookup must be over before S2 learns the link, or it marks the paper
+    -- looked up after the reset below and the run skips it.
+    eventually ((beforeSeeding /=) <$> lookedUpAt)
 
     writeIORef c.upstream.s2Papers (knownPapers True)
     exec c "update papers set looked_up_at = now() - interval '2 days'"
