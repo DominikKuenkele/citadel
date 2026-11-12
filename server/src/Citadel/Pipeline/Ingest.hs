@@ -30,6 +30,7 @@ import Data.Int (Int32, Int64)
 import Data.List (nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, isJust, mapMaybe, maybeToList)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -273,8 +274,8 @@ enrichBatch papers = do
   let byId = [(paperId, ref) | (paperId, ids, _) <- papers, Just ref <- [semanticScholarRef ids]]
       lookUp refs = zip (map fst refs) <$> liftIO (SemanticScholar.fetchEnrichments semanticScholar (map snd refs))
   first <- lookUp byId
-  let unknown = [paperId | (paperId, Nothing) <- first]
-  byDoi <- lookUp [(paperId, "DOI:" <> doi) | (paperId, _, Just doi) <- papers, paperId `elem` unknown]
+  let known = Set.fromList [paperId | (paperId, Just _) <- first]
+  byDoi <- lookUp [(paperId, "DOI:" <> doi) | (paperId, _, Just doi) <- papers, not (Set.member paperId known)]
   runDb (Papers.markLookedUp [paperId | (paperId, _, _) <- papers])
   let found = [(paperId, enrichment) | (paperId, Just enrichment) <- first <> byDoi]
   runDb (Papers.saveEnrichments found)

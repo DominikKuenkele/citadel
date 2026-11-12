@@ -12,11 +12,13 @@ spec :: Spec
 spec = around withCitadel $ describe "the hourly run" $ do
   it "imports all sources, enriches papers despite S2 leaving one out, and merges the Anthology version into the preprint" $ \c -> do
     prepare c
+    exec c "insert into papers (doi, title, abstract, authors, published_on, imported) values ('10.1016/j.cogsci.2020.1', 'Journal Article', '', '{}', '2020-01-01', true)"
+    atomicModifyIORef' c.upstream.s2Papers (\ps -> (ps <> [S2Paper {corpusId = 1006, arxivId = Nothing, aclId = Nothing, doi = Just "10.1016/J.COGSCI.2020.1", citationCount = 8, venue = "Cognitive Science", hIndexes = [4]}], ()))
     runApp' c runStepsOnce
 
     let paper arxivId column = queryText c ("select " <> column <> "::text from papers where arxiv_id = " <> lit arxivId)
-    -- Imported: four arXiv records, the five Anthology papers (one merged away) and the venue's three papers.
-    queryText c "select count(*)::text from papers" `shouldReturn` "11"
+    -- Imported: four arXiv records, the five Anthology papers (one merged away), the venue's three papers and the library's one.
+    queryText c "select count(*)::text from papers" `shouldReturn` "12"
     queryText c "select count(*)::text from papers where s2_venue = 'Interspeech'" `shouldReturn` "3"
 
     -- cmp-lg/9710001 comes first in the batch and gets no answer; the papers after it
@@ -28,6 +30,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select count(*)::text from papers where acl_id = '2024.stil-1.1' and enriched_at is null" `shouldReturn` "1"
     -- S2 doesn't know it by its Anthology id, but by its DOI.
     queryText c "select s2_corpus_id::text from papers where acl_id = '2026.surgellm-1.17'" `shouldReturn` "1005"
+    queryText c "select s2_corpus_id::text from papers where title = 'Journal Article'" `shouldReturn` "1006"
 
     queryText c "select count(*)::text from papers where acl_id = '2026.trustnlp-main.4'" `shouldReturn` "1"
     paper "2610.37068" "acl_id || ' | ' || venue || ' | ' || venue_key" `shouldReturn` "2026.trustnlp-main.4 | Proceedings of the 6th Workshop on Trustworthy NLP (TrustNLP 2026) | trustnlp"
@@ -35,7 +38,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
 
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
       `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok file-cleanup=ok openalex=ok texts=ok venue-aliases=ok venues=ok"
-    queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "11 fake-embedder"
+    queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "12 fake-embedder"
 
   it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
     prepare c
