@@ -33,6 +33,7 @@ import Citadel.Domain.AclId (parseAclId)
 import Citadel.Domain.Venue (venueKey)
 import Citadel.E2E.Upstream (Upstream, newUpstream, upstreamApp)
 import Citadel.Sources.Http (Endpoint (..))
+import Citadel.Sources.Lane (Pacing (..))
 import Citadel.Sources.OpenAlex qualified as OpenAlex
 import Citadel.Sources.SemanticScholar qualified as SemanticScholar
 import Citadel.Web.Server (application)
@@ -83,7 +84,7 @@ withCitadel test = do
       writeFile (webDir </> "robots.txt") "User-agent: *"
       Warp.testWithApplication (pure (upstreamApp upstream)) $ \upstreamPort -> do
         let base = "http://localhost:" <> Text.pack (show upstreamPort)
-        semanticScholar <- SemanticScholar.newClient manager base "test-key"
+        semanticScholar <- SemanticScholar.newClient manager base "test-key" (Pacing {gap = 0, pause = 0.05, longestPause = 0.2, retryDelay = 0.01})
         cache <- newCache
         let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envCitationRefresh = True, envPdfDir = pdfDir, envWebDir = webDir, envCache = cache}
         Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}

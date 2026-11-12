@@ -71,7 +71,7 @@ withEnv action = do
   withTelemetry $
     bracket (acquirePool config.databaseUrl) Pool.release $ \pool -> do
       http <- newTlsManager
-      semanticScholar <- SemanticScholar.newClient http "https://api.semanticscholar.org" config.s2ApiKey
+      semanticScholar <- SemanticScholar.newClient http "https://api.semanticscholar.org" config.s2ApiKey SemanticScholar.pacing
       cache <- newCache
       action
         config

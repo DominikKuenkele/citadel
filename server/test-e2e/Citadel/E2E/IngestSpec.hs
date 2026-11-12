@@ -10,8 +10,9 @@ import Test.Hspec
 
 spec :: Spec
 spec = around withCitadel $ describe "the hourly run" $ do
-  it "imports all sources, enriches papers despite S2 leaving one out, and merges the Anthology version into the preprint" $ \c -> do
+  it "imports all sources, enriches papers despite S2 refusing at first and leaving one out, and merges the Anthology version into the preprint" $ \c -> do
     prepare c
+    writeIORef c.upstream.s2Refusals 2
     exec c "insert into papers (doi, title, abstract, authors, published_on, imported) values ('10.1016/j.cogsci.2020.1', 'Journal Article', '', '{}', '2020-01-01', true)"
     atomicModifyIORef' c.upstream.s2Papers (\ps -> (ps <> [S2Paper {corpusId = 1006, arxivId = Nothing, aclId = Nothing, doi = Just "10.1016/J.COGSCI.2020.1", citationCount = 8, venue = "Cognitive Science", hIndexes = [4]}], ()))
     runApp' c runStepsOnce

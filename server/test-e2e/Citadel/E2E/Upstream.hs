@@ -20,7 +20,7 @@ import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
-import Network.HTTP.Types (hContentType, status200, status304, status400, status403, status404, status503)
+import Network.HTTP.Types (hContentType, status200, status304, status400, status403, status404, status429, status503)
 import Network.Wai (Application, pathInfo, queryString, requestHeaders, responseLBS, strictRequestBody)
 
 data S2Paper = S2Paper
@@ -48,11 +48,12 @@ data Upstream = Upstream
     oaWorks :: IORef [OAWork],
     s2LeftOut :: IORef [Text],
     s2Down :: IORef Bool,
+    s2Refusals :: IORef Int,
     anthologyDownloads :: IORef Int
   }
 
 newUpstream :: IO Upstream
-newUpstream = Upstream <$> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False <*> newIORef 0
+newUpstream = Upstream <$> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False <*> newIORef 0 <*> newIORef 0
 
 -- A unit vector along one of the 768 dimensions, so tests control cosine similarities.
 embeddingAlong :: [(Int, Float)] -> [Float]
@@ -123,9 +124,13 @@ upstreamApp upstream request respond = case pathInfo request of
     xml path = LBS.readFile path >>= respond . responseLBS status200 [(hContentType, "application/xml")]
     s2 answer = do
       down <- readIORef upstream.s2Down
+      refusing <- atomicModifyIORef' upstream.s2Refusals (\n -> (max 0 (n - 1), n > 0))
       if down
         then respond (responseLBS status403 [] "{\"message\":\"Forbidden\"}")
-        else answer >>= respond . either (responseLBS status400 []) (responseLBS status200 [(hContentType, "application/json")])
+        else
+          if refusing
+            then respond (responseLBS status429 [] "{\"message\":\"Too Many Requests\"}")
+            else answer >>= respond . either (responseLBS status400 []) (responseLBS status200 [(hContentType, "application/json")])
     lookupKey k = \case
       Object o ->
         KeyMap.lookup (Key.fromText k) o >>= \case

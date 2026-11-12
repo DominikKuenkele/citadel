@@ -85,6 +85,7 @@ library
     Citadel.Sources.Pdfs
     Citadel.Sources.PdfText
     Citadel.Sources.Http
+    Citadel.Sources.Lane
     Citadel.Sources.SemanticScholar
     Citadel.Telemetry
     Citadel.Web.Api
@@ -124,6 +125,7 @@ library
     , servant
     , servant-openapi3
     , servant-server
+    , stm
     , text
     , time
     , unliftio
@@ -164,6 +166,7 @@ test-suite citadel-test
     Citadel.Sources.ArxivSpec
     Citadel.Sources.OpenAlexSpec
     Citadel.Sources.HttpSpec
+    Citadel.Sources.LaneSpec
     Citadel.Sources.SemanticScholarSpec
     Citadel.Web.HeadersSpec
     Citadel.Web.JsonSpec
