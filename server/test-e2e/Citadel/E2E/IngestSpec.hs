@@ -10,8 +10,9 @@ import Test.Hspec
 
 spec :: Spec
 spec = around withCitadel $ describe "the hourly run" $ do
-  it "imports all sources, enriches papers despite S2 leaving one out, and merges the Anthology version into the preprint" $ \c -> do
+  it "imports all sources, enriches papers despite S2 refusing at first and leaving one out, and merges the Anthology version into the preprint" $ \c -> do
     prepare c
+    writeIORef c.upstream.s2Refusals 2
     exec c "insert into papers (doi, title, abstract, authors, published_on, imported) values ('10.1016/j.cogsci.2020.1', 'Journal Article', '', '{}', '2020-01-01', true)"
     atomicModifyIORef' c.upstream.s2Papers (\ps -> (ps <> [S2Paper {corpusId = 1006, arxivId = Nothing, aclId = Nothing, doi = Just "10.1016/J.COGSCI.2020.1", citationCount = 8, venue = "Cognitive Science", hIndexes = [4]}], ()))
     runApp' c runStepsOnce
@@ -116,11 +117,15 @@ spec = around withCitadel $ describe "the hourly run" $ do
     writeIORef c.upstream.s2Papers (knownPapers False)
     runApp' c runStepsOnce
     anthologyPaper <- queryText c "select id::text from papers where acl_id = '2026.trustnlp-main.4' and arxiv_id is null"
+    let lookedUpAt = queryText c ("select looked_up_at::text from papers where id = " <> anthologyPaper)
+    beforeSeeding <- lookedUpAt
     topicId <- newTopic c alice "Topic"
     _ <- addSeed c alice topicId "2026.trustnlp-main.4"
     _ <- sendJson c alice "PUT" ("/api/papers/" <> anthologyPaper <> "/status") "{\"status\":\"toRead\"}"
     _ <- sendJson c alice "PUT" ("/api/papers/" <> anthologyPaper <> "/star") "{\"starred\":true}"
-    eventually (("" /=) <$> queryText c ("select looked_up_at::text from papers where id = " <> anthologyPaper))
+    -- The seed's own lookup must be over before S2 learns the link, or it marks the paper
+    -- looked up after the reset below and the run skips it.
+    eventually ((beforeSeeding /=) <$> lookedUpAt)
 
     writeIORef c.upstream.s2Papers (knownPapers True)
     exec c "update papers set looked_up_at = now() - interval '2 days'"

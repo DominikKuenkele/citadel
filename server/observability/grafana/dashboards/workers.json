@@ -474,7 +474,7 @@
     {
       "type": "timeseries",
       "title": "Retries by host and status, per hour",
-      "description": "429 from Semantic Scholar means it throttles; 5xx that a source had trouble.",
+      "description": "429 from Semantic Scholar means it throttles, and its lane pauses; 5xx that a source had trouble.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -549,6 +549,63 @@
         "h": 9
       },
       "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Semantic Scholar lane",
+      "description": "Requests waiting, by priority, and whether the lane pauses after a refusal (1).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (priority) (citadel_source_queue{job=\"citadel\"})",
+          "refId": "A",
+          "legendFormat": "waiting, {{priority}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(citadel_source_paused{job=\"citadel\"})",
+          "refId": "B",
+          "legendFormat": "paused"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "id": 13
     }
   ]
 }

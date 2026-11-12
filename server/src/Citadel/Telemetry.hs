@@ -1,6 +1,10 @@
 module Citadel.Telemetry
   ( withTelemetry,
     traced,
+    tracedCall,
+    annotate,
+    markFailed,
+    carryContext,
     setHttpRoute,
     logInfo,
     logError,
@@ -13,6 +17,7 @@ module Citadel.Telemetry
 where
 
 import Control.Concurrent.MVar (MVar, modifyMVar, newMVar)
+import Control.Exception (bracket)
 import Control.Monad (forM_, void)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Data.ByteString qualified as BS
@@ -30,9 +35,9 @@ import GHC.Clock (getMonotonicTime)
 import GHC.Stack (HasCallStack)
 import Network.HTTP.Types (statusCode)
 import Network.Wai (Middleware, rawPathInfo, requestMethod, responseStatus)
-import OpenTelemetry.Attributes (Attributes, fromAttribute, lookupAttribute, toAttribute, unsafeAttributesFromListIgnoringLimits)
+import OpenTelemetry.Attributes (Attributes, ToAttribute, fromAttribute, lookupAttribute, toAttribute, unsafeAttributesFromListIgnoringLimits)
 import OpenTelemetry.Context (lookupSpan)
-import OpenTelemetry.Context.ThreadLocal (getContext)
+import OpenTelemetry.Context.ThreadLocal (attachContext, detachContext, getContext)
 import OpenTelemetry.Log qualified as Log
 import OpenTelemetry.Metric.Core
   ( AdvisoryParameters (..),
@@ -64,9 +69,31 @@ withTelemetry action = do
   withOpenTelemetry (const action)
 
 traced :: (MonadUnliftIO m, HasCallStack) => Text -> m a -> m a
-traced name action = do
+traced = inSpanOf Trace.Internal
+
+tracedCall :: (MonadUnliftIO m, HasCallStack) => Text -> m a -> m a
+tracedCall = inSpanOf Trace.Client
+
+inSpanOf :: (MonadUnliftIO m, HasCallStack) => Trace.SpanKind -> Text -> m a -> m a
+inSpanOf kind name action = do
   provider <- Trace.getGlobalTracerProvider
-  Trace.inSpan (Trace.makeTracer provider "citadel" Trace.tracerOptions) name Trace.defaultSpanArguments action
+  Trace.inSpan (Trace.makeTracer provider "citadel" Trace.tracerOptions) name Trace.defaultSpanArguments {Trace.kind} action
+
+annotate :: (MonadIO m, ToAttribute a) => Text -> a -> m ()
+annotate key value = do
+  context <- getContext
+  forM_ (lookupSpan context) (\current -> Trace.addAttribute current key value)
+
+-- A span ends as failed by itself only when its action throws.
+markFailed :: (MonadIO m) => Text -> m ()
+markFailed why = do
+  context <- getContext
+  forM_ (lookupSpan context) (\current -> Trace.setStatus current (Trace.Error why))
+
+carryContext :: (MonadIO m) => m (IO a -> IO a)
+carryContext = do
+  context <- getContext
+  pure (\action -> bracket (attachContext context) detachContext (const action))
 
 -- The WAI middleware only knows the raw path; it renames its request span to
 -- "METHOD route" once a handler sets this attribute.

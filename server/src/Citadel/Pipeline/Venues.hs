@@ -42,7 +42,7 @@ harvestVenues = traced "harvest_venues" $ do
     client <- asks envSemanticScholar
     limit <- asks envImportLimit
     let go token seen inserted = do
-          page <- liftIO (SemanticScholar.searchVenue client SemanticScholar.Waits query sinceYear token)
+          page <- liftIO (SemanticScholar.searchVenue client SemanticScholar.Background query sinceYear token)
           let papers = maybe id (\n -> take (n - seen)) limit (catMaybes page.papers)
           new <- runDb (Papers.insertVenuePapers papers)
           runDb (Papers.refreshDerived new)
@@ -126,13 +126,13 @@ includeBy name
     firstSearchable client = \case
       [] -> pure Nothing
       candidate : rest -> do
-        page <- liftIO (SemanticScholar.searchVenue client SemanticScholar.Hurries candidate Nothing Nothing)
+        page <- liftIO (SemanticScholar.searchVenue client SemanticScholar.Interactive candidate Nothing Nothing)
         if page.total > 0 then pure (Just candidate) else firstSearchable client rest
 
 addVenue :: Text -> App (Either Text Text)
 addVenue typed = traced "add_venue" $ unlessBusy $ do
   client <- asks envSemanticScholar
-  page <- liftIO (SemanticScholar.searchVenue client SemanticScholar.Hurries query Nothing Nothing)
+  page <- liftIO (SemanticScholar.searchVenue client SemanticScholar.Interactive query Nothing Nothing)
   case mostCommonVenue page of
     Nothing -> pure (Left ("Semantic Scholar has no papers for \"" <> query <> "\"."))
     Just name -> do
