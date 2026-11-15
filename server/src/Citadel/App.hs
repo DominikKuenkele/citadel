@@ -22,6 +22,7 @@ data Env = Env
     envAnthology :: Endpoint,
     envArxivPdf :: Endpoint,
     envEmbedder :: Endpoint,
+    envRenderer :: Endpoint,
     envSemanticScholar :: SemanticScholar.Client,
     envOpenAlex :: OpenAlex.Client,
     envDevUser :: Maybe Text,

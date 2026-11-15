@@ -296,14 +296,15 @@ mergeDuplicates =
             added_at = least(library_entries.added_at, excluded.added_at)
       ),
       moved_files as (
-        insert into paper_files (user_id, paper_id, kind, sha256, size, source, detail, added_at, deleted)
+        insert into paper_files (user_id, paper_id, kind, sha256, size, source, detail, annotates, added_at, deleted)
         select distinct on (f.user_id, pairs.keep_id, f.kind)
-               f.user_id, pairs.keep_id, f.kind, f.sha256, f.size, f.source, f.detail, f.added_at, f.deleted
+               f.user_id, pairs.keep_id, f.kind, f.sha256, f.size, f.source, f.detail, f.annotates, f.added_at, f.deleted
         from paper_files f join pairs on f.paper_id = pairs.dup_id
         order by f.user_id, pairs.keep_id, f.kind, f.deleted, f.added_at desc
         on conflict (user_id, paper_id, kind) do update
         set sha256 = excluded.sha256, size = excluded.size, source = excluded.source, detail = excluded.detail,
-            added_at = excluded.added_at, deleted = false, revision = nextval('paper_file_revisions')
+            annotates = excluded.annotates, added_at = excluded.added_at, deleted = false,
+            revision = nextval('paper_file_revisions')
         where paper_files.deleted and not excluded.deleted
       ),
       moved_imports as (

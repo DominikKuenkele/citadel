@@ -17,6 +17,8 @@ variables:
   code: &code_paths [server/**/*, client/**/*, ci/check.sh, ci/check/**/*, Taskfile.yml, .gitlab-ci.yml]
   server: &server_paths [server/**/*, client/**/*, .dockerignore, ci/build-image.sh, .gitlab-ci.yml]
   embedder: &embedder_paths [services/embedder/**/*, ci/build-image.sh, .gitlab-ci.yml]
+  renderer: &renderer_paths [services/renderer/**/*, ci/build-image.sh, .gitlab-ci.yml]
+  remarkable: &remarkable_paths [remarkable/**/*, ci/build-image.sh, .gitlab-ci.yml]
   android: &android_paths [client/**/*, ci/android/**/*, .gitlab-ci.yml]
   dashboards: &dashboard_paths [server/observability/grafana/dashboards/*, .gitlab-ci.yml]
 
@@ -29,7 +31,7 @@ variables:
     - export APP_VERSION="${day%%-*}.$(echo "$day" | cut -d- -f2 | sed 's/^0//').$CI_PIPELINE_IID"
 
 .docker:
-  image: docker:29.9.3-cli@sha256:2357639ad1ea7d0194134bf3292622fd4e562483966ed674e5d7c945b5f3b28d
+  image: docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1
 
 # Quick unless their Dockerfiles changed: unchanged layers come from the daemon's build cache.
 build_check_image:
@@ -61,7 +63,7 @@ check:
       changes: *code_paths
   image: $CHECK_IMAGE
   services:
-    - name: pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47
+    - name: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
       alias: postgres
   variables:
     POSTGRES_USER: citadel
@@ -101,6 +103,22 @@ check_embedder_image:
   script:
     - ci/build-image.sh services/embedder services/embedder ""
 
+check_renderer_image:
+  extends: .merge_request_build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *renderer_paths
+  script:
+    - ci/build-image.sh services/renderer services/renderer ""
+
+check_remarkable:
+  extends: .merge_request_build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *remarkable_paths
+  script:
+    - ci/build-image.sh remarkable remarkable ""
+
 check_ci_images:
   extends: .merge_request_build
   rules:
@@ -127,6 +145,15 @@ build_embedder:
       changes: *embedder_paths
   script:
     - ci/build-image.sh services/embedder services/embedder "$CI_REGISTRY_IMAGE/embedder:$VERSION,$CI_REGISTRY_IMAGE/embedder:latest"
+
+build_renderer:
+  extends: [.delivery, .docker]
+  stage: build
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *renderer_paths
+  script:
+    - ci/build-image.sh services/renderer services/renderer "$CI_REGISTRY_IMAGE/renderer:$VERSION,$CI_REGISTRY_IMAGE/renderer:latest"
 
 # Only this job gets the signing key: its variables are scoped to this environment.
 build_android:
@@ -192,10 +219,11 @@ deliver:
   image: alpine:3.24
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes: [server/**/*, client/**/*, services/embedder/**/*, ci/android/**/*, ci/build-image.sh, .dockerignore, .gitlab-ci.yml]
+      changes: [server/**/*, client/**/*, services/embedder/**/*, services/renderer/**/*, ci/android/**/*, ci/build-image.sh, .dockerignore, .gitlab-ci.yml]
   needs:
     - { job: build_server, optional: true }
     - { job: build_embedder, optional: true }
+    - { job: build_renderer, optional: true }
     - { job: build_android, optional: true }
   variables:
     GIT_DEPTH: 0

@@ -58,6 +58,7 @@ import type {
   PaperPageOutput,
   PostApiSettingsTiersMergeParams,
   PostApiSettingsTiersUnmergeParams,
+  PutApiPapersPaperIdRemarkableParams,
   PutApiSettingsTiersParams,
   RankingWeightsOutput,
   SeedChange,
@@ -1159,6 +1160,129 @@ export const postApiPapersPaperIdPdfImport = async (paperId: number, options?: R
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
   const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiPapersPaperIdPdfImportResponse
+}
+
+
+
+export type getApiPapersPaperIdPdfOriginalResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getApiPapersPaperIdPdfOriginalResponse404 = {
+  data: void
+  status: 404
+}
+
+export type getApiPapersPaperIdPdfOriginalResponseSuccess = (getApiPapersPaperIdPdfOriginalResponse200) & {
+  headers: Headers;
+};
+export type getApiPapersPaperIdPdfOriginalResponseError = (getApiPapersPaperIdPdfOriginalResponse404) & {
+  headers: Headers;
+};
+
+export type getApiPapersPaperIdPdfOriginalResponse = (getApiPapersPaperIdPdfOriginalResponseSuccess | getApiPapersPaperIdPdfOriginalResponseError)
+
+export const getGetApiPapersPaperIdPdfOriginalUrl = (paperId: number,) => {
+
+
+
+
+  return `/api/papers/${paperId}/pdf/original`
+}
+
+export const getApiPapersPaperIdPdfOriginal = async (paperId: number, options?: RequestInit): Promise<getApiPapersPaperIdPdfOriginalResponse> => {
+
+  const res = await fetch(getGetApiPapersPaperIdPdfOriginalUrl(paperId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getApiPapersPaperIdPdfOriginalResponse['data'] = body as getApiPapersPaperIdPdfOriginalResponse['data']
+  return { data, status: res.status, headers: res.headers } as getApiPapersPaperIdPdfOriginalResponse
+}
+
+
+
+export type putApiPapersPaperIdRemarkableResponse200 = {
+  data: EntryOutcomeOutput
+  status: 200
+}
+
+export type putApiPapersPaperIdRemarkableResponse400 = {
+  data: void
+  status: 400
+}
+
+export type putApiPapersPaperIdRemarkableResponse404 = {
+  data: void
+  status: 404
+}
+
+export type putApiPapersPaperIdRemarkableResponseSuccess = (putApiPapersPaperIdRemarkableResponse200) & {
+  headers: Headers;
+};
+export type putApiPapersPaperIdRemarkableResponseError = (putApiPapersPaperIdRemarkableResponse400 | putApiPapersPaperIdRemarkableResponse404) & {
+  headers: Headers;
+};
+
+export type putApiPapersPaperIdRemarkableResponse = (putApiPapersPaperIdRemarkableResponseSuccess | putApiPapersPaperIdRemarkableResponseError)
+
+export const getPutApiPapersPaperIdRemarkableUrl = (paperId: number,
+    params: PutApiPapersPaperIdRemarkableParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/papers/${paperId}/remarkable?${stringifiedParams}` : `/api/papers/${paperId}/remarkable`
+}
+
+export const putApiPapersPaperIdRemarkable = async (paperId: number,
+    params: PutApiPapersPaperIdRemarkableParams,
+    putApiPapersPaperIdRemarkableBody?: Blob, options?: RequestInit): Promise<putApiPapersPaperIdRemarkableResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPutApiPapersPaperIdRemarkableUrl(paperId,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream', ...getHeaders(options?.headers) },
+    body: putApiPapersPaperIdRemarkableBody
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdRemarkableResponse
 }
 
 

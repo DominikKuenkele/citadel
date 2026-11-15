@@ -84,6 +84,7 @@ library
     Citadel.Sources.OpenAlex
     Citadel.Sources.Pdfs
     Citadel.Sources.PdfText
+    Citadel.Sources.Renderer
     Citadel.Sources.Http
     Citadel.Sources.Lane
     Citadel.Sources.SemanticScholar
@@ -214,6 +215,7 @@ test-suite citadel-e2e
   build-tool-depends: hspec-discover:hspec-discover
   build-depends:
     , aeson
+    , base64-bytestring
     , bytestring
     , case-insensitive
     , citadel

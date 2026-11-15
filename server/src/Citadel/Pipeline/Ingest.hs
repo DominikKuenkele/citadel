@@ -9,7 +9,7 @@ import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
 import Citadel.Db.TopicFits qualified as TopicFits
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, PaperRef (..), semanticScholarRef)
-import Citadel.Pipeline.Pdfs (cleanUpFiles, extractTexts)
+import Citadel.Pipeline.Pdfs (cleanUpFiles, extractTexts, renderAnnotations)
 import Citadel.Pipeline.Venues (harvestVenues, learnVenueAliases)
 import Citadel.Sources.Anthology (Snapshot (..))
 import Citadel.Sources.Anthology qualified as Anthology
@@ -69,6 +69,7 @@ steps =
     Step "venue-aliases" "Venue aliases" "daily, learned from papers placed by more than one source" day learnVenueAliases,
     Step "file-cleanup" "File cleanup" "daily, stored files no PDF refers to any more" day cleanUpFiles,
     Step "texts" "Text extraction" "continuously, the text of PDFs added to libraries" minute extractTexts,
+    Step "annotations" "reMarkable annotations" "continuously, drawn onto the PDFs they were made on" minute renderAnnotations,
     Step "embeddings" "Embedding" "continuously, newest papers first" minute embedPending,
     Step "enrichment" "Semantic Scholar lookup" "continuously, unknown papers again a day later" minute enrichPending,
     Step "openalex" "OpenAlex lookup" "continuously, found papers again after a week, unknown ones after a day" minute openAlexPending,

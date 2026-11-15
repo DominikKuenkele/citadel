@@ -81,6 +81,7 @@ withEnv action = do
             envAnthology = Endpoint http "https://aclanthology.org",
             envArxivPdf = Endpoint http "https://arxiv.org",
             envEmbedder = Endpoint http config.embedderUrl,
+            envRenderer = Endpoint http config.rendererUrl,
             envSemanticScholar = semanticScholar,
             envOpenAlex = OpenAlex.newClient http "https://api.openalex.org" config.oaApiKey,
             envDevUser = config.devUser,

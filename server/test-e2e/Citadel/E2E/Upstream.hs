@@ -14,13 +14,15 @@ import Data.Aeson (Value (..), object, (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
+import Data.ByteString qualified as BS
+import Data.ByteString.Base64 qualified as Base64
 import Data.ByteString.Lazy qualified as LBS
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
-import Network.HTTP.Types (hContentType, status200, status304, status400, status403, status404, status429, status503)
+import Network.HTTP.Types (hContentType, status200, status304, status400, status403, status404, status422, status429, status503)
 import Network.Wai (Application, pathInfo, queryString, requestHeaders, responseLBS, strictRequestBody)
 
 data S2Paper = S2Paper
@@ -100,6 +102,13 @@ upstreamApp upstream request respond = case pathInfo request of
   [file]
     | Just aclId <- Text.stripSuffix ".pdf" file, "unavailable" `Text.isInfixOf` aclId -> respond (responseLBS status503 [] "")
     | Just aclId <- Text.stripSuffix ".pdf" file -> respond (responseLBS status200 [(hContentType, "application/pdf")] ("%PDF-1.7 Anthology " <> LBS.fromStrict (encodeUtf8 aclId)))
+  ["render"] -> do
+    body <- strictRequestBody request
+    let pdf = either (const "") id . Base64.decode . encodeUtf8 <$> (Aeson.decode body >>= lookupKey' "pdf" >>= asText)
+    respond $
+      if maybe False ("unreadable" `BS.isInfixOf`) pdf
+        then responseLBS status422 [(hContentType, "application/json")] "{\"error\":\"written by a newer firmware\"}"
+        else responseLBS status200 [(hContentType, "application/pdf")] "%PDF-1.7 annotated"
   ["health"] -> respond (responseLBS status200 [(hContentType, "application/json")] (Aeson.encode (object ["model" .= ("fake-embedder" :: Text)])))
   -- One direction per title, so equal papers get equal vectors.
   ["embed"] -> do

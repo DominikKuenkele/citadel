@@ -1776,6 +1776,64 @@ paths:
           description: ''
         '404':
           description: '`paperId` not found'
+  /api/papers/{paperId}/pdf/original:
+    get:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                format: binary
+                type: string
+          description: ''
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+        '404':
+          description: '`paperId` not found'
+  /api/papers/{paperId}/remarkable:
+    put:
+      parameters:
+      - in: path
+        name: paperId
+        required: true
+        schema:
+          format: int64
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          type: integer
+      - in: query
+        name: pdf
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              format: binary
+              type: string
+      responses:
+        '200':
+          content:
+            application/json;charset=utf-8:
+              schema:
+                $ref: '#/components/schemas/EntryOutcome'
+          description: ''
+        '400':
+          description: Invalid `body` or `pdf`
+        '404':
+          description: '`paperId` not found'
   /api/papers/{paperId}/star:
     put:
       parameters:

@@ -4,16 +4,19 @@ import Citadel.App (Env (..))
 import Citadel.E2E.Harness
 import Citadel.Files qualified
 import Citadel.Pipeline.Ingest (mergeDuplicates)
-import Citadel.Pipeline.Pdfs (cleanUpFiles)
+import Citadel.Pipeline.Pdfs (cleanUpFiles, extractTexts, renderAnnotations)
 import Control.Monad (forM_)
+import Data.Aeson (decode, withObject, (.:))
+import Data.Aeson.Types (parseMaybe)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Int (Int64)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (encodeUtf8)
 import Data.Time (addUTCTime, fromGregorian, getCurrentTime)
 import System.Directory (createDirectoryIfMissing, listDirectory, removeFile, setModificationTime)
-import System.FilePath (takeFileName, (</>))
+import System.FilePath (takeExtension, takeFileName, (</>))
 import Test.Hspec
 
 spec :: Spec
@@ -186,12 +189,57 @@ spec = around withCitadel $
       forM_ old (`setModificationTime` hourAgo)
       -- Written just now, before its row would be saved, and an old file stored again.
       writeFile (dir </> "00" </> "00fresh.pdf") "%PDF-1.7 fresh"
-      again <- Citadel.Files.store dir "%PDF-1.7 first"
+      again <- Citadel.Files.store dir Citadel.Files.Pdf "%PDF-1.7 first"
 
       runApp' c cleanUpFiles
       remaining <- listStoredPaths dir
       map takeFileName remaining `shouldSatisfy` (\names -> length names == 3 && "00fresh.pdf" `elem` names && Text.unpack again <> ".pdf" `elem` names)
       ((.body) <$> get c alice url) `shouldReturn` "%PDF-1.7 second"
+
+    it "keeps what a reMarkable recorded on a paper's PDF, sent with the device's token" $ \c -> do
+      paper <- insertPaper c (fixture "Mobile robot programming using natural language" day)
+      _ <- putBytes c alice (paperUrl paper "/pdf") "%PDF-1.7 the original"
+      pdfHash <- queryText c "select sha256 from paper_files where kind = 'pdf'"
+      created <- sendJson c alice "POST" "/api/tokens" (fields [("name", "reMarkable")])
+      let token = fromMaybe (error "no token") (decode (LBS.fromStrict (encodeUtf8 created.body)) >>= parseMaybe (withObject "token" (.: "token")))
+          url hash = paperUrl paper ("/remarkable?pdf=" <> hash)
+      bundle <- LBS.readFile "../services/renderer/fixtures/remarkable.rmdoc"
+
+      putBytesWithToken c token (url pdfHash) bundle >>= (`shouldSatisfy` has "\"outcome\":\"changed\"")
+      queryText c "select source || ' ' || annotates || ' ' || size from paper_files where kind = 'remarkable'"
+        `shouldReturn` ("remarkable " <> pdfHash <> " " <> showText (LBS.length bundle))
+      ((.body) <$> get c alice (paperUrl paper "/pdf")) `shouldReturn` "%PDF-1.7 the original"
+
+      synced <- queryText c "select max(revision)::text from library_changes"
+      runApp' c renderAnnotations
+      ((.body) <$> get c alice (paperUrl paper "/pdf")) `shouldReturn` "%PDF-1.7 annotated"
+      ((.body) <$> withToken c Nothing token (paperUrl paper "/pdf/original")) `shouldReturn` "%PDF-1.7 the original"
+      rendered <- queryText c "select rendered from paper_files where kind = 'remarkable'"
+      get c alice ("/api/sync?since=" <> synced) >>= (`shouldSatisfy` has ("\"pdf\":\"" <> rendered <> "\""))
+
+      runApp' c extractTexts
+      bundleHash <- queryText c "select sha256 from paper_files where kind = 'remarkable'"
+      queryText c ("select count(*)::text from file_texts where sha256 = '" <> bundleHash <> "'") `shouldReturn` "0"
+
+      hourAgo <- addUTCTime (-7200) <$> getCurrentTime
+      listStoredPaths c.env.envPdfDir >>= mapM_ (`setModificationTime` hourAgo)
+      runApp' c cleanUpFiles
+      map takeExtension <$> listStoredPaths c.env.envPdfDir >>= (`shouldMatchList` [".pdf", ".pdf", ".zip"])
+
+      ((.body) <$> putBytesWithToken c token (url pdfHash) "%PDF-1.7 not a bundle")
+        `shouldReturn` "{\"outcome\":\"refused\",\"reason\":\"Those aren't a reMarkable document's files.\"}"
+      ((.body) <$> putBytesWithToken c token (url "abc") bundle)
+        `shouldReturn` "{\"outcome\":\"refused\",\"reason\":\"The PDF they were made on must be named by its SHA-256.\"}"
+      putBytesWithToken c token ("/api/papers/999999/remarkable?pdf=" <> pdfHash) bundle >>= (`shouldSatisfy` has "There is no such paper.")
+
+      -- A replaced PDF is served as it is: the strokes were drawn on the one before.
+      _ <- putBytes c alice (paperUrl paper "/pdf") "%PDF-1.7 unreadable for the renderer"
+      ((.body) <$> get c alice (paperUrl paper "/pdf")) `shouldReturn` "%PDF-1.7 unreadable for the renderer"
+      replaced <- queryText c "select sha256 from paper_files where kind = 'pdf'"
+      _ <- putBytesWithToken c token (url replaced) bundle
+      runApp' c renderAnnotations
+      queryText c "select (rendered is null) || ' ' || render_failed from paper_files where kind = 'remarkable'" `shouldReturn` "true true"
+      ((.body) <$> get c alice (paperUrl paper "/pdf")) `shouldReturn` "%PDF-1.7 unreadable for the renderer"
   where
     day = fromGregorian 2026 3 1
 

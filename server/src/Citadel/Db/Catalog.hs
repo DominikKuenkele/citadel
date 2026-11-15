@@ -147,7 +147,7 @@ fileMatches (UserId userId) query =
       [singletonStatement|
         select coalesce(array_agg(distinct f.paper_id), '{}') :: int8[]
         from paper_files f join file_texts t on t.sha256 = f.sha256
-        where f.user_id = $1 :: int8 and not f.deleted and file_words(t.text) @@ paper_search_query($2 :: text)
+        where f.user_id = $1 :: int8 and f.kind = 'pdf' and not f.deleted and file_words(t.text) @@ paper_search_query($2 :: text)
       |]
 
 snapshot :: Transaction a -> Session a

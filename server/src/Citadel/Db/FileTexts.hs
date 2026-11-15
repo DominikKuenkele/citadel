@@ -15,7 +15,7 @@ unextracted limit =
       (fromIntegral limit)
       [vectorStatement|
         select distinct f.sha256 :: text from paper_files f
-        where not f.deleted and not exists (select from file_texts t where t.sha256 = f.sha256)
+        where f.kind = 'pdf' and not f.deleted and not exists (select from file_texts t where t.sha256 = f.sha256)
         limit $1 :: int4
       |]
 
