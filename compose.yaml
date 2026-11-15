@@ -95,7 +95,7 @@ services:
   # Host network: Citadel runs on the host.
   proxy:
     profiles: ["auth"]
-    image: traefik:v3.7.17
+    image: traefik:v3.7.19
     network_mode: host
     command:
       - --entrypoints.web.address=:8081
