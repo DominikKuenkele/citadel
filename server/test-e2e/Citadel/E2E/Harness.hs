@@ -8,6 +8,7 @@ module Citadel.E2E.Harness
     sendJson,
     withToken,
     sendWithToken,
+    putBytesWithToken,
     fields,
     newTopic,
     addSeed,
@@ -86,7 +87,7 @@ withCitadel test = do
         let base = "http://localhost:" <> Text.pack (show upstreamPort)
         semanticScholar <- SemanticScholar.newClient manager base "test-key" (Pacing {gap = 0, pause = 0.05, longestPause = 0.2, retryDelay = 0.01})
         cache <- newCache
-        let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envCitationRefresh = True, envPdfDir = pdfDir, envWebDir = webDir, envCache = cache}
+        let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envRenderer = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envCitationRefresh = True, envPdfDir = pdfDir, envWebDir = webDir, envCache = cache}
         Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
 
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.
@@ -125,6 +126,10 @@ withToken c user token path = sendBody c user "GET" path [("Authorization", enco
 sendWithToken :: Citadel -> Text -> Text -> Text -> LBS.ByteString -> IO Response
 sendWithToken c token verb path content =
   sendBody c Nothing verb path [("Authorization", encodeUtf8 ("Bearer " <> token)), ("Content-Type", "application/json")] (RequestBodyLBS content)
+
+putBytesWithToken :: Citadel -> Text -> Text -> LBS.ByteString -> IO Response
+putBytesWithToken c token path content =
+  sendBody c Nothing "PUT" path [("Authorization", encodeUtf8 ("Bearer " <> token)), ("Content-Type", "application/octet-stream")] (RequestBodyLBS content)
 
 fields :: [(Aeson.Key, Text)] -> LBS.ByteString
 fields = Aeson.encode . Aeson.object . map (fmap Aeson.String)

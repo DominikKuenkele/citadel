@@ -16,6 +16,7 @@ data Config = Config
     importLimit :: Maybe Int,
     citationRefresh :: Bool,
     embedderUrl :: Text,
+    rendererUrl :: Text,
     pdfDir :: FilePath,
     webDir :: FilePath
   }
@@ -30,9 +31,10 @@ loadConfig = do
   importLimit <- lookupEnv "IMPORT_LIMIT" >>= traverse (\raw -> maybe (fail ("IMPORT_LIMIT is not a number: " <> raw)) pure (readMaybe raw))
   citationRefresh <- lookupEnv "CITATION_REFRESH" >>= maybe (pure True) parseSwitch
   embedderUrl <- maybe "http://localhost:8000" Text.pack <$> lookupEnv "EMBEDDER_URL"
+  rendererUrl <- maybe "http://localhost:8001" Text.pack <$> lookupEnv "RENDERER_URL"
   pdfDir <- fromMaybe "data/pdfs" <$> lookupEnv "PDF_DIR"
   webDir <- fromMaybe "../client/build" <$> lookupEnv "WEB_DIR"
-  pure (Config url port apiKey oaApiKey devUser importLimit citationRefresh embedderUrl pdfDir webDir)
+  pure (Config url port apiKey oaApiKey devUser importLimit citationRefresh embedderUrl rendererUrl pdfDir webDir)
   where
     parsePort raw = maybe (fail ("PORT is not a number: " <> raw)) pure (readMaybe raw)
     parseSwitch = \case

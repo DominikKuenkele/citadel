@@ -63,7 +63,9 @@
 		</form>
 		{#if command}
 			<div class="mb-3 rounded-md border border-hair px-3 py-2 text-sm">
-				<p class="mb-1 text-muted">Shown only now. To add Citadel to Claude Code:</p>
+				<p class="mb-1 text-muted">Shown only now:</p>
+				<code class="mb-2 block break-all select-all">{issued}</code>
+				<p class="mb-1 text-muted">To add Citadel to Claude Code:</p>
 				<code class="block break-all select-all">{command}</code>
 			</div>
 		{/if}

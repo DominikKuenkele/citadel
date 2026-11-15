@@ -16,10 +16,11 @@ tasks:
 
   up:deps:
     desc: >
-      Start Postgres (localhost:5432), the embedder (localhost:8000) and the observability
-      stack (Grafana on http://localhost:3000), then apply migrations
+      Start Postgres (localhost:5432), the embedder (localhost:8000), the renderer
+      (localhost:8001) and the observability stack (Grafana on http://localhost:3000), then apply
+      migrations
     cmds:
-      - docker compose up -d --wait db otel embedder
+      - docker compose up -d --wait db otel embedder renderer
       - docker compose run --rm migrate
 
   up:auth:
@@ -56,10 +57,21 @@ tasks:
       - npm run build
 
   test:
-    desc: Run the unit tests of the server and the client
+    desc: Run the unit tests of the server, the client and the reMarkable sync
     cmds:
       - cd server && cabal test citadel-test
       - npm --prefix client test
+      - cd remarkable && cargo test --quiet
+
+  remarkable:build:
+    desc: Build the sync for the reMarkable 2 into remarkable/dist
+    cmds:
+      - docker build --output type=local,dest=remarkable/dist remarkable
+
+  remarkable:install:
+    desc: Install or reinstall the sync on a reMarkable, e.g. `task remarkable:install -- root@<device>`
+    cmds:
+      - remarkable/install.sh {{.CLI_ARGS}}
 
   test:e2e:
     desc: >

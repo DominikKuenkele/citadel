@@ -1,21 +1,22 @@
-module Citadel.Pipeline.Pdfs (importPdf, uploadPdf, removePdf, openPdf, paperText, extractTexts, cleanUpFiles) where
+module Citadel.Pipeline.Pdfs (Copy (..), importPdf, uploadPdf, uploadAnnotations, renderAnnotations, removePdf, openPdf, paperText, extractTexts, cleanUpFiles) where
 
 import Citadel.App (App, Env (..))
 import Citadel.Db (runDb)
 import Citadel.Db.FileTexts qualified as FileTexts
-import Citadel.Db.Files (StoredFile (..))
+import Citadel.Db.Files (StoredFile (..), Unrendered (..))
 import Citadel.Db.Files qualified as Files
 import Citadel.Db.Library qualified as Library
 import Citadel.Db.Papers qualified as Papers
 import Citadel.Domain.BibTeX (CitedPaper (..))
 import Citadel.Domain.Library (Entry)
 import Citadel.Domain.Paper (PaperIds (..), StoredPaper (..))
-import Citadel.Domain.Pdf (PdfSource (..), importFrom, looksLikePdf, maxPdfBytes, pdfFileName, sourceText)
+import Citadel.Domain.Pdf (PdfSource (..), documentName, importFrom, isSha256, looksLikeAnnotations, looksLikePdf, maxPdfBytes, pdfFileName, sourceText)
 import Citadel.Domain.User (UserId)
 import Citadel.Files qualified
 import Citadel.Pipeline.BibTeX (Key (..), currentKeys)
 import Citadel.Sources.PdfText (extractText)
 import Citadel.Sources.Pdfs (fetchPdf)
+import Citadel.Sources.Renderer qualified as Renderer
 import Citadel.Telemetry (logError, logInfo, traced)
 import Control.Monad (unless)
 import Control.Monad.Reader (asks, liftIO)
@@ -61,10 +62,29 @@ uploadPdf user paperId content = traced "upload_pdf" $ do
       | not (looksLikePdf content) = Just "That isn't a PDF."
       | otherwise = Nothing
 
+uploadAnnotations :: UserId -> Int64 -> Text -> LBS.ByteString -> App (Either Text Entry)
+uploadAnnotations user paperId annotates content = traced "upload_annotations" $ do
+  exists <- not . null <$> runDb (Papers.papersByIds [paperId])
+  case problem of
+    Just reason -> pure (Left reason)
+    Nothing
+      | not exists -> pure (Left "There is no such paper.")
+      | otherwise -> do
+          dir <- asks envPdfDir
+          hash <- liftIO (Citadel.Files.store dir Citadel.Files.Zip content)
+          runDb (Files.saveAnnotations user paperId annotates hash (LBS.length content))
+          Right <$> runDb (Library.change user paperId id)
+  where
+    problem
+      | LBS.length content > fromIntegral maxPdfBytes = Just "The annotations are larger than 50 MB."
+      | not (looksLikeAnnotations content) = Just "Those aren't a reMarkable document's files."
+      | not (isSha256 annotates) = Just "The PDF they were made on must be named by its SHA-256."
+      | otherwise = Nothing
+
 keep :: UserId -> Int64 -> PdfSource -> Maybe Text -> LBS.ByteString -> App Entry
 keep user paperId source detail content = do
   dir <- asks envPdfDir
-  hash <- liftIO (Citadel.Files.store dir content)
+  hash <- liftIO (Citadel.Files.store dir Citadel.Files.Pdf content)
   runDb (Files.savePdf user paperId StoredFile {sha256 = hash, size = LBS.length content, source = sourceText source} detail)
   runDb (Library.change user paperId id)
 
@@ -73,19 +93,28 @@ removePdf user paperId = traced "remove_pdf" $ do
   _ <- runDb (Files.removePdf user paperId)
   runDb (Library.change user paperId id)
 
-openPdf :: UserId -> Int64 -> App (Maybe (LBS.ByteString, Text))
-openPdf user paperId = traced "open_pdf" $ do
-  stored <- runDb (Files.currentPdf user paperId)
+-- A reMarkable needs the original: it draws its own annotations over it.
+data Copy = Served | Original
+
+openPdf :: Copy -> UserId -> Int64 -> App (Maybe (LBS.ByteString, Text))
+openPdf copy user paperId = traced "open_pdf" $ do
+  stored <- case copy of
+    Served -> runDb (Files.servedPdf user paperId)
+    Original -> fmap (.sha256) <$> runDb (Files.currentPdf user paperId)
   keys <- currentKeys user [paperId]
   dir <- asks envPdfDir
   case (stored, keys) of
-    (Just file, (_, key, paper) : _) -> do
-      let path = Citadel.Files.pathOf dir file.sha256
+    (Just hash, (_, key, paper) : _) -> do
+      let path = Citadel.Files.pathOf dir Citadel.Files.Pdf hash
       present <- liftIO (doesFileExist path)
       if present
-        then Just . (,pdfFileName key.text paper.title) . LBS.fromStrict <$> liftIO (BS.readFile path)
+        then Just . (,name key.text paper.title) . LBS.fromStrict <$> liftIO (BS.readFile path)
         else pure Nothing
     _ -> pure Nothing
+  where
+    name = case copy of
+      Served -> pdfFileName
+      Original -> documentName
 
 paperText :: UserId -> Int64 -> App (Either Text Text)
 paperText user paperId =
@@ -107,12 +136,29 @@ extractTexts = traced "extract_texts" $ do
 extracted :: Text -> App (Maybe Text)
 extracted hash = do
   dir <- asks envPdfDir
-  text <- liftIO (extractText (Citadel.Files.pathOf dir hash))
+  text <- liftIO (extractText (Citadel.Files.pathOf dir Citadel.Files.Pdf hash))
   tryAny (runDb (FileTexts.saveText hash text)) >>= \case
     Right () -> pure text
     Left e -> do
       logError ("The text of file " <> hash <> " can't be kept: " <> Text.pack (displayException e))
       Nothing <$ runDb (FileTexts.saveText hash Nothing)
+
+renderAnnotations :: App ()
+renderAnnotations = traced "render_annotations" $ do
+  pending <- runDb (Files.unrendered 10)
+  for_ pending $ \job -> do
+    dir <- asks envPdfDir
+    renderer <- asks envRenderer
+    pdf <- liftIO (LBS.readFile (Citadel.Files.pathOf dir Citadel.Files.Pdf job.pdf))
+    annotations <- liftIO (LBS.readFile (Citadel.Files.pathOf dir Citadel.Files.Zip job.annotations))
+    liftIO (Renderer.render renderer pdf annotations) >>= \case
+      Right rendered -> do
+        hash <- liftIO (Citadel.Files.store dir Citadel.Files.Pdf rendered)
+        runDb (Files.saveRendered job hash)
+      Left reason -> do
+        logError ("The annotations of paper " <> Text.pack (show job.paperId) <> " can't be rendered: " <> reason)
+        runDb (Files.markUnrenderable job)
+  unless (null pending) renderAnnotations
 
 -- A file is written before its row is saved, so only files older than an hour go.
 cleanUpFiles :: App ()

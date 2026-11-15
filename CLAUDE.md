@@ -25,6 +25,8 @@ server/                 Haskell; dependencies only point downwards
   Citadel.Domain.*        pure types and rules; imports nothing from the project
 server/db/migrations    dbmate
 services/embedder       SPECTER2 (Python): title and abstract in, vector out
+services/renderer       draws a reMarkable's annotations onto their PDF (Python, rmscene)
+remarkable/             the sync on the reMarkable 2 (Rust): library PDFs on, annotations back
 client/                 SvelteKit single-page app, TypeScript strict, Tailwind
 client/src/lib/library  one interface: api.ts (web) and local/ (the apps' offline library)
 client/src-tauri        the apps; gen/android is tracked and hand-edited, never regenerate it

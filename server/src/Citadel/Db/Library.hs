@@ -82,7 +82,13 @@ pdfHashes (UserId userId) papers =
   Map.fromList . toList
     <$> Session.statement
       (userId, Vector.fromList papers)
-      [vectorStatement| select paper_id :: int8, sha256 :: text from paper_files where user_id = $1 :: int8 and paper_id = any ($2 :: int8[]) and kind = 'pdf' and not deleted |]
+      [vectorStatement|
+        select f.paper_id :: int8, coalesce(a.rendered, f.sha256) :: text
+        from paper_files f
+        left join paper_files a on a.user_id = f.user_id and a.paper_id = f.paper_id and a.kind = 'remarkable'
+          and not a.deleted and a.annotates = f.sha256
+        where f.user_id = $1 :: int8 and f.paper_id = any ($2 :: int8[]) and f.kind = 'pdf' and not f.deleted
+      |]
 
 groupMembers :: UserId -> Session [(Int64, Int64)]
 groupMembers (UserId userId) =

@@ -23,6 +23,7 @@ module Citadel.Web.Json
     StarChange (..),
     SeedChange (..),
     PdfFile (..),
+    Annotations (..),
     LibraryShelf (..),
     ImportRequest (..),
     ImportOutcome (..),
@@ -105,9 +106,11 @@ data JsonRoutes mode = JsonRoutes
     setSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> ReqBody '[JSON] SeedChange :> Put '[JSON] SeedOutcome,
     clearSeed :: mode :- "topics" :> Capture "topicId" Int64 :> "papers" :> Capture "paperId" Int64 :> "seed" :> Delete '[JSON] SeedState,
     pdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Get '[PDF] (Headers '[Header "Content-Disposition" Text] PdfFile),
+    originalPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> "original" :> Get '[PDF] (Headers '[Header "Content-Disposition" Text] PdfFile),
     importPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> "import" :> Post '[JSON] EntryOutcome,
     uploadPdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> ReqBody '[PDF, OctetStream] PdfFile :> Put '[JSON] EntryOutcome,
     removePdf :: mode :- "papers" :> Capture "paperId" Int64 :> "pdf" :> Delete '[JSON] EntryOutcome,
+    uploadAnnotations :: mode :- "papers" :> Capture "paperId" Int64 :> "remarkable" :> QueryParam' '[Required, Strict] "pdf" Text :> ReqBody '[OctetStream] Annotations :> Put '[JSON] EntryOutcome,
     bibtex :: mode :- "papers" :> Capture "paperId" Int64 :> "bibtex" :> Get '[PlainText] Text,
     listBibtex :: mode :- "bibtex" :> PaperQuery (Get '[PlainText] Text),
     importBibtex :: mode :- "import" :> ReqBody '[JSON] ImportRequest :> Post '[JSON] ImportOutcome,
@@ -470,6 +473,14 @@ instance MimeUnrender PDF PdfFile where
 
 instance MimeUnrender OctetStream PdfFile where
   mimeUnrender p = fmap PdfFile . mimeUnrender p
+
+newtype Annotations = Annotations LBS.ByteString
+
+instance ToSchema Annotations where
+  declareNamedSchema _ = pure (OpenApi.NamedSchema Nothing mempty {OpenApi._schemaType = Just OpenApi.OpenApiString, OpenApi._schemaFormat = Just "binary"})
+
+instance MimeUnrender OctetStream Annotations where
+  mimeUnrender p = fmap Annotations . mimeUnrender p
 
 data LibraryShelf = WholeLibrary | ReadingList | ReadPapers
   deriving stock (Eq, Show, Enum, Bounded)

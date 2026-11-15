@@ -37,6 +37,16 @@ services:
       timeout: 3s
       retries: 30
 
+  renderer:
+    build: services/renderer
+    ports:
+      - "8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   otel:
     image: grafana/otel-lgtm:0.40.0
     ports:

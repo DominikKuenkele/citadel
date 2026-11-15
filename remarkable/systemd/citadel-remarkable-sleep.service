@@ -1,0 +1,11 @@
+[Unit]
+Description=Citadel documents onto the device before it sleeps
+Before=sleep.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=40
+ExecStart=/home/root/citadel/citadel-remarkable apply
+
+[Install]
+WantedBy=sleep.target

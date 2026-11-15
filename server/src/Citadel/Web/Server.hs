@@ -162,7 +162,12 @@ server webDir subject username authorization =
           pdf = \paperId -> do
             setHttpRoute "/api/papers/{paperId}/pdf"
             User user _ <- signedIn
-            (content, name) <- maybe (throwIO err404) pure =<< Pipeline.Pdfs.openPdf user paperId
+            (content, name) <- maybe (throwIO err404) pure =<< Pipeline.Pdfs.openPdf Pipeline.Pdfs.Served user paperId
+            pure (addHeader (inlineAs name) (Json.PdfFile content)),
+          originalPdf = \paperId -> do
+            setHttpRoute "/api/papers/{paperId}/pdf/original"
+            User user _ <- signedIn
+            (content, name) <- maybe (throwIO err404) pure =<< Pipeline.Pdfs.openPdf Pipeline.Pdfs.Original user paperId
             pure (addHeader (inlineAs name) (Json.PdfFile content)),
           importPdf = \paperId -> do
             setHttpRoute "/api/papers/{paperId}/pdf/import"
@@ -176,6 +181,10 @@ server webDir subject username authorization =
             setHttpRoute "/api/papers/{paperId}/pdf"
             User user _ <- signedIn
             changed =<< Pipeline.Pdfs.removePdf user paperId,
+          uploadAnnotations = \paperId annotates (Json.Annotations content) -> do
+            setHttpRoute "/api/papers/{paperId}/remarkable"
+            User user _ <- signedIn
+            either refused changed =<< Pipeline.Pdfs.uploadAnnotations user paperId annotates content,
           bibtex = \paperId -> do
             setHttpRoute "/api/papers/{paperId}/bibtex"
             User user _ <- signedIn

@@ -1,5 +1,5 @@
 -- A stored file never changes, so replacing a paper's PDF stores a new one.
-module Citadel.Files (hex, store, pathOf, StoredOnDisk (..), listStored, removeStored) where
+module Citadel.Files (FileType (..), hex, store, pathOf, StoredOnDisk (..), listStored, removeStored) where
 
 import Control.Monad (filterM, forM)
 import Crypto.Hash.SHA256 qualified as SHA256
@@ -12,12 +12,20 @@ import Data.Time (UTCTime, getCurrentTime)
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, removeFile, renameFile, setModificationTime)
 import System.FilePath (takeExtension, takeFileName, (<.>), (</>))
 
+data FileType = Pdf | Zip
+  deriving stock (Bounded, Enum)
+
+extension :: FileType -> String
+extension = \case
+  Pdf -> "pdf"
+  Zip -> "zip"
+
 -- Written under a temporary name and renamed, so a file is there whole or not at all. A file
 -- stored again is dated anew, so the cleanup's grace period covers it until its row is saved.
-store :: FilePath -> LBS.ByteString -> IO Text
-store dir content = do
+store :: FilePath -> FileType -> LBS.ByteString -> IO Text
+store dir fileType content = do
   let hash = hex (SHA256.hashlazy content)
-      path = pathOf dir hash
+      path = pathOf dir fileType hash
   exists <- doesFileExist path
   if exists
     then hash <$ (setModificationTime path =<< getCurrentTime)
@@ -32,8 +40,8 @@ hex = decodeUtf8 . BS.concatMap (\b -> BS.pack [digit (b `div` 16), digit (b `mo
   where
     digit d = if d < 10 then 48 + d else 87 + d
 
-pathOf :: FilePath -> Text -> FilePath
-pathOf dir hash = dir </> Text.unpack (Text.take 2 hash) </> Text.unpack hash <.> "pdf"
+pathOf :: FilePath -> FileType -> Text -> FilePath
+pathOf dir fileType hash = dir </> Text.unpack (Text.take 2 hash) </> Text.unpack hash <.> extension fileType
 
 data StoredOnDisk = StoredOnDisk
   { path :: FilePath,
@@ -55,7 +63,7 @@ listStored dir = do
             ( \name -> do
                 let path = dir </> shard </> name
                 writtenAt <- getModificationTime path
-                pure StoredOnDisk {path, hash = if takeExtension name == ".pdf" then Just (Text.pack (takeWhile (/= '.') (takeFileName name))) else Nothing, writtenAt}
+                pure StoredOnDisk {path, hash = if takeExtension name `elem` ['.' : extension t | t <- [minBound .. maxBound]] then Just (Text.pack (takeWhile (/= '.') (takeFileName name))) else Nothing, writtenAt}
             )
       )
 

@@ -40,6 +40,7 @@ export * from './polarity.zod.ts';
 export * from './postApiSettingsTiersMergeParams.zod.ts';
 export * from './postApiSettingsTiersUnmergeParams.zod.ts';
 export * from './progress.zod.ts';
+export * from './putApiPapersPaperIdRemarkableParams.zod.ts';
 export * from './putApiSettingsTiersParams.zod.ts';
 export * from './rankingWeights.zod.ts';
 export * from './readStatus.zod.ts';

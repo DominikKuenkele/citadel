@@ -38,7 +38,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     paper "2610.37068" "split_part(acl_bibtex, chr(10), 1)" `shouldReturn` "@inproceedings{chen-etal-2026-uncertainty-aware-proxy,"
 
     queryText c "select string_agg(stage || '=' || coalesce(error, 'ok'), ' ' order by stage) from pipeline_runs"
-      `shouldReturn` "anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok file-cleanup=ok openalex=ok texts=ok venue-aliases=ok venues=ok"
+      `shouldReturn` "annotations=ok anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok file-cleanup=ok openalex=ok texts=ok venue-aliases=ok venues=ok"
     queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "12 fake-embedder"
 
   it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
@@ -63,7 +63,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     prepare c
     writeIORef c.upstream.s2Down True
     runApp' c runStepsOnce
-    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "anthology arxiv citations embeddings file-cleanup openalex texts venue-aliases"
+    queryText c "select string_agg(stage, ' ' order by stage) from pipeline_runs where error is null" `shouldReturn` "annotations anthology arxiv citations embeddings file-cleanup openalex texts venue-aliases"
     queryText c "select error from pipeline_runs where stage = 'venues'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select error from pipeline_runs where stage = 'enrichment'" `shouldReturn` "HttpStatusError 403 \"{\\\"message\\\":\\\"Forbidden\\\"}\""
     queryText c "select count(*)::text from papers" `shouldReturn` "9"
