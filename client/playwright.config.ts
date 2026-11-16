@@ -12,7 +12,9 @@ export default defineConfig({
 		{ name: 'phone', use: devices['Pixel 7'] }
 	],
 	webServer: {
-		command: `npm run dev -- --port ${port} --strictPort`,
+		// The dev server compiles on the first request, which on a busy CI runner took the first
+		// tests past their timeouts.
+		command: `npm run build && npm run preview -- --port ${port} --strictPort`,
 		port,
 		reuseExistingServer: true,
 		stderr: 'ignore'
