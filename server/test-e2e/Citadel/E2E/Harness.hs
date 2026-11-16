@@ -77,7 +77,7 @@ withCitadel :: (Citadel -> IO ()) -> IO ()
 withCitadel test = do
   url <- maybe "postgres://citadel:citadel@localhost:5432/citadel_test" Text.pack <$> lookupEnv "TEST_DATABASE_URL"
   bracket (acquirePool url) Pool.release $ \pool -> do
-    use pool (Session.script reset)
+    resetDatabase pool
     upstream <- newUpstream
     manager <- newManager defaultManagerSettings
     withSystemTempDirectory "citadel-pdfs" $ \pdfDir -> withSystemTempDirectory "citadel-web" $ \webDir -> do
@@ -89,6 +89,17 @@ withCitadel test = do
         cache <- newCache
         let env = Env {envPool = pool, envArxiv = Endpoint manager base, envAnthology = Endpoint manager base, envArxivPdf = Endpoint manager base, envEmbedder = Endpoint manager base, envRenderer = Endpoint manager base, envSemanticScholar = semanticScholar, envOpenAlex = OpenAlex.newClient manager base "test-key", envDevUser = Nothing, envImportLimit = Nothing, envCitationRefresh = True, envPdfDir = pdfDir, envWebDir = webDir, envCache = cache}
         Warp.testWithApplication (pure (application env)) $ \port -> test Citadel {port, env, upstream, manager}
+
+-- Work a test left running in the background, like the lookup a new seed starts, can still
+-- hold the tables, and Postgres may then abort the reset to break the deadlock.
+resetDatabase :: Pool -> IO ()
+resetDatabase pool = attempt (5 :: Int)
+  where
+    attempt left =
+      Pool.use pool (Session.script reset) >>= \case
+        Left e | left > 0 && "40P01" `Text.isInfixOf` Text.pack (show e) -> threadDelay 200000 >> attempt (left - 1)
+        Left e -> throwIO e
+        Right () -> pure ()
 
 -- The venue tiers keep the defaults from their migration; tests rate other venues only.
 reset :: Text

@@ -8,6 +8,7 @@ import Citadel.Db.Papers qualified as Papers
 import Citadel.Db.Runs qualified as Runs
 import Citadel.Db.SourceStates qualified as SourceStates
 import Citadel.Db.TopicFits qualified as TopicFits
+import Citadel.Domain.CitationRefresh (batchDue)
 import Citadel.Domain.Paper (AnthologyPaper, PaperIds, PaperRef (..), semanticScholarRef)
 import Citadel.Pipeline.Pdfs (cleanUpFiles, extractTexts, renderAnnotations)
 import Citadel.Pipeline.Venues (harvestVenues, learnVenueAliases)
@@ -80,7 +81,7 @@ steps =
     day = 24 * hour
 
 citationRefresh :: Step
-citationRefresh = Step "citations" "Citation refresh" "continuously, each paper every 20 to 28 hours" minute refreshCitations
+citationRefresh = Step "citations" "Citation refresh" "each paper about weekly, in batches of 500 spread evenly over the week" minute refreshCitations
 
 minute :: Int
 minute = 60
@@ -308,17 +309,21 @@ openAlexPending =
       runDb (Papers.refreshDerived (nub (map fst found <> linked <> merged)))
       pure (length found)
 
--- Older papers are included because their citations can still rise; each paper is due
--- once a day, which at full size is a few hundred batch requests per day.
+-- Older papers are included because their citations can still rise.
 refreshCitations :: App ()
-refreshCitations = traced "refresh_citations" $
-  inBatches "Citation refresh" Papers.countDueForRefresh Papers.dueForRefresh SemanticScholar.batchLimit $ \rows -> do
-    let papers = [(paperId, ref) | (paperId, ids) <- rows, Just ref <- [semanticScholarRef ids]]
-    semanticScholar <- asks envSemanticScholar
-    results <- liftIO (SemanticScholar.fetchCitations semanticScholar (map snd papers))
-    runDb (Papers.saveCitations (zip (map fst papers) results))
-    runDb (Papers.refreshDerived (map fst papers))
-    pure (length (catMaybes results))
+refreshCitations = do
+  asOf <- liftIO getCurrentTime
+  due <- runDb (Papers.dueForRefresh asOf (fromIntegral SemanticScholar.batchLimit))
+  unless (null due) $ do
+    (papers, lastBatch) <- runDb Papers.refreshState
+    when (batchDue SemanticScholar.batchLimit asOf papers lastBatch [refreshed | (_, _, refreshed) <- due]) $
+      traced "refresh_citations" $ do
+        let asked = [(paperId, ref) | (paperId, ids, _) <- due, Just ref <- [semanticScholarRef ids]]
+        semanticScholar <- asks envSemanticScholar
+        results <- liftIO (SemanticScholar.fetchCitations semanticScholar (map snd asked))
+        runDb (Papers.saveCitations (zip (map fst asked) results))
+        runDb (Papers.refreshDerived (map fst asked))
+        logInfo ("Citation refresh: " <> number (length (catMaybes results)) <> " of " <> number (length asked) <> " papers found")
 
 -- By id, so papers that stay pending can't block those after them.
 -- What is due as the run starts, so that papers falling due meanwhile wait for the next run

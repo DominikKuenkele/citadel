@@ -28,7 +28,7 @@ module Citadel.Db.Papers
     saveOpenAlex,
     linkOpenAlex,
     saveEnrichments,
-    countDueForRefresh,
+    refreshState,
     dueForRefresh,
     saveCitations,
     libraryEntries,
@@ -108,7 +108,7 @@ stats currentModel = do
                count(oa_work_id) :: int8,
                count(*) filter (where oa_work_id is null and (arxiv_id is not null or doi is not null) and oa_looked_up_at > now() - interval '1 day') :: int8,
                count(*) filter (where oa_work_id is null and arxiv_id is null and doi is null) :: int8,
-               count(*) filter (where enriched_at is not null and not citations_due(coalesce(refreshed_at, enriched_at), id, now())) :: int8,
+               count(*) filter (where coalesce(refreshed_at, enriched_at) >= now() - interval '7 days') :: int8,
                count(*) filter (where enriched_at is null) :: int8,
                count(*) filter (where current_embedding and known) :: int8,
                count(*) filter (where current_embedding and not known) :: int8,
@@ -605,28 +605,27 @@ saveEnrichments batch =
       where papers.id = batch.id
     |]
 
-countDueForRefresh :: UTCTime -> Session Int64
-countDueForRefresh asOf =
+refreshState :: Session (Int64, Maybe UTCTime)
+refreshState =
   Session.statement
-    asOf
+    ()
     [singletonStatement|
-      select count(*) :: int8 from papers
-      where enriched_at is not null and citations_due(coalesce(refreshed_at, enriched_at), id, $1 :: timestamptz)
+      select (select count(*) from papers where enriched_at is not null) :: int8,
+             (select max(refreshed_at) from papers) :: timestamptz?
     |]
 
-dueForRefresh :: UTCTime -> Int64 -> Int32 -> Session [(Int64, PaperIds)]
-dueForRefresh asOf after limit = do
+dueForRefresh :: UTCTime -> Int32 -> Session [(Int64, PaperIds, UTCTime)]
+dueForRefresh asOf limit = do
   rows <-
     Session.statement
-      (asOf, after, limit)
+      (asOf, limit)
       [vectorStatement|
-        select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8? from papers
-        where enriched_at is not null
-          and citations_due(coalesce(refreshed_at, enriched_at), id, $1 :: timestamptz)
-          and id > $2 :: int8
-        order by id limit $3 :: int4
+        select id :: int8, arxiv_id :: text?, acl_id :: text?, s2_corpus_id :: int8?, coalesce(refreshed_at, enriched_at) :: timestamptz
+        from papers
+        where enriched_at is not null and coalesce(refreshed_at, enriched_at) < $1 :: timestamptz - interval '7 days'
+        order by coalesce(refreshed_at, enriched_at) limit $2 :: int4
       |]
-  pure [(paperId, paperIds arxivId aclId corpusId) | (paperId, arxivId, aclId, corpusId) <- toList rows]
+  pure [(paperId, paperIds arxivId aclId corpusId, refreshed) | (paperId, arxivId, aclId, corpusId, refreshed) <- toList rows]
 
 -- Papers S2 no longer returns keep their values but still count as refreshed, so
 -- they aren't asked for again on every run.

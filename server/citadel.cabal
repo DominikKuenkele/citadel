@@ -53,6 +53,7 @@ library
     Citadel.Domain.BibFile
     Citadel.Domain.BibTeX
     Citadel.Domain.Catalog
+    Citadel.Domain.CitationRefresh
     Citadel.Domain.Fits
     Citadel.Domain.Import
     Citadel.Domain.Latex
@@ -154,6 +155,7 @@ test-suite citadel-test
     Citadel.Domain.ArxivIdSpec
     Citadel.Domain.BibTeXSpec
     Citadel.Domain.CatalogSpec
+    Citadel.Domain.CitationRefreshSpec
     Citadel.Domain.ImportSpec
     Citadel.Domain.LatexSpec
     Citadel.Domain.LibrarySpec

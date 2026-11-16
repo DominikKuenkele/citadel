@@ -41,7 +41,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
       `shouldReturn` "annotations=ok anthology=ok arxiv=ok citations=ok embeddings=ok enrichment=ok file-cleanup=ok openalex=ok texts=ok venue-aliases=ok venues=ok"
     queryText c "select count(*) || ' ' || string_agg(distinct model, ',') from paper_embeddings" `shouldReturn` "12 fake-embedder"
 
-  it "skips an unchanged Anthology, and asks again about pending papers and citations only a day later" $ \c -> do
+  it "skips an unchanged Anthology, and asks again about pending papers only a day later and about citations a week later" $ \c -> do
     prepare c
     runApp' c runStepsOnce
     writeIORef c.upstream.s2LeftOut []
@@ -51,7 +51,7 @@ spec = around withCitadel $ describe "the hourly run" $ do
     queryText c "select (enriched_at is not null)::text from papers where arxiv_id = 'cmp-lg/9710001'" `shouldReturn` "false"
     queryText c "select citation_count::text from papers where arxiv_id = '2610.37068'" `shouldReturn` "5"
 
-    exec c "update source_states set checked_at = now() - interval '2 days'; update papers set enriched_at = now() - interval '2 days' where enriched_at is not null; update papers set looked_up_at = now() - interval '2 days'"
+    exec c "update source_states set checked_at = now() - interval '2 days'; update papers set enriched_at = now() - interval '9 days' where enriched_at is not null; update papers set looked_up_at = now() - interval '2 days'"
     runApp' c runStepsOnce
 
     readIORef c.upstream.anthologyDownloads `shouldReturn` 1
