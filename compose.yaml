@@ -48,7 +48,7 @@ services:
       retries: 30
 
   otel:
-    image: grafana/otel-lgtm:0.40.0
+    image: grafana/otel-lgtm:0.41.0
     ports:
       - "3000:3000"
       - "4318:4318"
