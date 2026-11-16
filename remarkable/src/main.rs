@@ -78,10 +78,7 @@ fn run(paths: &Paths) -> Result<(), Box<dyn Error>> {
         .and_then(|bytes| {
             serde_json::from_slice(&bytes).map_err(|e| format!("Reading {}: {e}", path.display()))
         })?;
-    let citadel = Citadel {
-        server: config.server,
-        token: config.token,
-    };
+    let citadel = Citadel::new(config.server, config.token);
     fs::create_dir_all(paths.home.join("pending"))?;
     loop {
         if let Err(e) = cycle(paths, &citadel) {
