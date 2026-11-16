@@ -1,9 +1,11 @@
 use serde::Deserialize;
 use std::io::Read;
+use std::time::Duration;
 
 pub struct Citadel {
-    pub server: String,
-    pub token: String,
+    server: String,
+    token: String,
+    agent: ureq::Agent,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +33,20 @@ pub struct Pdf {
 }
 
 impl Citadel {
+    // Without a timeout, a request the server never answers blocks the sync, and with it the
+    // lock that changing the documents at sleep needs, until the service restarts.
+    pub fn new(server: String, token: String) -> Citadel {
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(300)))
+            .build()
+            .into();
+        Citadel {
+            server,
+            token,
+            agent,
+        }
+    }
+
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.server.trim_end_matches('/'))
     }
@@ -40,7 +56,8 @@ impl Citadel {
     }
 
     pub fn changes(&self, since: i64) -> Result<Changes, ureq::Error> {
-        ureq::get(self.url(&format!("/api/sync?since={since}")))
+        self.agent
+            .get(self.url(&format!("/api/sync?since={since}")))
             .header("Authorization", self.auth())
             .call()?
             .body_mut()
@@ -48,7 +65,9 @@ impl Citadel {
     }
 
     pub fn original_pdf(&self, paper_id: i64) -> Result<Pdf, ureq::Error> {
-        let mut response = ureq::get(self.url(&format!("/api/papers/{paper_id}/pdf/original")))
+        let mut response = self
+            .agent
+            .get(self.url(&format!("/api/papers/{paper_id}/pdf/original")))
             .header("Authorization", self.auth())
             .call()?;
         let name = response
@@ -73,14 +92,15 @@ impl Citadel {
         pdf_sha256: &str,
         bundle: Vec<u8>,
     ) -> Result<String, ureq::Error> {
-        ureq::put(self.url(&format!(
-            "/api/papers/{paper_id}/remarkable?pdf={pdf_sha256}"
-        )))
-        .header("Authorization", self.auth())
-        .header("Content-Type", "application/octet-stream")
-        .send(&bundle[..])?
-        .body_mut()
-        .read_to_string()
+        self.agent
+            .put(self.url(&format!(
+                "/api/papers/{paper_id}/remarkable?pdf={pdf_sha256}"
+            )))
+            .header("Authorization", self.auth())
+            .header("Content-Type", "application/octet-stream")
+            .send(&bundle[..])?
+            .body_mut()
+            .read_to_string()
     }
 }
 
@@ -108,6 +128,28 @@ pub fn file_name(disposition: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gives_up_on_a_server_that_never_answers() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let _held = std::thread::spawn(move || {
+            let (_connection, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_secs(30));
+        });
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(1)))
+            .build()
+            .into();
+        let citadel = Citadel {
+            server: format!("http://{address}"),
+            token: "t".into(),
+            agent,
+        };
+        let started = std::time::Instant::now();
+        assert!(citadel.changes(0).is_err());
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 
     #[test]
     fn reads_the_whole_name_from_the_encoded_file_name() {
