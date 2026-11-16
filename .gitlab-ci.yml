@@ -194,7 +194,7 @@ publish_dashboards:
   extends: .delivery
   stage: publish
   environment: grafana
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GRAFANA_URL
       changes: *dashboard_paths
@@ -216,7 +216,7 @@ publish_dashboards:
 deliver:
   extends: .delivery
   stage: publish
-  image: alpine:3.24
+  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes: [server/**/*, client/**/*, services/embedder/**/*, services/renderer/**/*, ci/android/**/*, ci/build-image.sh, .dockerignore, .gitlab-ci.yml]
