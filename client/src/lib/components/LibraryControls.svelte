@@ -68,11 +68,11 @@
 		title={label}
 		aria-label={label}
 		aria-pressed={on}
-		class={['h-8 w-8 rounded-md border leading-none max-sm:h-10 max-sm:w-10', on ? onClass : off]}
+		class={['h-7 w-7 rounded-md border leading-none max-sm:h-9 max-sm:w-9', on ? onClass : off]}
 	>
 		<svg
 			viewBox="0 0 20 20"
-			class="mx-auto h-4 w-4"
+			class="mx-auto h-3.5 w-3.5 max-sm:h-4 max-sm:w-4"
 			fill={on && stroke !== 'check' ? 'currentColor' : 'none'}
 			stroke="currentColor"
 			stroke-width={stroke === 'check' ? (on ? 2.4 : 1.8) : 1.8}
@@ -83,7 +83,7 @@
 	</button>
 {/snippet}
 
-<span class="flex gap-1.5 max-sm:gap-2.5">
+<span class="flex gap-1.5 max-sm:gap-2">
 	<Menu title="PDF" place="md:right-0 md:mt-1 md:w-56 md:p-1 md:text-xs" bind:open={menuOpen}>
 		{#snippet trigger()}
 			<button
@@ -97,7 +97,7 @@
 				aria-label={entry?.hasPdf ? 'PDF' : 'Add a PDF'}
 				aria-expanded={menuOpen}
 				class={[
-					'flex h-8 items-center rounded-md border px-2 text-xs font-medium max-sm:h-10 max-sm:px-3',
+					'flex h-7 items-center rounded-md border px-1.5 text-xs font-medium max-sm:h-9 max-sm:px-2.5',
 					entry?.hasPdf
 						? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300'
 						: off
@@ -174,7 +174,7 @@
 			title="Copy the BibTeX entry"
 			aria-label="Copy the BibTeX entry"
 			class={[
-				'h-8 w-8 rounded-md border font-mono text-xs leading-none max-sm:h-10 max-sm:w-10',
+				'h-7 w-7 rounded-md border font-mono text-xs leading-none max-sm:h-9 max-sm:w-9',
 				copied ? 'border-emerald-300 text-emerald-600' : off
 			]}>{'{}'}</button
 		>
