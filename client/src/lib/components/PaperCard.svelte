@@ -86,7 +86,7 @@
 			aria-label={open ? 'Hide details' : 'Show details'}
 			title={open ? 'Hide details' : 'Show details'}
 			onclick={() => (open = !open)}
-			class="flex h-8 w-6 shrink-0 items-center justify-center rounded text-slate-400 max-md:h-11 max-md:w-11 hover:bg-sunken hover:text-slate-600 sm:order-last dark:hover:text-slate-200"
+			class="flex h-8 w-6 shrink-0 items-center justify-center rounded text-slate-400 max-md:-my-2.5 max-md:h-11 max-md:w-11 hover:bg-sunken hover:text-slate-600 sm:order-last dark:hover:text-slate-200"
 		>
 			<svg
 				viewBox="0 0 20 20"
@@ -97,7 +97,7 @@
 				aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg
 			>
 		</button>
-		<div class="w-full sm:w-auto sm:shrink-0 max-sm:pt-2">
+		<div class="w-full sm:w-auto sm:shrink-0 max-sm:pt-2 max-sm:pb-1.5">
 			{@render controls?.()}
 		</div>
 	</div>
