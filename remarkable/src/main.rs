@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::thread::sleep;
 use std::time::{Duration, SystemTime};
+use xochitl::Place;
 
 const QUIET: Duration = Duration::from_secs(30);
 const EVERY: Duration = Duration::from_secs(60);
@@ -143,13 +144,17 @@ fn cycle(paths: &Paths, citadel: &Citadel) -> Result<(), Box<dyn Error>> {
 
     let now = SystemTime::now();
     for (id, doc) in state.docs.clone() {
-        if !xochitl::exists(&paths.xochitl, &doc.uuid) {
-            state.docs.remove(&id);
-            state.removed.remove(&id);
-            state.dismissed.insert(id);
-            state.save(&paths.state())?;
-            println!("Paper {id} was deleted on the device; it won't be put there again");
-            continue;
+        match xochitl::place(&paths.xochitl, &doc.uuid) {
+            Place::Present => {}
+            Place::Trashed => continue,
+            Place::Gone => {
+                state.docs.remove(&id);
+                state.removed.remove(&id);
+                state.dismissed.insert(id);
+                state.save(&paths.state())?;
+                println!("Paper {id} was deleted on the device; it won't be put there again");
+                continue;
+            }
         }
         let Some(annotations) = xochitl::annotations(&paths.xochitl, &doc.uuid)? else {
             continue;
@@ -211,7 +216,7 @@ fn change_documents(
 ) -> Result<(), Box<dyn Error>> {
     let root = &paths.xochitl;
     let folder = match &state.folder {
-        Some(uuid) if xochitl::exists(root, uuid) => uuid.clone(),
+        Some(uuid) if xochitl::place(root, uuid) == Place::Present => uuid.clone(),
         _ => {
             let uuid = xochitl::new_uuid()?;
             xochitl::write_folder(root, &uuid, "Citadel")?;
@@ -237,8 +242,8 @@ fn change_documents(
     for &id in removable {
         state.removed.remove(&id);
         if let Some(doc) = state.docs.remove(&id) {
-            xochitl::remove(root, &doc.uuid)?;
-            println!("Took paper {id} off the device");
+            xochitl::trash(root, &doc.uuid)?;
+            println!("Moved paper {id} to the device's trash");
         }
     }
     Ok(())
