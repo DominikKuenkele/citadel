@@ -97,8 +97,7 @@
 				aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg
 			>
 		</button>
-		<!-- On a phone the title needs the width, so the actions wait for the open tile. -->
-		<div class={['w-full sm:w-auto sm:shrink-0 max-sm:py-2.5', !open && 'max-sm:hidden']}>
+		<div class="w-full sm:w-auto sm:shrink-0 max-sm:pt-2">
 			{@render controls?.()}
 		</div>
 	</div>

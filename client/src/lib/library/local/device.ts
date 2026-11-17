@@ -3,7 +3,7 @@ import type { EntryOutcome, GroupsOutcome, PaperPage } from '#lib/api/generated/
 import type { Library } from '../types.ts';
 import { listPage, temporaryGroupId, venueSuggestions, type Queued } from './model.ts';
 import { readJson, removeAllFiles, writeJson } from './files.ts';
-import { dropPdf, openPdf, storePdf } from './pdfs.ts';
+import { dropPdf, openPdf, storePdf } from './pdfs.svelte.ts';
 import { apply, current, currentOncePulled, on, refresh } from './sync.svelte.ts';
 
 const loads = ['app:groups', 'app:library'];
@@ -69,7 +69,7 @@ export const device: Library = {
 	},
 	async openPdf(paperId) {
 		const synced = (await current()).papers.find((p) => p.paper.paperId === paperId);
-		await openPdf(paperId, synced?.paper.title);
+		await openPdf(paperId, synced?.paper.title, synced?.pdf);
 	},
 	refresh,
 	// Before any of it is loaded, as sign-in reloads the app. Who kept it is known since this
