@@ -51,30 +51,43 @@ pub fn write_document(
     )
 }
 
-pub fn remove(root: &Path, uuid: &str) -> io::Result<()> {
-    for entry in fs::read_dir(root)? {
-        let path = entry?.path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if name == uuid || name.starts_with(&format!("{uuid}.")) {
-            if path.is_dir() {
-                fs::remove_dir_all(&path)?
-            } else {
-                fs::remove_file(&path)?
-            }
-        }
-    }
-    Ok(())
+/// Into the trash, as the device's own delete does: with cloud sync on, a document whose files
+/// are deleted is downloaded again.
+pub fn trash(root: &Path, uuid: &str) -> io::Result<()> {
+    let path = root.join(format!("{uuid}.metadata"));
+    let mut metadata: Value = match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    metadata["parent"] = json!("trash");
+    metadata["lastModified"] = json!(millis());
+    fs::write(path, serde_json::to_vec_pretty(&metadata)?)
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Place {
+    Present,
+    /// Can still be restored, so it doesn't count as deleted yet.
+    Trashed,
+    Gone,
 }
 
 /// Deleted documents go to the trash first, then are marked deleted or vanish.
-pub fn exists(root: &Path, uuid: &str) -> bool {
+pub fn place(root: &Path, uuid: &str) -> Place {
     let Ok(bytes) = fs::read(root.join(format!("{uuid}.metadata"))) else {
-        return false;
+        return Place::Gone;
     };
     let Ok(metadata) = serde_json::from_slice::<Value>(&bytes) else {
-        return true;
+        return Place::Present;
     };
-    metadata["deleted"] != json!(true) && metadata["parent"] != json!("trash")
+    if metadata["deleted"] == json!(true) {
+        Place::Gone
+    } else if metadata["parent"] == json!("trash") {
+        Place::Trashed
+    } else {
+        Place::Present
+    }
 }
 
 pub struct Annotations {
@@ -154,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_a_document_xochitl_takes_and_removes_all_its_files() {
+    fn writes_a_document_xochitl_takes_and_moves_it_to_the_trash() {
         let root = scratch("write");
         let pdf = root.join("source.pdf");
         fs::write(&pdf, b"%PDF-1.7 a paper").unwrap();
@@ -170,29 +183,36 @@ mod tests {
             (Some("f"), Some("lovelace-2026 - A Paper"))
         );
         assert_eq!(fs::read(root.join("d.pdf")).unwrap(), b"%PDF-1.7 a paper");
-        assert!(exists(&root, "d"));
+        assert_eq!(place(&root, "d"), Place::Present);
 
-        fs::create_dir_all(root.join("d.thumbnails")).unwrap();
-        fs::create_dir_all(root.join("d")).unwrap();
-        fs::write(root.join("d/page.rm"), b"strokes").unwrap();
-        remove(&root, "d").unwrap();
-        let left: Vec<_> = fs::read_dir(&root)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        assert!(left.iter().all(|n| !n.starts_with('d')), "{left:?}");
-        assert!(!exists(&root, "d"));
+        trash(&root, "d").unwrap();
+        assert_eq!(place(&root, "d"), Place::Trashed);
+        let metadata: Value =
+            serde_json::from_slice(&fs::read(root.join("d.metadata")).unwrap()).unwrap();
+        assert_eq!(
+            metadata["visibleName"].as_str(),
+            Some("lovelace-2026 - A Paper")
+        );
+        assert!(root.join("d.pdf").exists());
+        trash(&root, "never").unwrap();
     }
 
     #[test]
-    fn counts_a_document_in_the_trash_as_gone() {
+    fn tells_a_document_in_the_trash_from_a_deleted_one() {
         let root = scratch("trash");
         fs::write(
-            root.join("d.metadata"),
+            root.join("t.metadata"),
             br#"{"parent": "trash", "deleted": false}"#,
         )
         .unwrap();
-        assert!(!exists(&root, "d"));
+        fs::write(
+            root.join("d.metadata"),
+            br#"{"parent": "trash", "deleted": true}"#,
+        )
+        .unwrap();
+        assert_eq!(place(&root, "t"), Place::Trashed);
+        assert_eq!(place(&root, "d"), Place::Gone);
+        assert_eq!(place(&root, "never"), Place::Gone);
     }
 
     #[test]
