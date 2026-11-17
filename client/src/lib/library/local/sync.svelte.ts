@@ -18,7 +18,7 @@ import {
 	type Queued,
 	type Snapshot
 } from './model.ts';
-import { dropPdf, keepPdfs, loadPdfs, pdfToUpload, pdfUploaded } from './pdfs.ts';
+import { dropPdf, keepPdfs, loadPdfs, pdfToUpload, pdfUploaded } from './pdfs.svelte.ts';
 
 // Raised when what is stored changes shape, so that a new version of the app pulls it anew.
 const format = 2;
@@ -35,6 +35,7 @@ const retryEvery = 30 * 1000;
 export const syncState = $state({
 	trouble: undefined as 'offline' | 'failing' | undefined,
 	waiting: 0,
+	lastSynced: undefined as Date | undefined,
 	refused: [] as string[]
 });
 
@@ -68,7 +69,7 @@ async function load() {
 	if (stored?.format === format) base = stored;
 	queue = (await readJson<Queued[]>(queueFile)) ?? [];
 	await removePartialFiles();
-	await loadPdfs(linkedPdfs());
+	await loadPdfs(base.papers, linkedPdfs());
 	shown = replay(base, queue);
 	syncState.waiting = queue.length;
 
@@ -175,6 +176,7 @@ async function run() {
 		await push();
 		await pull();
 		syncState.trouble = undefined;
+		syncState.lastSynced = new Date();
 		keepPdfs(base.papers);
 	} catch (error) {
 		console.warn('Sync failed', error);
