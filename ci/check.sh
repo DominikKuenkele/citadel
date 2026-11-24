@@ -18,7 +18,7 @@ npm ci
 npm run api
 npm run check
 npm test
-# A no-op with the image's browser; an MR bumping Playwright runs on the image of the last main.
+# MRs run on main's image, which lacks the browser of a Playwright bump
 npx playwright install chromium
 npx playwright test
 git diff --exit-code -- openapi.yaml src/lib/api/generated

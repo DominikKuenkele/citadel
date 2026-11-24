@@ -1,6 +1,5 @@
 -- migrate:up
--- In the function, not a WHEN clause: pg_restore creates triggers with an empty search_path,
--- where pgvector's = for vectors isn't found, so a dump wouldn't restore the trigger.
+-- Not in WHEN: pg_restore's empty search_path can't find pgvector's =.
 drop trigger paper_embeddings_changed on paper_embeddings;
 create function stamp_embedding_change() returns trigger language plpgsql set search_path = public as $$
 begin
