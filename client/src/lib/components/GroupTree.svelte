@@ -170,8 +170,9 @@
 				title="Hide groups"
 				aria-label="Hide groups"
 				class="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-sunken hover:text-strong"
-				>«</a
 			>
+				«
+			</a>
 		</div>
 	{/if}
 	<a
@@ -181,8 +182,10 @@
 			row,
 			'block',
 			active === undefined ? 'font-medium text-link' : 'text-body hover:bg-sunken'
-		]}>All papers</a
+		]}
 	>
+		All papers
+	</a>
 	<ul>
 		{#each groups as g (g.groupId)}
 			<li style:padding-left="{g.depth * 0.75}rem">
@@ -223,8 +226,9 @@
 							title="Move {g.name}"
 							onpointerdown={(e) => startMove(e, g)}
 							class="hidden h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center text-slate-400 [@media(hover:none)]:flex"
-							>⠿</button
 						>
+							⠿
+						</button>
 						<a
 							href={href(g.groupId)}
 							onclick={onpick}
@@ -245,22 +249,28 @@
 							class={iconButton}
 							title="Rename {g.name}"
 							aria-label="Rename {g.name}"
-							onclick={() => edit({ kind: 'rename', group: g.groupId })}>✎</button
+							onclick={() => edit({ kind: 'rename', group: g.groupId })}
 						>
+							✎
+						</button>
 						<button
 							type="button"
 							class={iconButton}
 							title="Add a group to {g.name}"
 							aria-label="Add a group to {g.name}"
-							onclick={() => edit({ kind: 'add', parent: g.groupId })}>+</button
+							onclick={() => edit({ kind: 'add', parent: g.groupId })}
 						>
+							+
+						</button>
 						<button
 							type="button"
 							class={iconButton}
 							title="Delete {g.name}"
 							aria-label="Delete {g.name}"
-							onclick={() => remove(g)}>×</button
+							onclick={() => remove(g)}
 						>
+							×
+						</button>
 					</div>
 				{/if}
 				{#if editing?.kind === 'add' && editing.parent === g.groupId}
@@ -276,8 +286,9 @@
 		type="button"
 		onclick={() => edit({ kind: 'add', parent: null })}
 		class="sticky bottom-0 mt-1 w-full rounded bg-surface px-2 py-1 text-left text-xs font-medium text-link max-md:-bottom-5 max-md:-mb-5 max-md:py-4 max-md:text-sm hover:bg-sunken"
-		>+ New group</button
 	>
+		+ New group
+	</button>
 	{#if hideHref}
 		<p class="mt-2 text-xs text-muted">
 			Drag groups to order or nest them, and papers onto a group to add them.

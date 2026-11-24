@@ -1,5 +1,5 @@
 # Built from the repository's root: the image serves the client too.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS client
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS client
 
 WORKDIR /client
 COPY client/package.json client/package-lock.json client/.npmrc ./
@@ -7,7 +7,7 @@ RUN npm ci
 COPY client/ ./
 RUN npm run build
 
-FROM debian:trixie@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6 AS server
+FROM debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS server
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libffi-dev \
@@ -31,13 +31,13 @@ COPY server/app ./app
 COPY server/src ./src
 RUN cabal build exe:citadel && cp "$(cabal list-bin exe:citadel)" /citadel
 
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgmp10 libpq5 libstdc++6 poppler-utils zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/amacneil/dbmate:2.38.1@sha256:b0c8a87bfef4f2819fdb0a68ca357a44d12fb90d23eca695fcfc3b7e159cb1c5 /usr/local/bin/dbmate /usr/local/bin/dbmate
+COPY --from=ghcr.io/amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909 /usr/local/bin/dbmate /usr/local/bin/dbmate
 
 WORKDIR /app
 COPY server/db/migrations ./db/migrations

@@ -98,8 +98,10 @@
 			aria-label="BibTeX"
 			aria-expanded={open}
 			class={smallButtonClass}
-			onclick={() => (open = !open)}>⋯</button
+			onclick={() => (open = !open)}
 		>
+			⋯
+		</button>
 	{/snippet}
 	<button
 		type="button"
@@ -108,8 +110,10 @@
 		onclick={() => {
 			open = false;
 			fileInput?.click();
-		}}>Import from a file…</button
+		}}
 	>
+		Import from a file…
+	</button>
 	<button type="button" class={menuItemClass} onclick={copy}>Copy this list</button>
 	<p class="px-2 py-1.5 text-xs text-muted max-md:hidden">
 		Or paste BibTeX anywhere{group ? ` to add it to ${group.name}` : ''}.

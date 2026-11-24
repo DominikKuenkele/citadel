@@ -84,14 +84,18 @@
 							class={[
 								'rounded px-2 py-0.5 text-xs font-semibold text-white',
 								seed.polarity === 'positive' ? 'bg-emerald-600' : 'bg-rose-600'
-							]}>{seed.polarity}</span
+							]}
 						>
+							{seed.polarity}
+						</span>
 						<a
 							href={seed.link}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="min-w-0 flex-1 text-link hover:underline">{seed.title}</a
+							class="min-w-0 flex-1 text-link hover:underline"
 						>
+							{seed.title}
+						</a>
 						<span class="text-xs text-muted">
 							{seed.hasEmbedding ? 'embedded' : 'no embedding yet'}
 						</span>
@@ -99,8 +103,9 @@
 							type="button"
 							onclick={() => removeSeed(topic.topicId, seed.paperId)}
 							class="rounded border border-control px-2.5 py-1 text-xs text-muted hover:bg-raised"
-							>Remove</button
 						>
+							Remove
+						</button>
 					</li>
 				{:else}
 					<li class="text-sm text-muted">No seed papers yet.</li>

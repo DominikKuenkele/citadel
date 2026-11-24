@@ -31,7 +31,7 @@ variables:
     - export APP_VERSION="${day%%-*}.$(echo "$day" | cut -d- -f2 | sed 's/^0//').$CI_PIPELINE_IID"
 
 .docker:
-  image: docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1
+  image: docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d
 
 # Quick unless their Dockerfiles changed: unchanged layers come from the daemon's build cache.
 build_check_image:
@@ -63,7 +63,7 @@ check:
       changes: *code_paths
   image: $CHECK_IMAGE
   services:
-    - name: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    - name: pgvector/pgvector:pg19@sha256:89879f41d564f67b0c1462a491d16fcbc6de39ac10db17e7a4bba2138a5e0ba5
       alias: postgres
   variables:
     POSTGRES_USER: citadel

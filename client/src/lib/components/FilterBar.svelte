@@ -161,8 +161,10 @@
 				class={[
 					'rounded-md px-2.5 py-1 text-xs font-medium transition-colors max-md:px-3 max-md:py-2',
 					checked ? 'bg-white text-ink shadow-sm dark:bg-slate-700' : 'text-muted hover:text-strong'
-				]}>{text}</button
+				]}
 			>
+				{text}
+			</button>
 		{/each}
 	</div>
 {/snippet}
@@ -183,8 +185,10 @@
 				fill="none"
 				stroke="currentColor"
 				stroke-width="2"
-				aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="m14 14 4 4" /></svg
+				aria-hidden="true"
 			>
+				<circle cx="9" cy="9" r="6" /><path d="m14 14 4 4" />
+			</svg>
 			<input
 				type="search"
 				bind:value={search}
@@ -263,10 +267,9 @@
 					stroke-width="1.8"
 					stroke-linejoin="round"
 					aria-hidden="true"
-					><path
-						d="M10 2.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z"
-					/></svg
 				>
+					<path d="M10 2.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z" />
+				</svg>
 				Starred
 			</button>
 		{/if}
@@ -334,9 +337,9 @@
 						class="flex w-full items-baseline gap-2 px-3.5 py-1.5 text-left text-xs hover:bg-raised"
 					>
 						<span class="font-medium text-ink">{s.venue}</span>
-						{#if s.example && s.example !== s.venue}<span class="min-w-0 text-muted"
-								>{s.example}</span
-							>{/if}
+						{#if s.example && s.example !== s.venue}<span class="min-w-0 text-muted">
+								{s.example}
+							</span>{/if}
 						<span class="ml-auto shrink-0 text-slate-400 tabular-nums">{s.papers}</span>
 					</button>
 				</li>

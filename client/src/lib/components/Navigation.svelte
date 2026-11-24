@@ -11,8 +11,10 @@
 		class={[
 			'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
 			isActive(href, shownPath()) ? activeClass : 'text-body hover:bg-sunken'
-		]}>{label}</a
+		]}
 	>
+		{label}
+	</a>
 {/snippet}
 
 {#each primaryTabs as { href, label } (href)}

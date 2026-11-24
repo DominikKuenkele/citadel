@@ -60,13 +60,13 @@
 							<span class="ml-2 text-xs text-muted">mostly via the Anthology</span>
 						{/if}
 						{#if venue.harvestedAt}
-							<span class="ml-2 text-xs text-muted"
-								>harvested {dateTimeLabel(venue.harvestedAt)}</span
-							>
+							<span class="ml-2 text-xs text-muted">
+								harvested {dateTimeLabel(venue.harvestedAt)}
+							</span>
 						{:else if venue.included}
-							<span class="ml-2 text-xs text-amber-600 dark:text-amber-400"
-								>waiting for the next run</span
-							>
+							<span class="ml-2 text-xs text-amber-600 dark:text-amber-400">
+								waiting for the next run
+							</span>
 						{/if}
 					</td>
 					<td class="py-1.5 pr-2 text-right tabular-nums">{venue.papers}</td>
@@ -79,8 +79,10 @@
 								venue.included
 									? 'border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300'
 									: 'border-control bg-surface text-muted hover:bg-raised'
-							]}>{venue.included ? '✓ Included' : 'Include'}</button
+							]}
 						>
+							{venue.included ? '✓ Included' : 'Include'}
+						</button>
 					</td>
 				</tr>
 			{/each}

@@ -67,8 +67,10 @@
 				class={[
 					'rounded border px-2.5 py-1 text-xs max-md:px-3.5 max-md:py-2.5 max-md:text-sm',
 					seed === polarity ? on : off
-				]}>{seed === polarity ? `✓ ${label}` : label}</button
+				]}
 			>
+				{seed === polarity ? `✓ ${label}` : label}
+			</button>
 		{/each}
 	</span>
 {:else if seededAs}

@@ -80,14 +80,15 @@
 			aria-expanded={open}
 			onclick={() => (open = !open)}
 			class={['text-xs tabular-nums focus:outline-none', value ? 'text-ink' : 'text-slate-400']}
-			>{value ? publishedLabel(value, 'day') : placeholder}</button
 		>
+			{value ? publishedLabel(value, 'day') : placeholder}
+		</button>
 	{/snippet}
 	<div role="dialog" aria-label={label}>
 		<div class="mb-2 flex items-center gap-1">
-			<button type="button" class={arrow} aria-label="Previous month" onclick={() => shift(-1)}
-				>‹</button
-			>
+			<button type="button" class={arrow} aria-label="Previous month" onclick={() => shift(-1)}>
+				‹
+			</button>
 			<span class="flex-1 text-center text-xs font-medium text-ink">{monthNames[month]}</span>
 			<input
 				type="number"
@@ -96,8 +97,9 @@
 				onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
 				class="w-16 rounded-md border-0 bg-sunken px-1.5 py-1 text-center text-xs text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
 			/>
-			<button type="button" class={arrow} aria-label="Next month" onclick={() => shift(1)}>›</button
-			>
+			<button type="button" class={arrow} aria-label="Next month" onclick={() => shift(1)}>
+				›
+			</button>
 		</div>
 		<div class="grid grid-cols-7 gap-0.5 text-center text-xs">
 			{#each weekdays as weekday (weekday)}
@@ -116,8 +118,10 @@
 						'rounded-md py-1 tabular-nums max-md:py-2.5 max-md:text-sm disabled:text-slate-300 disabled:hover:bg-transparent dark:disabled:text-slate-600',
 						day === value ? 'bg-blue-600 font-medium text-white' : 'hover:bg-sunken',
 						day !== value && (day === today ? 'font-semibold text-link' : 'text-body')
-					]}>{index + 1}</button
+					]}
 				>
+					{index + 1}
+				</button>
 			{/each}
 		</div>
 		{#if !value && skip}
@@ -126,8 +130,9 @@
 					type="button"
 					onclick={() => (open = false)}
 					class="text-xs text-link hover:underline max-md:px-2 max-md:py-2 max-md:text-sm"
-					>{skip}</button
 				>
+					{skip}
+				</button>
 			</div>
 		{/if}
 		{#if value}
@@ -136,8 +141,9 @@
 					type="button"
 					onclick={() => choose(undefined)}
 					class="text-xs text-link hover:underline max-md:px-2 max-md:py-2 max-md:text-sm"
-					>Clear</button
 				>
+					Clear
+				</button>
 			</div>
 		{/if}
 	</div>

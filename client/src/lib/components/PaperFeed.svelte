@@ -74,8 +74,10 @@
 			onclick={() => {
 				failedFor = undefined;
 				loadMore();
-			}}>Try again</button
+			}}
 		>
+			Try again
+		</button>
 	</p>
 {:else if more}
 	<p {@attach nearEnd} class="py-6 text-center text-sm text-muted">Loading…</p>

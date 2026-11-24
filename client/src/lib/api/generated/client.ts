@@ -82,6 +82,26 @@ import type {
   VenuesStateOutput
 } from './model';
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 export type getApiBibtexResponse200 = {
   data: string
   status: 200
@@ -165,25 +185,11 @@ export const getPostApiClientErrorsUrl = () => {
 
 export const postApiClientErrors = async (clientError?: ClientError, options?: RequestInit): Promise<postApiClientErrorsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiClientErrorsUrl(),
+  const res = await fetch(getPostApiClientErrorsUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(clientError)
   }
 )
@@ -267,25 +273,11 @@ export const getPostApiGroupsUrl = () => {
 
 export const postApiGroups = async (newGroup?: NewGroup, options?: RequestInit): Promise<postApiGroupsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiGroupsUrl(),
+  const res = await fetch(getPostApiGroupsUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(newGroup)
   }
 )
@@ -383,25 +375,11 @@ export const getPutApiGroupsGroupIdNameUrl = (groupId: number,) => {
 export const putApiGroupsGroupIdName = async (groupId: number,
     groupName?: GroupName, options?: RequestInit): Promise<putApiGroupsGroupIdNameResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiGroupsGroupIdNameUrl(groupId),
+  const res = await fetch(getPutApiGroupsGroupIdNameUrl(groupId),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(groupName)
   }
 )
@@ -451,25 +429,11 @@ export const getPutApiGroupsGroupIdPlaceUrl = (groupId: number,) => {
 export const putApiGroupsGroupIdPlace = async (groupId: number,
     groupPlace?: GroupPlace, options?: RequestInit): Promise<putApiGroupsGroupIdPlaceResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiGroupsGroupIdPlaceUrl(groupId),
+  const res = await fetch(getPutApiGroupsGroupIdPlaceUrl(groupId),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(groupPlace)
   }
 )
@@ -554,25 +518,11 @@ export const getPostApiImportUrl = () => {
 
 export const postApiImport = async (importRequest?: ImportRequest, options?: RequestInit): Promise<postApiImportResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiImportUrl(),
+  const res = await fetch(getPostApiImportUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(importRequest)
   }
 )
@@ -616,25 +566,11 @@ export const getPostApiLoginsUrl = () => {
 
 export const postApiLogins = async (loginRequest?: LoginRequest, options?: RequestInit): Promise<postApiLoginsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiLoginsUrl(),
+  const res = await fetch(getPostApiLoginsUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(loginRequest)
   }
 )
@@ -678,25 +614,11 @@ export const getPostApiLoginsTokenUrl = () => {
 
 export const postApiLoginsToken = async (loginExchange?: LoginExchange, options?: RequestInit): Promise<postApiLoginsTokenResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiLoginsTokenUrl(),
+  const res = await fetch(getPostApiLoginsTokenUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(loginExchange)
   }
 )
@@ -1083,25 +1005,11 @@ export const getPutApiPapersPaperIdPdfUrl = (paperId: number,) => {
 export const putApiPapersPaperIdPdf = async (paperId: number,
     putApiPapersPaperIdPdfBody?: Blob, options?: RequestInit): Promise<putApiPapersPaperIdPdfResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiPapersPaperIdPdfUrl(paperId),
+  const res = await fetch(getPutApiPapersPaperIdPdfUrl(paperId),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/octet-stream', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
     body: putApiPapersPaperIdPdfBody
   }
 )
@@ -1254,25 +1162,11 @@ export const putApiPapersPaperIdRemarkable = async (paperId: number,
     params: PutApiPapersPaperIdRemarkableParams,
     putApiPapersPaperIdRemarkableBody?: Blob, options?: RequestInit): Promise<putApiPapersPaperIdRemarkableResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiPapersPaperIdRemarkableUrl(paperId,params),
+  const res = await fetch(getPutApiPapersPaperIdRemarkableUrl(paperId,params),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/octet-stream', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
     body: putApiPapersPaperIdRemarkableBody
   }
 )
@@ -1322,25 +1216,11 @@ export const getPutApiPapersPaperIdStarUrl = (paperId: number,) => {
 export const putApiPapersPaperIdStar = async (paperId: number,
     starChange?: StarChange, options?: RequestInit): Promise<putApiPapersPaperIdStarResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiPapersPaperIdStarUrl(paperId),
+  const res = await fetch(getPutApiPapersPaperIdStarUrl(paperId),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(starChange)
   }
 )
@@ -1390,25 +1270,11 @@ export const getPutApiPapersPaperIdStatusUrl = (paperId: number,) => {
 export const putApiPapersPaperIdStatus = async (paperId: number,
     statusChange?: StatusChange, options?: RequestInit): Promise<putApiPapersPaperIdStatusResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiPapersPaperIdStatusUrl(paperId),
+  const res = await fetch(getPutApiPapersPaperIdStatusUrl(paperId),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(statusChange)
   }
 )
@@ -1515,25 +1381,11 @@ export const getPutApiSettingsTiersUrl = (params?: PutApiSettingsTiersParams,) =
 export const putApiSettingsTiers = async (tierChange?: TierChange,
     params?: PutApiSettingsTiersParams, options?: RequestInit): Promise<putApiSettingsTiersResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiSettingsTiersUrl(params),
+  const res = await fetch(getPutApiSettingsTiersUrl(params),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(tierChange)
   }
 )
@@ -1585,25 +1437,11 @@ export const getPostApiSettingsTiersMergeUrl = (params?: PostApiSettingsTiersMer
 export const postApiSettingsTiersMerge = async (venueMerge?: VenueMerge,
     params?: PostApiSettingsTiersMergeParams, options?: RequestInit): Promise<postApiSettingsTiersMergeResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiSettingsTiersMergeUrl(params),
+  const res = await fetch(getPostApiSettingsTiersMergeUrl(params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(venueMerge)
   }
 )
@@ -1655,25 +1493,11 @@ export const getPostApiSettingsTiersUnmergeUrl = (params?: PostApiSettingsTiersU
 export const postApiSettingsTiersUnmerge = async (venueUnmerge?: VenueUnmerge,
     params?: PostApiSettingsTiersUnmergeParams, options?: RequestInit): Promise<postApiSettingsTiersUnmergeResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiSettingsTiersUnmergeUrl(params),
+  const res = await fetch(getPostApiSettingsTiersUnmergeUrl(params),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(venueUnmerge)
   }
 )
@@ -1758,25 +1582,11 @@ export const getPostApiSettingsVenuesUrl = () => {
 
 export const postApiSettingsVenues = async (venueName?: VenueName, options?: RequestInit): Promise<postApiSettingsVenuesResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiSettingsVenuesUrl(),
+  const res = await fetch(getPostApiSettingsVenuesUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(venueName)
   }
 )
@@ -1820,25 +1630,11 @@ export const getPostApiSettingsVenuesExcludeUrl = () => {
 
 export const postApiSettingsVenuesExclude = async (venueName?: VenueName, options?: RequestInit): Promise<postApiSettingsVenuesExcludeResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiSettingsVenuesExcludeUrl(),
+  const res = await fetch(getPostApiSettingsVenuesExcludeUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(venueName)
   }
 )
@@ -1882,25 +1678,11 @@ export const getPostApiSettingsVenuesIncludeUrl = () => {
 
 export const postApiSettingsVenuesInclude = async (venueName?: VenueName, options?: RequestInit): Promise<postApiSettingsVenuesIncludeResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiSettingsVenuesIncludeUrl(),
+  const res = await fetch(getPostApiSettingsVenuesIncludeUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(venueName)
   }
 )
@@ -1985,25 +1767,11 @@ export const getPutApiSettingsWeightsUrl = () => {
 
 export const putApiSettingsWeights = async (rankingWeights?: RankingWeights, options?: RequestInit): Promise<putApiSettingsWeightsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiSettingsWeightsUrl(),
+  const res = await fetch(getPutApiSettingsWeightsUrl(),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(rankingWeights)
   }
 )
@@ -2143,25 +1911,11 @@ export const getPostApiSyncUrl = () => {
 
 export const postApiSync = async (syncRequest?: SyncRequest, options?: RequestInit): Promise<postApiSyncResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiSyncUrl(),
+  const res = await fetch(getPostApiSyncUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(syncRequest)
   }
 )
@@ -2246,25 +2000,11 @@ export const getPostApiTokensUrl = () => {
 
 export const postApiTokens = async (newToken?: NewToken, options?: RequestInit): Promise<postApiTokensResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiTokensUrl(),
+  const res = await fetch(getPostApiTokensUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(newToken)
   }
 )
@@ -2397,25 +2137,11 @@ export const getPostApiTopicsUrl = () => {
 
 export const postApiTopics = async (newTopic?: NewTopic, options?: RequestInit): Promise<postApiTopicsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiTopicsUrl(),
+  const res = await fetch(getPostApiTopicsUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(newTopic)
   }
 )
@@ -2517,25 +2243,11 @@ export const putApiTopicsTopicIdPapersPaperIdSeed = async (topicId: number,
     paperId: number,
     seedChange?: SeedChange, options?: RequestInit): Promise<putApiTopicsTopicIdPapersPaperIdSeedResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiTopicsTopicIdPapersPaperIdSeedUrl(topicId,paperId),
+  const res = await fetch(getPutApiTopicsTopicIdPapersPaperIdSeedUrl(topicId,paperId),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(seedChange)
   }
 )
@@ -2585,25 +2297,11 @@ export const getPostApiTopicsTopicIdSeedsUrl = (topicId: number,) => {
 export const postApiTopicsTopicIdSeeds = async (topicId: number,
     newSeed?: NewSeed, options?: RequestInit): Promise<postApiTopicsTopicIdSeedsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiTopicsTopicIdSeedsUrl(topicId),
+  const res = await fetch(getPostApiTopicsTopicIdSeedsUrl(topicId),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json;charset=utf-8', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json;charset=utf-8' }, options?.headers),
     body: JSON.stringify(newSeed)
   }
 )

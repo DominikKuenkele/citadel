@@ -26,8 +26,10 @@
 				stroke-width="1.7"
 				stroke-linecap="round"
 				stroke-linejoin="round"
-				aria-hidden="true"><path d={icon} /></svg
+				aria-hidden="true"
 			>
+				<path d={icon} />
+			</svg>
 			{label}
 		</a>
 	{/each}

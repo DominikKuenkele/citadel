@@ -1,6 +1,6 @@
 services:
   db:
-    image: pgvector/pgvector:0.8.7-pg18
+    image: pgvector/pgvector:pg19
     environment:
       POSTGRES_USER: citadel
       POSTGRES_PASSWORD: citadel
@@ -16,7 +16,7 @@ services:
       retries: 15
 
   migrate:
-    image: ghcr.io/amacneil/dbmate:2.38.1
+    image: ghcr.io/amacneil/dbmate:2.38.2
     # The image's pg_dump may be older than the server, which makes schema dumps fail.
     command: ["--no-dump-schema", "up"]
     environment:
@@ -48,7 +48,7 @@ services:
       retries: 30
 
   otel:
-    image: grafana/otel-lgtm:0.41.0
+    image: grafana/otel-lgtm:0.41.1
     ports:
       - "3000:3000"
       - "4318:4318"
@@ -58,7 +58,7 @@ services:
 
   authentik-db:
     profiles: ["auth"]
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: authentik
       POSTGRES_USER: authentik
@@ -73,7 +73,7 @@ services:
 
   authentik-server:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.6
     command: server
     environment: &authentik-environment
       AUTHENTIK_POSTGRESQL__HOST: authentik-db
@@ -93,7 +93,7 @@ services:
 
   authentik-worker:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.6
     command: worker
     environment: *authentik-environment
     depends_on:
@@ -105,7 +105,7 @@ services:
   # Host network: Citadel runs on the host.
   proxy:
     profiles: ["auth"]
-    image: traefik:v3.7.19
+    image: traefik:v3.8.0
     network_mode: host
     command:
       - --entrypoints.web.address=:8081
