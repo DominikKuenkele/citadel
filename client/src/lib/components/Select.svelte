@@ -80,8 +80,10 @@
 				fill="none"
 				stroke="currentColor"
 				stroke-width="2.5"
-				aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg
+				aria-hidden="true"
 			>
+				<path d="m5 8 5 5 5-5" />
+			</svg>
 		</button>
 	{/snippet}
 	<ul id="{label}-options" role="listbox" aria-label={label}>

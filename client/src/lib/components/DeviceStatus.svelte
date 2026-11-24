@@ -62,8 +62,8 @@
 				{#each pdfState.missing as { paperId, title } (paperId)}
 					<li class="[overflow-wrap:anywhere]">
 						{title}{#if failed.has(paperId)}<span class="text-amber-600 dark:text-amber-400">
-								· the server didn't hand it out</span
-							>{/if}
+								· the server didn't hand it out
+							</span>{/if}
 					</li>
 				{/each}
 			</ul>

@@ -78,8 +78,10 @@
 			stroke-width={stroke === 'check' ? (on ? 2.4 : 1.8) : 1.8}
 			stroke-linecap="round"
 			stroke-linejoin="round"
-			aria-hidden="true"><path d={path} /></svg
+			aria-hidden="true"
 		>
+			<path d={path} />
+		</svg>
 	</button>
 {/snippet}
 
@@ -101,8 +103,10 @@
 					entry?.hasPdf
 						? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300'
 						: off
-				]}>PDF</button
+				]}
 			>
+				PDF
+			</button>
 		{/snippet}
 		{#if entry?.hasPdf}
 			<button
@@ -111,8 +115,10 @@
 					menuOpen = false;
 					library.openPdf(paperId);
 				}}
-				class={item}>Open</button
+				class={item}
 			>
+				Open
+			</button>
 		{/if}
 		{#if sourcePdf}
 			<a
@@ -120,14 +126,14 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				onclick={() => (menuOpen = false)}
-				class={item}>Open at the source</a
+				class={item}
 			>
+				Open at the source
+			</a>
 		{/if}
-		<button type="button" onclick={importPdf} class={item}
-			>{entry?.hasPdf
-				? 'Import again from the source'
-				: 'Import from the Anthology or arXiv'}</button
-		>
+		<button type="button" onclick={importPdf} class={item}>
+			{entry?.hasPdf ? 'Import again from the source' : 'Import from the Anthology or arXiv'}
+		</button>
 		<label class="{item} cursor-pointer">
 			{entry?.hasPdf ? 'Replace with a file…' : 'Upload a file…'}
 			<input
@@ -138,9 +144,9 @@
 			/>
 		</label>
 		{#if entry?.hasPdf}
-			<button type="button" onclick={removePdf} class="{item} text-red-600 dark:text-red-400"
-				>Remove</button
-			>
+			<button type="button" onclick={removePdf} class="{item} text-red-600 dark:text-red-400">
+				Remove
+			</button>
 		{/if}
 	</Menu>
 	{@render toggle(
@@ -176,7 +182,9 @@
 			class={[
 				'h-7 w-7 rounded-md border font-mono text-xs leading-none max-sm:h-9 max-sm:w-9',
 				copied ? 'border-emerald-300 text-emerald-600' : off
-			]}>{'{}'}</button
+			]}
 		>
+			{'{}'}
+		</button>
 	{/if}
 </span>

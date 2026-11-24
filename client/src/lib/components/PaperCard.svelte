@@ -50,8 +50,10 @@
 			draggable={!grabbable}
 			target="_blank"
 			rel="noopener noreferrer"
-			class="text-link hover:underline">{paper.title}</a
+			class="text-link hover:underline"
 		>
+			{paper.title}
+		</a>
 	{:else}
 		{paper.title}
 	{/if}
@@ -64,9 +66,9 @@
 {/snippet}
 
 {#snippet tier()}
-	<span class="mr-2 rounded px-2 py-0.5 text-xs font-semibold text-white {tierColour[paper.tier]}"
-		>{tierLabel[paper.tier]}</span
-	>
+	<span class="mr-2 rounded px-2 py-0.5 text-xs font-semibold text-white {tierColour[paper.tier]}">
+		{tierLabel[paper.tier]}
+	</span>
 {/snippet}
 
 <!-- The chevron is the keyboard's way to do what a click on the tile does. -->
@@ -94,8 +96,10 @@
 				fill="none"
 				stroke="currentColor"
 				stroke-width="2"
-				aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg
+				aria-hidden="true"
 			>
+				<path d="m5 8 5 5 5-5" />
+			</svg>
 		</button>
 		<div class="w-full sm:w-auto sm:shrink-0 max-sm:pt-2 max-sm:pb-1.5">
 			{@render controls?.()}

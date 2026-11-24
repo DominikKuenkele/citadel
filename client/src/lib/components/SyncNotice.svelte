@@ -22,7 +22,9 @@
 			type="button"
 			aria-label="Dismiss"
 			onclick={() => syncState.refused.splice(index, 1)}
-			class="h-8 w-8 shrink-0 max-md:h-11 max-md:w-11">×</button
+			class="h-8 w-8 shrink-0 max-md:h-11 max-md:w-11"
 		>
+			×
+		</button>
 	</div>
 {/each}

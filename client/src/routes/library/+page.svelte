@@ -117,14 +117,17 @@
 				{#if !groupView}
 					<a
 						href={href({ ...filters, tree: undefined, view: undefined })}
-						class="{smallButtonClass} max-md:hidden"><span aria-hidden="true">»</span> Groups</a
+						class="{smallButtonClass} max-md:hidden"
 					>
+						<span aria-hidden="true">»</span> Groups
+					</a>
 					{#if activeGroup}
 						<a
 							href={href({ ...filters, group: undefined })}
 							class="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-800 hover:bg-blue-200 max-md:hidden dark:bg-blue-950 dark:text-blue-200"
-							>{activeName} <span aria-label="Show all groups">×</span></a
 						>
+							{activeName} <span aria-label="Show all groups">×</span>
+						</a>
 					{/if}
 				{/if}
 				<p class="shrink-0 text-xs text-muted">

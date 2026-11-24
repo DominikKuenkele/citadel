@@ -17,8 +17,10 @@
 			on
 				? 'border-blue-600 bg-blue-600 text-white shadow-sm'
 				: 'border-slate-200 bg-surface text-body hover:border-slate-300 hover:bg-raised dark:border-slate-700'
-		]}>{label}</a
+		]}
 	>
+		{label}
+	</a>
 {/snippet}
 
 <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">

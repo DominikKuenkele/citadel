@@ -84,8 +84,9 @@
 					aria-label="Revoke {token.name}"
 					onclick={() => revoke(token.tokenId)}
 					class="rounded border border-control px-2.5 py-1 text-xs text-muted hover:bg-raised"
-					>Revoke</button
 				>
+					Revoke
+				</button>
 			</li>
 		{:else}
 			<li class="text-sm text-muted">No apps signed in.</li>

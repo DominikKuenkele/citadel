@@ -105,8 +105,10 @@
 													title="Not the same venue"
 													aria-label="{alias.name} is not the same venue"
 													class="hover:text-red-600"
-													onclick={() => unmerge(alias)}>×</button
+													onclick={() => unmerge(alias)}
 												>
+													×
+												</button>
 											{/if}
 										</span>
 									{/each}

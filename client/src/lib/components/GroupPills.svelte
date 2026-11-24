@@ -52,8 +52,9 @@
 					title="Take out of {g.name}"
 					aria-label="Take out of {g.name}"
 					class="ml-0.5 rounded-full px-1.5 text-slate-400 hover:text-red-600 max-md:px-2.5 max-md:py-1 max-md:text-base"
-					>×</button
 				>
+					×
+				</button>
 			</span>
 		{/each}
 		<Menu
@@ -69,8 +70,9 @@
 					aria-label="Add to a group"
 					aria-expanded={open}
 					class="rounded-full border border-dashed border-control px-2 py-0.5 text-muted max-md:px-3.5 max-md:py-1.5 max-md:text-base hover:border-slate-400 hover:text-strong"
-					>+</button
 				>
+					+
+				</button>
 			{/snippet}
 			{#each groups.filter((g) => !member.has(g.groupId)) as g (g.groupId)}
 				<button
@@ -78,8 +80,9 @@
 					onclick={() => join(g.groupId)}
 					style:padding-left="{0.5 + g.depth * 0.9}rem"
 					class="block w-full rounded py-1 pr-2 text-left text-strong max-md:py-2.5 max-md:text-sm hover:bg-sunken"
-					>{g.name}</button
 				>
+					{g.name}
+				</button>
 			{/each}
 		</Menu>
 	</div>
