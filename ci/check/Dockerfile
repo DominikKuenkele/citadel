@@ -27,7 +27,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 COPY --from=ghcr.io/amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909 /usr/local/bin/dbmate /usr/local/bin/dbmate
 
-ARG PLAYWRIGHT_VERSION=1.65.0
+ARG PLAYWRIGHT_VERSION=1.65.1
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN npx --yes "playwright@$PLAYWRIGHT_VERSION" install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm
