@@ -10,7 +10,8 @@ RUN apt-get update \
 ARG GHC_VERSION=9.14.1
 ARG CABAL_VERSION=3.18.2.0
 ARG ORMOLU_VERSION=0.9.0.0
-ENV PATH=/root/.ghcup/bin:$PATH
+# Not under /root: the GitLab agent runs its tools as another user
+ENV GHCUP_INSTALL_BASE_PREFIX=/opt PATH=/opt/.ghcup/bin:$PATH
 RUN curl -fsSL https://downloads.haskell.org/~ghcup/x86_64-linux-ghcup -o /usr/local/bin/ghcup \
     && chmod +x /usr/local/bin/ghcup \
     && ghcup install ghc "$GHC_VERSION" --set \
@@ -31,3 +32,8 @@ ARG PLAYWRIGHT_VERSION=1.65.1
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN npx --yes "playwright@$PLAYWRIGHT_VERSION" install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm
+
+ARG TASK_VERSION=3.54.0
+RUN curl -fsSL -o /tmp/task.deb "https://github.com/go-task/task/releases/download/v$TASK_VERSION/task_${TASK_VERSION}_linux_amd64.deb" \
+    && dpkg -i /tmp/task.deb \
+    && rm /tmp/task.deb

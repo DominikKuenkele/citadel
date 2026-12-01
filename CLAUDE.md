@@ -47,6 +47,20 @@ client/src-tauri        the apps; gen/android is tracked and hand-edited, never 
 - Svelte 5 runes; few client dependencies, each earning its place.
 - Before finishing: `task check`, `task test`, then `task test:e2e` once at the end.
 
+## Automated agent runs
+
+When you run as the GitLab agent (in CI, not in a session with the user): you run in `ci/check`
+(GHC, cabal, ormolu, Node, `task`), without Postgres, docker, Rust or the Android SDK.
+- First `cabal update && cabal build all` in `server/` (compiles all dependencies, about 15 min) and
+  `npm ci` in `client/`. Before that build, `task api` writes the dependencies' build output into
+  `client/openapi.yaml`.
+- Then `task check` (formatting, the client's types, the API description), and after an API change
+  or an orval update `task api`.
+- Tests: `cabal test citadel-test` in `server/` and `npm test` in `client/`, not `task test` (it
+  includes the reMarkable sync, which needs Rust).
+- Never `task test:e2e`, Playwright, or anything in `client/src-tauri` or `remarkable/`: the MR
+  pipeline covers what can run in CI.
+
 ## Telemetry
 
 In `Citadel.Telemetry`: handlers call `setHttpRoute` with their route pattern; pipeline steps and
