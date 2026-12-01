@@ -82,7 +82,7 @@ import type {
   VenuesStateOutput
 } from './model';
 
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
@@ -91,10 +91,10 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
       ? source.entries()
       : Symbol.iterator in source
         ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | readonly string[] | undefined>(source);
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -150,7 +150,7 @@ export const getApiBibtex = async (params?: GetApiBibtexParams, options?: Reques
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getApiBibtexResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: getApiBibtexResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as getApiBibtexResponse
 }
 
@@ -238,7 +238,7 @@ export const getApiGroups = async ( options?: RequestInit): Promise<getApiGroups
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? zod.array(GroupItem).parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? zod.array(GroupItem).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiGroupsResponse
 }
 
@@ -286,7 +286,7 @@ export const postApiGroups = async (newGroup?: NewGroup, options?: RequestInit):
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiGroupsResponse
 }
 
@@ -334,7 +334,7 @@ export const deleteApiGroupsGroupId = async (groupId: number, options?: RequestI
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as deleteApiGroupsGroupIdResponse
 }
 
@@ -388,7 +388,7 @@ export const putApiGroupsGroupIdName = async (groupId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiGroupsGroupIdNameResponse
 }
 
@@ -442,7 +442,7 @@ export const putApiGroupsGroupIdPlace = async (groupId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? GroupsOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiGroupsGroupIdPlaceResponse
 }
 
@@ -483,7 +483,7 @@ export const getApiHealth = async ( options?: RequestInit): Promise<getApiHealth
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? Health.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? Health.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiHealthResponse
 }
 
@@ -531,7 +531,7 @@ export const postApiImport = async (importRequest?: ImportRequest, options?: Req
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? ImportOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? ImportOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiImportResponse
 }
 
@@ -579,7 +579,7 @@ export const postApiLogins = async (loginRequest?: LoginRequest, options?: Reque
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? LoginOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? LoginOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiLoginsResponse
 }
 
@@ -627,7 +627,7 @@ export const postApiLoginsToken = async (loginExchange?: LoginExchange, options?
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TokenOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TokenOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiLoginsTokenResponse
 }
 
@@ -668,7 +668,7 @@ export const getApiMe = async ( options?: RequestInit): Promise<getApiMeResponse
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? Me.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? Me.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiMeResponse
 }
 
@@ -723,7 +723,7 @@ export const getApiPapers = async (params?: GetApiPapersParams, options?: Reques
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? PaperPage.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? PaperPage.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiPapersResponse
 }
 
@@ -770,7 +770,7 @@ export const getApiPapersPaperIdBibtex = async (paperId: number, options?: Reque
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getApiPapersPaperIdBibtexResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: getApiPapersPaperIdBibtexResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as getApiPapersPaperIdBibtexResponse
 }
 
@@ -820,7 +820,7 @@ export const deleteApiPapersPaperIdGroupsGroupId = async (paperId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as deleteApiPapersPaperIdGroupsGroupIdResponse
 }
 
@@ -870,7 +870,7 @@ export const putApiPapersPaperIdGroupsGroupId = async (paperId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdGroupsGroupIdResponse
 }
 
@@ -918,7 +918,7 @@ export const deleteApiPapersPaperIdPdf = async (paperId: number, options?: Reque
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as deleteApiPapersPaperIdPdfResponse
 }
 
@@ -1018,7 +1018,7 @@ export const putApiPapersPaperIdPdf = async (paperId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdPdfResponse
 }
 
@@ -1066,7 +1066,7 @@ export const postApiPapersPaperIdPdfImport = async (paperId: number, options?: R
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiPapersPaperIdPdfImportResponse
 }
 
@@ -1175,7 +1175,7 @@ export const putApiPapersPaperIdRemarkable = async (paperId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdRemarkableResponse
 }
 
@@ -1229,7 +1229,7 @@ export const putApiPapersPaperIdStar = async (paperId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdStarResponse
 }
 
@@ -1283,7 +1283,7 @@ export const putApiPapersPaperIdStatus = async (paperId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? EntryOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiPapersPaperIdStatusResponse
 }
 
@@ -1338,7 +1338,7 @@ export const getApiSettingsTiers = async (params?: GetApiSettingsTiersParams, op
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiSettingsTiersResponse
 }
 
@@ -1394,7 +1394,7 @@ export const putApiSettingsTiers = async (tierChange?: TierChange,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiSettingsTiersResponse
 }
 
@@ -1450,7 +1450,7 @@ export const postApiSettingsTiersMerge = async (venueMerge?: VenueMerge,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiSettingsTiersMergeResponse
 }
 
@@ -1506,7 +1506,7 @@ export const postApiSettingsTiersUnmerge = async (venueUnmerge?: VenueUnmerge,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TierTable.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiSettingsTiersUnmergeResponse
 }
 
@@ -1547,7 +1547,7 @@ export const getApiSettingsVenues = async ( options?: RequestInit): Promise<getA
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiSettingsVenuesResponse
 }
 
@@ -1595,7 +1595,7 @@ export const postApiSettingsVenues = async (venueName?: VenueName, options?: Req
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiSettingsVenuesResponse
 }
 
@@ -1643,7 +1643,7 @@ export const postApiSettingsVenuesExclude = async (venueName?: VenueName, option
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiSettingsVenuesExcludeResponse
 }
 
@@ -1691,7 +1691,7 @@ export const postApiSettingsVenuesInclude = async (venueName?: VenueName, option
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? VenuesState.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiSettingsVenuesIncludeResponse
 }
 
@@ -1732,7 +1732,7 @@ export const getApiSettingsWeights = async ( options?: RequestInit): Promise<get
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? RankingWeights.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? RankingWeights.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiSettingsWeightsResponse
 }
 
@@ -1780,7 +1780,7 @@ export const putApiSettingsWeights = async (rankingWeights?: RankingWeights, opt
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? RankingWeights.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? RankingWeights.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiSettingsWeightsResponse
 }
 
@@ -1821,7 +1821,7 @@ export const getApiStatus = async ( options?: RequestInit): Promise<getApiStatus
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? StatusReport.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? StatusReport.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiStatusResponse
 }
 
@@ -1876,7 +1876,7 @@ export const getApiSync = async (params: GetApiSyncParams, options?: RequestInit
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? SyncChanges.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? SyncChanges.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiSyncResponse
 }
 
@@ -1924,7 +1924,7 @@ export const postApiSync = async (syncRequest?: SyncRequest, options?: RequestIn
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? SyncAnswer.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? SyncAnswer.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiSyncResponse
 }
 
@@ -1965,7 +1965,7 @@ export const getApiTokens = async ( options?: RequestInit): Promise<getApiTokens
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? zod.array(AppToken).parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? zod.array(AppToken).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiTokensResponse
 }
 
@@ -2013,7 +2013,7 @@ export const postApiTokens = async (newToken?: NewToken, options?: RequestInit):
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TokenOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TokenOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiTokensResponse
 }
 
@@ -2061,7 +2061,7 @@ export const deleteApiTokensTokenId = async (tokenId: number, options?: RequestI
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? zod.array(AppToken).parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? zod.array(AppToken).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as deleteApiTokensTokenIdResponse
 }
 
@@ -2102,7 +2102,7 @@ export const getApiTopics = async ( options?: RequestInit): Promise<getApiTopics
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? zod.array(TopicItem).parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? zod.array(TopicItem).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiTopicsResponse
 }
 
@@ -2150,7 +2150,7 @@ export const postApiTopics = async (newTopic?: NewTopic, options?: RequestInit):
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TopicsState.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TopicsState.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiTopicsResponse
 }
 
@@ -2200,7 +2200,7 @@ export const deleteApiTopicsTopicIdPapersPaperIdSeed = async (topicId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? SeedState.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? SeedState.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as deleteApiTopicsTopicIdPapersPaperIdSeedResponse
 }
 
@@ -2256,7 +2256,7 @@ export const putApiTopicsTopicIdPapersPaperIdSeed = async (topicId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? SeedOutcome.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? SeedOutcome.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as putApiTopicsTopicIdPapersPaperIdSeedResponse
 }
 
@@ -2310,7 +2310,7 @@ export const postApiTopicsTopicIdSeeds = async (topicId: number,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? TopicsState.parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? TopicsState.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as postApiTopicsTopicIdSeedsResponse
 }
 
@@ -2365,6 +2365,6 @@ export const getApiVenues = async (params: GetApiVenuesParams, options?: Request
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? zod.array(VenueSuggestion).parse(parsedBody) : parsedBody
+  const data = res.ok && contentType.includes('json') ? zod.array(VenueSuggestion).parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as getApiVenuesResponse
 }
