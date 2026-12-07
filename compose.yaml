@@ -48,7 +48,7 @@ services:
       retries: 30
 
   otel:
-    image: grafana/otel-lgtm:0.41.2
+    image: grafana/otel-lgtm:0.42.0
     ports:
       - "3000:3000"
       - "4318:4318"
@@ -73,7 +73,7 @@ services:
 
   authentik-server:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: server
     environment: &authentik-environment
       AUTHENTIK_POSTGRESQL__HOST: authentik-db
@@ -93,7 +93,7 @@ services:
 
   authentik-worker:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: worker
     environment: *authentik-environment
     depends_on:
