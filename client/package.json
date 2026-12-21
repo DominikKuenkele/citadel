@@ -20,20 +20,20 @@
 		"test:client": "playwright test"
 	},
 	"devDependencies": {
-		"@playwright/test": "1.65.2",
+		"@playwright/test": "1.66.1",
 		"@sveltejs/adapter-static": "4.0.1",
-		"@sveltejs/kit": "3.5.0",
+		"@sveltejs/kit": "3.5.3",
 		"@sveltejs/vite-plugin-svelte": "7.3.3",
 		"@tailwindcss/vite": "4.3.5",
-		"@tauri-apps/cli": "2.13.0",
-		"orval": "8.51.0",
-		"prettier": "3.10.2",
+		"@tauri-apps/cli": "2.13.1",
+		"orval": "8.54.0",
+		"prettier": "3.10.3",
 		"prettier-plugin-svelte": "4.2.0",
-		"svelte": "5.60.2",
-		"svelte-check": "4.7.9",
+		"svelte": "5.61.1",
+		"svelte-check": "4.8.1",
 		"tailwindcss": "4.3.5",
 		"typescript": "6.0.3",
-		"vite": "8.4.1",
+		"vite": "8.4.4",
 		"vitest": "5.1.2"
 	},
 	"dependencies": {

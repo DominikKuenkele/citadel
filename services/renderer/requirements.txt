@@ -1,2 +1,2 @@
-pypdf==7.2.0
+pypdf==7.4.1
 rmscene==0.8.0
