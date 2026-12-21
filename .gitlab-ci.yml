@@ -31,7 +31,7 @@ variables:
     - export APP_VERSION="${day%%-*}.$(echo "$day" | cut -d- -f2 | sed 's/^0//').$CI_PIPELINE_IID"
 
 .docker:
-  image: docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
+  image: docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
 
 # Quick unless their Dockerfiles changed: unchanged layers come from the daemon's build cache.
 build_check_image:
@@ -63,7 +63,7 @@ check:
       changes: *code_paths
   image: $CHECK_IMAGE
   services:
-    - name: pgvector/pgvector:pg19@sha256:89879f41d564f67b0c1462a491d16fcbc6de39ac10db17e7a4bba2138a5e0ba5
+    - name: pgvector/pgvector:pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
       alias: postgres
   variables:
     POSTGRES_USER: citadel
@@ -194,7 +194,7 @@ publish_dashboards:
   extends: .delivery
   stage: publish
   environment: grafana
-  image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+  image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GRAFANA_URL
       changes: *dashboard_paths
@@ -216,7 +216,7 @@ publish_dashboards:
 deliver:
   extends: .delivery
   stage: publish
-  image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+  image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes: [server/**/*, client/**/*, services/embedder/**/*, services/renderer/**/*, ci/android/**/*, ci/build-image.sh, .dockerignore, .gitlab-ci.yml]

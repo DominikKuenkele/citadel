@@ -16,7 +16,7 @@ services:
       retries: 15
 
   migrate:
-    image: ghcr.io/amacneil/dbmate:2.38.2
+    image: ghcr.io/amacneil/dbmate:2.39.0
     # The image's pg_dump may be older than the server, which makes schema dumps fail.
     command: ["--no-dump-schema", "up"]
     environment:
@@ -48,7 +48,7 @@ services:
       retries: 30
 
   otel:
-    image: grafana/otel-lgtm:0.42.0
+    image: grafana/otel-lgtm:0.44.0
     ports:
       - "3000:3000"
       - "4318:4318"
@@ -73,7 +73,7 @@ services:
 
   authentik-server:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.11.0
+    image: ghcr.io/goauthentik/server:2026.11.1
     command: server
     environment: &authentik-environment
       AUTHENTIK_POSTGRESQL__HOST: authentik-db
@@ -93,7 +93,7 @@ services:
 
   authentik-worker:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.11.0
+    image: ghcr.io/goauthentik/server:2026.11.1
     command: worker
     environment: *authentik-environment
     depends_on:
@@ -105,7 +105,7 @@ services:
   # Host network: Citadel runs on the host.
   proxy:
     profiles: ["auth"]
-    image: traefik:v3.8.0
+    image: traefik:v3.8.2
     network_mode: host
     command:
       - --entrypoints.web.address=:8081
