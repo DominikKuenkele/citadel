@@ -1,3 +1,8 @@
+include:
+  - project: Dominik/ci-templates
+    ref: main
+    file: fdroid-publish.yml
+
 stages:
   - prepare
   - check
@@ -189,6 +194,16 @@ build_android:
   artifacts:
     paths: [dist/]
     expire_in: 1 week
+
+publish_fdroid:
+  extends: .fdroid_publish
+  stage: publish
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $FDROID_SSH_KEY
+      changes: *android_paths
+  needs: [build_android]
+  variables:
+    FDROID_APK: dist/citadel-*.apk
 
 publish_dashboards:
   extends: .delivery

@@ -170,5 +170,6 @@ CI variables:
 | `ANDROID_KEYSTORE`             | `android-release` | the release keystore, base64 (File)          |
 | `ANDROID_KEY_PROPERTIES`       | `android-release` | `storeFile=release.jks`, `storePassword`, `keyAlias`, `keyPassword` (File) |
 | `GRAFANA_URL`, `GRAFANA_TOKEN` | `grafana`         | where the dashboards are published           |
+| `FDROID_SSH_KEY`               | (all, protected)  | publishes the APK to our F-Droid repo (File); without it no `publish_fdroid` job |
 
 Keep the keystore for good: Android only installs updates signed with the installed app's key.
