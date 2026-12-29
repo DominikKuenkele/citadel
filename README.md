@@ -173,3 +173,12 @@ CI variables:
 | `FDROID_SSH_KEY`               | (all, protected)  | publishes the APK to our F-Droid repo (File); without it no `publish_fdroid` job |
 
 Keep the keystore for good: Android only installs updates signed with the installed app's key.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
